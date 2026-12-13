@@ -1,0 +1,103 @@
+"""editors/vscode: the extension's manifest and grammar agree with the language (Phase 6).
+
+The TypeScript client is compiled by `npm run compile` in that folder; these tests need no Node.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__
+from portun.lexer import KEYWORDS
+from portun.names import BUILTIN_FUNCTIONS, NAMESPACE_FUNCTIONS
+from portun.parser import _UNSUPPORTED_KEYWORDS
+
+EXTENSION = Path(__file__).resolve().parents[2] / "editors" / "vscode"
+LANGUAGE_ID = LANGUAGE_NAME.lower()
+
+
+def load(name: str) -> dict:
+    return json.loads((EXTENSION / name).read_text(encoding="utf-8"))
+
+
+MANIFEST = load("package.json")
+GRAMMAR = load("syntaxes/portun.tmLanguage.json")
+
+
+def regexes(node: object) -> list[str]:
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ("match", "begin", "end") and isinstance(value, str):
+                found.append(value)
+            else:
+                found += regexes(value)
+    elif isinstance(node, list):
+        for item in node:
+            found += regexes(item)
+    return found
+
+
+def words(rule: str) -> set[str]:
+    return {w for p in regexes(GRAMMAR["repository"][rule]) for w in re.findall(r"\w+", p)}
+
+
+def test_the_manifest_matches_the_language():
+    assert MANIFEST["name"] == LANGUAGE_ID
+    assert MANIFEST["displayName"] == LANGUAGE_NAME
+    assert MANIFEST["version"] == __version__.replace(".dev", "-dev.")
+    [language] = MANIFEST["contributes"]["languages"]
+    assert language["id"] == LANGUAGE_ID
+    assert language["extensions"] == [FILE_EXTENSION]
+    [grammar] = MANIFEST["contributes"]["grammars"]
+    assert grammar["language"] == LANGUAGE_ID
+    assert grammar["scopeName"] == GRAMMAR["scopeName"] == f"source.{LANGUAGE_ID}"
+    for path in (language["configuration"], grammar["path"], "src/extension.ts"):
+        assert (EXTENSION / path).is_file()
+
+
+def test_the_server_command_cannot_come_from_a_workspace():
+    """A workspace must not choose which executable the editor starts."""
+    settings = MANIFEST["contributes"]["configuration"]["properties"]
+    assert settings[f"{LANGUAGE_ID}.server.command"]["default"] == LANGUAGE_ID
+    assert settings[f"{LANGUAGE_ID}.server.args"]["default"] == ["lsp"]
+    for setting in settings.values():
+        assert setting["scope"] == "machine"
+    restricted = MANIFEST["capabilities"]["untrustedWorkspaces"]["restrictedConfigurations"]
+    assert sorted(restricted) == sorted(settings)
+
+
+@pytest.mark.parametrize("pattern", regexes(GRAMMAR), ids=lambda p: p[:40])
+def test_grammar_patterns_are_valid_regexes(pattern):
+    # An `end` may refer back to what its `begin` matched (`\\1`): a TextMate feature.
+    re.compile(re.sub(r"\\[1-9]", "x", pattern))
+
+
+def test_every_included_rule_exists():
+    includes = re.findall(r'"include": "#([\w-]+)"', json.dumps(GRAMMAR))
+    assert set(includes) <= set(GRAMMAR["repository"])
+
+
+def test_every_keyword_is_highlighted():
+    supported = KEYWORDS - set(_UNSUPPORTED_KEYWORDS) - {"True", "False", "None"}
+    assert supported <= words("keyword")
+    assert set(_UNSUPPORTED_KEYWORDS) <= words("keyword")
+    assert {"True", "False", "None"} <= words("constant")
+    assert {"record", "extern", "test"} <= words("keyword") | words("test-block")
+
+
+def test_builtins_and_namespaces_are_highlighted():
+    assert words("builtin") >= BUILTIN_FUNCTIONS
+    assert set(NAMESPACE_FUNCTIONS["llm"]) <= words("llm")
+    assert set(NAMESPACE_FUNCTIONS["human"]) | set(NAMESPACE_FUNCTIONS["allowlist"]) <= words(
+        "declassifier"
+    )
+
+
+def test_the_extension_keeps_build_output_out_of_git():
+    ignored = (EXTENSION / ".gitignore").read_text(encoding="utf-8").split()
+    assert {"node_modules/", "out/"} <= set(ignored)

@@ -53,15 +53,15 @@ from portun.errors import (
     PortunSecurityError,
 )
 from portun.labels import BOTTOM, Confidentiality, Integrity, Label, SourceRef
-from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS
+from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
 from portun.resolver import Resolution, place_root
 from portun.runtime.approval import ApprovalRequest, Shown
 from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
-from portun.runtime.context import Services
+from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import to_portun
 from portun.runtime.llm import CALL_FAILED, INVALID_ANSWER, run_extract
-from portun.runtime.python_bridge import reject_handles
+from portun.runtime.python_bridge import reject_handles, to_python
 from portun.runtime.terminal import escape
 from portun.runtime.values import (
     Builtin,
@@ -269,7 +269,7 @@ class Interpreter:
 
     def _stack_notes(self) -> list[str]:
         notes = [
-            f"in `{name}`" + (f" (called at line {line})" if line is not None else "")
+            f"in {name}" + (f" (called at line {line})" if line is not None else "")
             for name, line in reversed(self.stack)
         ]
         if len(notes) > _STACK_NOTES:
@@ -581,7 +581,11 @@ class Interpreter:
             data_pc,
             control_pc,
         )
-        self.stack.append((name, line))
+        if definition.test_name is not None:
+            # The function is the body of a test block (ADR-0058): name the test, not `<test>`.
+            self.stack.append((f'test "{definition.test_name}"', None))
+        else:
+            self.stack.append((f"`{name}`", line))
         try:
             self.block(definition.body, frame)
         except _Return as result:
@@ -1385,6 +1389,11 @@ class Interpreter:
         """A call to a declared extern function (§6.5, §8.1): check, ask, log, then call."""
         params = [(p.name, p.has_default) for p in info.params]
         values, exprs = self._bind_declared(info.name, params, call, frame)
+        for param in info.params:
+            if param.has_default and param.name not in values:
+                # The declared default is a literal: trusted and public, like the checker sees
+                # it. It is passed explicitly, so the Python function's own default never runs.
+                values[param.name] = Labeled(copy_value(param.default), BOTTOM)
         reject_handles((v.value for v in values.values()), "an extern function")
         implementation = self.services.externs.resolve(info.module, info.name)
         sink = info.sink
@@ -1483,7 +1492,19 @@ class Interpreter:
             return self._confirm(call, values, exprs)
         if name == "allowlist.match":
             return self._allowlist_match(call, values, exprs)
+        if name in TEST_FUNCTIONS:
+            return self._script(call, name, values["answers"])
         return self._llm(call, name, values, frame)
+
+    def _script(self, call: A.Call, name: str, answers: Labeled) -> Labeled:
+        """``llm.script`` and ``human.script`` (ADR-0058): only the fakes of ``portun test``
+        take scripted answers. The answers are literals (E208), so they carry no label."""
+        fake = self.services.llm if name == "llm.script" else self.services.approvals
+        script = getattr(fake, "script", None)
+        if script is None:
+            raise self._fault_at(Fault("R313", f"`{name}` can only be used in a test"), call.span)
+        script(to_python(answers.value))
+        return Labeled(None, BOTTOM)
 
     def _check_prompt(self, value: Labeled, expr: A.Expr, what: str, call: A.Call) -> None:
         """``S013``: the text shown to the person must come from the developer. A refused
@@ -1542,6 +1563,7 @@ class Interpreter:
             "confirm", prompt, self._location(call.span), shown, "human.confirm"
         )
         answer = self.services.approvals.decide(request) is True
+        result_label = self.handle_label if answers_in_order(self.services.approvals) else BOTTOM
         labels = {"question": question.label}
         raw: dict[str, Any] = {"question": question.value}
         if show is not None:
@@ -1554,9 +1576,9 @@ class Interpreter:
             "approved" if answer else "denied",
             labels,
             raw,
-            output_label=label_json(BOTTOM),
+            output_label=label_json(result_label),
         )
-        return Labeled(answer, BOTTOM)
+        return Labeled(answer, result_label)
 
     def _allowlist_match(
         self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
@@ -1618,6 +1640,10 @@ class Interpreter:
         inputs = {k: v for k, v in values.items() if k != "record_type"}
         labels = {key: v.label for key, v in inputs.items()}
         label = _joined(inputs.values()) | frame.data_pc
+        if answers_in_order(llm):
+            # ADR-0059: which answer comes next depends on every call before this one; the
+            # checker's handle label covers the pcs of all of them.
+            label = label | self.handle_label
         model_value = values.get("model")
         model = None
         if model_value is not None and model_value.value is not None:

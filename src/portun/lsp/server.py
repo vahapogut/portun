@@ -1,0 +1,112 @@
+"""``portun lsp``: checker diagnostics in the editor, on open, change and save (SPEC Phase 6).
+
+The server never runs a program. It reads the text the editor sends, finds the
+``portun.toml`` that applies to the file (only to learn which pure modules are declared), and
+runs the same stages as ``portun check``: parse, resolve, declarations and the label checker,
+test blocks included. Opening a file in an editor therefore cannot execute it, import its
+Python modules or reach a sink.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from lsprotocol import types
+from pygls.lsp.server import LanguageServer
+from pygls.uris import to_fs_path
+
+from portun import LANGUAGE_NAME, __version__
+from portun.config import ConfigError, config_for
+from portun.diagnostics import Diagnostic, Severity, format_flow
+from portun.driver import check_source
+from portun.source import Source
+
+SOURCE = LANGUAGE_NAME.lower()
+
+_SEVERITY = {
+    Severity.ERROR: types.DiagnosticSeverity.Error,
+    Severity.WARNING: types.DiagnosticSeverity.Warning,
+}
+
+
+def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
+    """The checker's diagnostics for ``text``, as if it were the file at ``path``."""
+    try:
+        config = config_for(path)
+    except ConfigError as exc:
+        origin = types.Position(line=0, character=0)
+        return [
+            types.Diagnostic(
+                range=types.Range(start=origin, end=origin),
+                message=str(exc),
+                severity=types.DiagnosticSeverity.Error,
+                source=SOURCE,
+            )
+        ]
+    source = Source(text, path=path.name)
+    result = check_source(source, pure_modules=config.python.pure)
+    return [_convert(diag) for diag in result.diagnostics]
+
+
+def _convert(diag: Diagnostic) -> types.Diagnostic:
+    span = diag.span
+    lines = [diag.message]
+    if diag.label:
+        lines.append(diag.label)
+    if diag.flow:
+        lines.append(f"flow: {format_flow(diag)}")
+    lines += [f"note: {note}" for note in diag.notes]
+    lines += [f"help: {hint}" for hint in diag.help]
+    return types.Diagnostic(
+        # Portun spans are 1-based with an exclusive end column; LSP positions are 0-based.
+        range=types.Range(
+            start=types.Position(line=max(span.line - 1, 0), character=max(span.col - 1, 0)),
+            end=types.Position(line=max(span.end_line - 1, 0), character=max(span.end_col - 1, 0)),
+        ),
+        message="\n".join(lines),
+        severity=_SEVERITY[diag.severity],
+        code=diag.code,
+        source=SOURCE,
+    )
+
+
+def build_server() -> LanguageServer:
+    server = LanguageServer(
+        f"{SOURCE}-lsp", __version__, text_document_sync_kind=types.TextDocumentSyncKind.Full
+    )
+
+    def publish(uri: str) -> None:
+        document = server.workspace.get_text_document(uri)
+        path = Path(to_fs_path(uri) or document.filename or "untitled")
+        server.text_document_publish_diagnostics(
+            types.PublishDiagnosticsParams(
+                uri=uri,
+                version=document.version,
+                diagnostics=diagnostics_for(document.source, path),
+            )
+        )
+
+    @server.feature(types.TEXT_DOCUMENT_DID_OPEN)
+    def did_open(params: types.DidOpenTextDocumentParams) -> None:
+        publish(params.text_document.uri)
+
+    @server.feature(types.TEXT_DOCUMENT_DID_CHANGE)
+    def did_change(params: types.DidChangeTextDocumentParams) -> None:
+        publish(params.text_document.uri)
+
+    @server.feature(types.TEXT_DOCUMENT_DID_SAVE)
+    def did_save(params: types.DidSaveTextDocumentParams) -> None:
+        publish(params.text_document.uri)
+
+    @server.feature(types.TEXT_DOCUMENT_DID_CLOSE)
+    def did_close(params: types.DidCloseTextDocumentParams) -> None:
+        server.text_document_publish_diagnostics(
+            types.PublishDiagnosticsParams(uri=params.text_document.uri, diagnostics=[])
+        )
+
+    return server
+
+
+def main() -> None:
+    """Serve over stdin and stdout until the editor exits."""
+    build_server().start_io()

@@ -1,0 +1,24 @@
+# Must be rejected: a scripted answer gets the label of what the model read (I4), as a real
+# model's answer would.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+test "the answer to an untrusted prompt is untrusted":
+    llm.script(["alice@example.com"])
+    email = read_inbox(1)[0]
+    to = llm.ask(email.body)
+    send_email(to, "Hello", "Hi")  # expect: S001

@@ -8,7 +8,9 @@ the ``E2xx`` errors that make declarations ambiguous or unsafe:
 * ``E206`` invalid type annotations, ``E207`` unknown record fields,
 * ``E208`` wrong arguments in calls to records, extern functions and namespace functions,
 * ``E209`` records, extern functions and namespaces used as values,
-* ``E212`` invalid decorators, ``E213`` invalid sink declarations.
+* ``E212`` invalid decorators, ``E213`` invalid sink declarations,
+* ``E214`` ``llm.script`` and ``human.script`` outside a ``test`` block; ``E208`` when their
+  answers are not literal values (ADR-0058).
 
 Security reasoning: the label checker can only enforce I1-I4 at calls it can see. ``E205``
 and ``E209`` guarantee that every sink, source, declassifier and LLM call appears in the
@@ -24,7 +26,13 @@ from enum import StrEnum
 
 from portun import ast as A
 from portun.diagnostics import Diagnostic
-from portun.names import BUILTIN_FUNCTIONS, NAMESPACE_FUNCTIONS, QUALIFIERS, TYPE_NAMES
+from portun.names import (
+    BUILTIN_FUNCTIONS,
+    NAMESPACE_FUNCTIONS,
+    QUALIFIERS,
+    TEST_FUNCTIONS,
+    TYPE_NAMES,
+)
 from portun.resolver import bound_names
 from portun.runtime.builtins import arity_message
 from portun.source import Source, Span
@@ -89,6 +97,9 @@ class ParamInfo:
     requires_trusted: bool
     """True for ``trusted[...]`` and ``dest[...]`` parameters and every parameter of a
     ``dangerous`` sink (invariant I1)."""
+    default: object = None
+    """The declared default (a literal, see ``parser.is_literal_default``), passed to Python
+    when a call leaves the argument out."""
 
 
 @dataclass(slots=True)
@@ -184,6 +195,8 @@ class _DeclarationChecker:
         self.decls = Declarations()
         self._record_lines: dict[str, int] = {}
         self._rebound: set[str] = set()
+        self._test_depth = 0
+        """How many ``test`` bodies enclose the code being checked (0 or 1)."""
 
     def _report(self, code: str, message: str, span: Span, help: list[str] | None = None) -> None:
         self.decls.diagnostics.append(
@@ -292,6 +305,7 @@ class _DeclarationChecker:
                     qualifier=qualifier,
                     has_default=param.default is not None,
                     requires_trusted=dangerous or qualifier is not None,
+                    default=_literal_value(param.default),
                 )
             )
         self.decls.externs[fn.name] = info
@@ -518,7 +532,12 @@ class _DeclarationChecker:
                 self._use(param.default)
         if fn.returns is not None:
             self._check_type(fn.returns, "return", outermost=True)
-        self._check_statements(fn.body)
+        is_test = fn.test_name is not None
+        self._test_depth += is_test
+        try:
+            self._check_statements(fn.body)
+        finally:
+            self._test_depth -= is_test
 
     def _target(self, target: A.Expr) -> None:
         match target:
@@ -630,6 +649,9 @@ class _DeclarationChecker:
                 self._use(arg)
             return
         name = f"{ns}.{attr}"
+        if name in TEST_FUNCTIONS:
+            self._script_call(call, name, functions[attr])
+            return
         if name != "llm.extract":
             self._arguments(call, name, functions[attr])
             return
@@ -643,12 +665,71 @@ class _DeclarationChecker:
                 "E208", "llm.extract() needs a record type as its second argument", record_arg.span
             )
 
+    def _script_call(self, call: A.Call, name: str, params: Sequence[tuple[str, bool]]) -> None:
+        """``llm.script`` and ``human.script`` replace the model or the person with fixed
+        answers. Outside a test that would let a program skip the model or a person (``E214``).
+        Literal answers carry no label of their own, so the answer of a scripted model gets
+        exactly the label a real model's answer would get (I4); a computed answer could
+        launder the label of the data it was computed from (``E208``)."""
+        if self._test_depth == 0:
+            self._report(
+                "E214",
+                f"`{name}` can only be used in a test",
+                call.func.span,
+                help=['script the answers inside a `test "...":` block'],
+            )
+        answers = self._arguments(call, name, params).get("answers")
+        if answers is None:
+            return
+        if name == "human.script":
+            if not _bool_list(answers):
+                self._report("E208", "human.script() takes a list of True and False", answers.span)
+        elif not (
+            isinstance(answers, A.ListExpr)
+            and all(_literal(elt, self.decls.records) for elt in answers.elts)
+        ):
+            self._report(
+                "E208",
+                "the answers to llm.script() must be a list of literal values",
+                answers.span,
+                help=['write each answer out, for example llm.script(["text", Record(field="x")])'],
+            )
+
     def _unknown_namespace_function(self, node: A.Attribute, ns: str, attr: str) -> None:
-        options = [f"{ns}.{name}" for name in NAMESPACE_FUNCTIONS[ns]]
+        options = [
+            f"{ns}.{name}"
+            for name in NAMESPACE_FUNCTIONS[ns]
+            if f"{ns}.{name}" not in TEST_FUNCTIONS
+        ]
         hint = suggest(f"{ns}.{attr}", options) or [
             "the functions are " + " and ".join(f"`{option}`" for option in options)
         ]
         self._report("E209", f"unknown function `{ns}.{attr}`", node.span, help=hint)
+
+
+def _literal(expr: A.Expr, records: dict[str, RecordInfo]) -> bool:
+    """A value written out in the program: constants, f-strings without fields, negative
+    numbers, and lists, tuples, dicts and record constructors of literals."""
+    match expr:
+        case A.Constant(value=value):
+            return value is not Ellipsis
+        case A.FString(parts=parts):
+            return all(isinstance(part, str) for part in parts)
+        case A.UnaryOp(op="-" | "+", operand=A.Constant(value=value)):
+            return type(value) in (int, float)
+        case A.ListExpr(elts=elts) | A.TupleExpr(elts=elts):
+            return all(_literal(elt, records) for elt in elts)
+        case A.DictExpr(keys=keys, values=values):
+            return all(_literal(item, records) for item in (*keys, *values))
+        case A.Call(func=A.Name(id=name), args=[], keywords=keywords) if name in records:
+            return all(_literal(keyword.value, records) for keyword in keywords)
+    return False
+
+
+def _bool_list(expr: A.Expr) -> bool:
+    return isinstance(expr, A.ListExpr) and all(
+        isinstance(elt, A.Constant) and type(elt.value) is bool for elt in expr.elts
+    )
 
 
 def _all_bindings(body: list[A.Stmt]) -> set[str]:
@@ -725,3 +806,14 @@ def check_declarations(module: A.Module, source: Source) -> Declarations:
     decls = _DeclarationChecker(source).run(module)
     decls.diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
     return decls
+
+
+def _literal_value(expr: A.Expr | None) -> object:
+    """The value of a literal default (the parser allows nothing else), or None."""
+    if isinstance(expr, A.UnaryOp) and isinstance(expr.operand, A.Constant):
+        value = expr.operand.value
+        if type(value) in (int, float):
+            return -value
+    if isinstance(expr, A.Constant):
+        return expr.value
+    return None

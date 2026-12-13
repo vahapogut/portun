@@ -1,0 +1,28 @@
+# Must be rejected: the test runs only definitions and assignments before the test body, and
+# is checked that way: a value assigned at the top level keeps its label in the test.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+FIRST = read_inbox(1)[0].sender
+
+def reply():
+    send_email(FIRST, "Hello", "Hi")  # expect: S001
+
+reply()
+
+test "the reply goes to the first sender":
+    reply()

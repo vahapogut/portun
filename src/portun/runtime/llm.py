@@ -379,6 +379,9 @@ class ScriptedLLM:
     def __init__(self, responses: Iterable[Response] | Callable[[str], Response]) -> None:
         self._function = responses if callable(responses) else None
         self._responses = [] if callable(responses) else list(responses)
+        self.ordered = not callable(responses)
+        """Answers from a list come in order: which one a call gets depends on every call
+        before it, so the checker and the runtime treat the answers that way (ADR-0059)."""
         self.prompts: list[str] = []
         self.requests: list[str | ExtractRequest] = []
 

@@ -7,13 +7,15 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: pre-alpha (Phase 5 of 8 done).** The core language runs
+> **Status: pre-alpha (Phase 6 of 8 done).** The core language runs
 > (`portun run examples/basics/fizzbuzz.portun`), the static label checker rejects unsafe
 > agent programs (`portun check examples/invoice_agent/naive.portun`), and the runtime enforces
 > the same rules again, with declassifiers, approvals and an audit log. Extern Python modules
 > and sandboxed pure modules work ([the Python bridge](docs/python-bridge.md)), and programs
 > call LLMs through a fake provider (for tests and attack demos), Anthropic or OpenAI
-> ([LLM calls](docs/llm.md)). Developer tooling comes next (see the [roadmap](#roadmap)).
+> ([LLM calls](docs/llm.md)). `portun test`, `portun explain`, `portun init`, a language server
+> and a VS Code extension are in place. Hardening for v0.1.0 comes next (see the
+> [roadmap](#roadmap)).
 
 ---
 
@@ -161,6 +163,24 @@ before it runs, and the safe agent runs to the end with the compromised model wh
 attacker gets nothing. More examples: [`research_notes`](examples/research_notes) and
 [`issue_triage`](examples/issue_triage).
 
+## Write your own
+
+```bash
+portun init my-agent        # portun.toml, main.portun and the starter definitions in defs/
+cd my-agent
+portun check                # security errors, with the data flow and the fix
+portun run main.portun      # checks first; a program with errors never runs
+portun test                 # test blocks, with scripted model answers
+portun explain S001         # what an error means, with a bad and a fixed example
+```
+
+- [**Guide for language models**](docs/llm-guide.md): the whole language in one file of under
+  500 lines. Give it to a coding agent and it can write Portun and fix its own errors.
+- [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
+  [error codes](docs/errors), [value semantics](docs/value-semantics.md).
+- [VS Code extension](editors/vscode): syntax highlighting and the checker's diagnostics as you
+  type, through `portun lsp` (`pip install -e ".[lsp]"`).
+
 ## Who it is for
 
 1. **Agent developers at companies** building assistants that read email, tickets, documents or
@@ -210,7 +230,7 @@ v0.1 is built in eight phases.
 | 3 | Runtime enforcement, declassifiers, audit log (`portun run`) | done |
 | 4 | Python bridge and pure-call sandbox | done |
 | 5 | LLM integration, attack suite, flagship examples | done |
-| 6 | Developer experience: `portun test`, docs, VS Code and LSP | planned |
+| 6 | Developer experience: `portun test`, docs, VS Code and LSP | done |
 | 7 | Hardening, fuzzing, security review, v0.1.0 | planned |
 
 After v0.1 (placeholder, subject to change):
@@ -219,9 +239,8 @@ After v0.1 (placeholder, subject to change):
   *trusted* request; the checker validates it before it runs (the approach CaMeL pioneered).
 - **Benchmarks:** measure security and utility on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
   and publish the numbers next to CaMeL and FIDES.
-- Field-level labels, confidentiality in control flow at run time (the static checker already
-  tracks it), a transpiler to Python, an analyzer for existing Python agent code, and an MCP
-  gateway.
+- Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, and
+  an MCP gateway.
 
 ## Development
 

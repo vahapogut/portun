@@ -100,11 +100,27 @@ def test_decorator_without_arguments_parses():
 
 
 def test_extern_parameter_defaults():
-    text = 'extern python "m":\n    def f(a: int, b: int = 3) -> int\n'
+    text = (
+        'extern python "m":\n    def f(a: int, b: int = 3, c: float = -1.5, d: str = "x") -> int\n'
+    )
     (block,) = parse_text(text).body
-    a, b = block.functions[0].params
+    a, b, c, d = block.functions[0].params
     assert a.default is None
     assert isinstance(b.default, A.Constant)
+    assert isinstance(c.default, A.UnaryOp)
+    assert isinstance(d.default, A.Constant)
+
+
+@pytest.mark.parametrize("default", ["1 + 2", "LIMIT", "[1]", 'f"{x}"', "-x", "not True"])
+def test_extern_defaults_must_be_literals(default):
+    text = f'extern python "m":\n    def f(a: int = {default}) -> int\n'
+    with pytest.raises(PortunSyntaxError) as info:
+        parse_text(text)
+    diag = info.value.diagnostic
+    assert diag.code == "E113"
+    assert diag.message == "a default in an extern declaration must be a literal value"
+    assert diag.help == ["the value written here is passed when a call leaves the argument out"]
+    assert (diag.span.line, diag.span.col) == (2, 20)
 
 
 def test_qualified_parameter_types_on_functions():

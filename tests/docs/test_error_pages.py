@@ -1,0 +1,58 @@
+"""`docs/errors/<CODE>.md`: one page per diagnostic code (SPEC §9, Phase 6).
+
+Every page explains the code, shows a bad example with the exact error, a fixed example, and
+the reasoning. The code blocks themselves run in test_doc_examples.py.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from portun.diagnostics import ERROR_CODES
+
+ERRORS = Path(__file__).resolve().parents[2] / "docs" / "errors"
+FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
+NOT_RUNNABLE = {"R315", "R319"}
+"""Codes whose example cannot run here: a broken audit log file, a failing real model."""
+
+
+def page(code: str) -> str:
+    return (ERRORS / f"{code}.md").read_bytes().decode("utf-8")
+
+
+def section(text: str, heading: str) -> str:
+    start = text.index(f"\n## {heading}\n")
+    end = text.find("\n## ", start + 1)
+    return text[start : end if end != -1 else len(text)]
+
+
+def test_every_code_has_a_page_and_every_page_a_code():
+    assert {p.stem for p in ERRORS.glob("*.md")} == set(ERROR_CODES)
+
+
+@pytest.mark.parametrize("code", sorted(ERROR_CODES))
+def test_error_page_structure(code: str):
+    text = page(code)
+    assert text.startswith(f"# {code}: {ERROR_CODES[code]}\n\n")
+    assert "\r" not in text
+    assert text.endswith("\n")
+    assert not text.endswith("\n\n")
+    assert re.findall(r"^## (.+)$", text, re.MULTILINE) == ["Example", "Fix", "Why"]
+    intro = text.split("\n## ", 1)[0].split("\n\n", 1)[1].strip()
+    assert intro, "the page needs an explanation before the example"
+    assert section(text, "Why").split("\n", 3)[-1].strip(), "the page needs the reasoning"
+
+    example = [kind for kind, _ in FENCE.findall(section(text, "Example"))]
+    results = [body for kind, body in FENCE.findall(section(text, "Example")) if kind != "portun"]
+    if code in NOT_RUNNABLE:
+        assert "text" in example
+    else:
+        assert example[:2] in (["portun", "error"], ["portun", "text"])
+    assert any(f"error[{code}]" in body for body in results), "show the exact error"
+
+    fix = [kind for kind, _ in FENCE.findall(section(text, "Fix"))]
+    if code not in NOT_RUNNABLE:
+        assert fix[:2] in (["portun", "output"], ["portun", "text"]), "show a fixed program"

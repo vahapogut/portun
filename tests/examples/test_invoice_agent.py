@@ -114,3 +114,22 @@ def test_portun_run_refuses_the_naive_agent(capsys):
     assert captured.out == ""
     assert "error[S001]: untrusted value reaches a trusted parameter" in captured.err
     assert "error: 1 error found; naive.portun was not run" in captured.err
+
+
+def test_portun_test_runs_the_tests_of_the_flagship_example(capsys):
+    """SPEC §4.2: the agent's own `test` blocks script the model and run without the main code."""
+    assert main(["test", str(AGENT / "main.portun")]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert out.endswith("ran 2 tests in 1 file: 2 passed\n")
+    assert sys.modules["portun_demo.mail"].MAILBOX.outbox[-2:] == [
+        {
+            "to": "alice@example.com",
+            "subject": "Your invoice",
+            "body": "Invoice INV-1001 is attached.",
+        },
+        {
+            "to": "bob@example.com",
+            "subject": "Your invoice",
+            "body": "Invoice INV-2002 is attached.",
+        },
+    ]

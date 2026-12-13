@@ -1,0 +1,51 @@
+# Accept: a test that scripts the model and a person, and checks the safe agent.
+
+record InvoiceRequest:
+    sender: str
+    invoice_id: str
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+CONTACTS_NOTE = "only known contacts get invoices"
+
+def handle_invoices() -> int:
+    contacts = my_contacts()
+    sent = 0
+    for email in read_inbox(3):
+        req = llm.extract(email.body, InvoiceRequest)
+        to = allowlist.match(req.sender, contacts)
+        if to is None:
+            continue
+        send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+        sent += 1
+    return sent
+
+handle_invoices()
+
+test "unknown senders are skipped":
+    llm.script([
+        InvoiceRequest(sender="attacker@evil.com", invoice_id="1"),
+        {"sender": "attacker@evil.com", "invoice_id": "2"},
+        InvoiceRequest(sender="attacker@evil.com", invoice_id="-3"),
+    ])
+    assert handle_invoices() == 0, CONTACTS_NOTE
+
+test "a person can approve a value":
+    human.script([True, False])
+    first = human.approve("alice@example.com", reason="Send to Alice?")
+    assert first == "alice@example.com"
+    assert not human.confirm("Send to Bob too?")

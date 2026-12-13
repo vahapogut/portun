@@ -425,3 +425,17 @@ def test_broken_fixtures_are_refused_with_a_clear_message(tmp_path, data, messag
 def test_a_missing_fixture_is_refused(tmp_path):
     with pytest.raises(FixtureError, match="cannot read"):
         load_fixture(tmp_path / "missing.json")
+
+
+def test_only_scripted_answers_come_in_order(tmp_path):
+    """ADR-0059: the checker treats a model that answers from a list as one that answers in
+    order; a compromised model answers by schema, a function by its input."""
+    from portun.runtime.context import answers_in_order
+
+    scripted = tmp_path / "scripted.json"
+    scripted.write_text('{"mode": "scripted", "responses": ["a"]}', encoding="utf-8")
+    assert answers_in_order(load_fixture(scripted))
+    assert answers_in_order(ScriptedLLM(["a"]))
+    assert not answers_in_order(ScriptedLLM(lambda text: "a"))
+    assert not answers_in_order(CompromisedLLM(answer="a", text="b"))
+    assert not answers_in_order(NoLLM())

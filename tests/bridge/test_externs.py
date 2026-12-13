@@ -75,6 +75,14 @@ def write(path):
         handle.write("written by an extern")
 
 
+def greet(name, greeting):
+    return f"{greeting}, {name}"
+
+
+def scale(x, factor=100):
+    return x * factor
+
+
 not_a_function = 3
 """
 
@@ -98,6 +106,8 @@ extern python "{module}":
     def write(path: str) -> None
     def not_a_function() -> int
     def absent() -> int
+    def greet(name: str, greeting: str = "Hello") -> str
+    def scale(x: int, factor: int = -2) -> int
 
 """
 
@@ -203,3 +213,10 @@ def test_the_path_is_appended_after_installed_modules(tmp_path, monkeypatch):
 
     PythonExterns([tmp_path]).resolve("json", "dumps")
     assert sys.path[-1] == str(Path(tmp_path).resolve())
+
+
+def test_declared_defaults_are_passed_to_python(module):
+    """The value written in the declaration is the one used, never the Python default."""
+    result, out = run(module, 'print(greet("Ada"), scale(3), scale(3, factor=5))\n')
+    assert result.error is None
+    assert out == "Hello, Ada -6 15\n"

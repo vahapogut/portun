@@ -31,7 +31,7 @@ from portun.parser import parse
 from portun.resolver import resolve
 from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
 from portun.runtime.audit import MemoryAudit
-from portun.runtime.context import Services
+from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import NoExterns
 from portun.runtime.llm import (
     DEFAULT_MAX_RETRIES,
@@ -44,6 +44,8 @@ from portun.runtime.llm import (
 from portun.runtime.python_bridge import PureModules
 from portun.runtime.values import Fault
 from portun.source import Source
+from portun.testblocks import split_tests
+from portun.testrunner import TestApprovals, TestLLM
 
 __all__ = [
     "CompromisedLLM",
@@ -148,8 +150,11 @@ def run_unchecked(
     stdout: TextIO | None = None,
     services: Services | None = None,
     handle_label: Label | None = None,
+    test: str | None = None,
 ) -> RunResult:
     """Run a program **without the label checker** (tests only; never reachable from the CLI).
+
+    ``test`` runs the program of that test block instead of the main program (ADR-0058).
 
     Name resolution and declarations still run, because the interpreter needs their results;
     their diagnostics are ignored. The label analysis runs too, but only for the handle label
@@ -161,18 +166,26 @@ def run_unchecked(
         check = CheckResult(source, None, None, [error.diagnostic])
         return RunResult(check, executed=False, diagnostics=check.diagnostics, error=error)
     services = services if services is not None else Services()
+    module, blocks, _ = split_tests(module, source)
+    if test is not None:
+        module = next(block.module for block in blocks if block.name == test)
+    ordered = {
+        "ordered_llm": test is not None or answers_in_order(services.llm),
+        "ordered_human": test is not None or answers_in_order(services.approvals),
+    }
     resolution = resolve(module, source, services.pure.declared)
     declarations = check_declarations(module, source)
     if handle_label is not None:
         pass
-    elif not any(isinstance(stmt, A.Import) for stmt in module.body):
+    elif not any(isinstance(stmt, A.Import) for stmt in module.body) and not any(ordered.values()):
         handle_label = BOTTOM
     else:
         found = [*resolution.diagnostics, *declarations.diagnostics]
         if any(d.severity is Severity.ERROR for d in found):
             handle_label = TOP  # no analysis to rely on: assume the worst
         else:
-            handle_label = analyze_labels(module, source, resolution, declarations).handle_label
+            analysis = analyze_labels(module, source, resolution, declarations, **ordered)
+            handle_label = analysis.handle_label
     check = CheckResult(source, module, resolution, [], declarations, handle_label)
     try:
         execute(
@@ -202,18 +215,26 @@ def run_program(
     python_path: Iterable[str | os.PathLike[str]] = (),
     handle_label: Label | None = None,
     max_retries: int = DEFAULT_MAX_RETRIES,
+    test: str | None = None,
 ) -> ProgramRun:
     """Run ``text`` with fake services and collect what happened.
 
     ``pure`` and ``python_path`` are ``[python] pure`` and ``[python] path``;
-    ``handle_label`` only applies to unchecked runs (:func:`run_unchecked`)."""
-    handler: ApprovalHandler = (
-        approvals if hasattr(approvals, "decide") else Scripted(approvals)  # type: ignore[arg-type]
-    )
+    ``handle_label`` and ``test`` (run that test block) only apply to unchecked runs
+    (:func:`run_unchecked`). A test runs with the fakes of ``portun test`` by default."""
+    handler: ApprovalHandler
+    if hasattr(approvals, "decide"):
+        handler = approvals  # type: ignore[assignment]
+    elif test is not None and not approvals:
+        handler = TestApprovals()
+    else:
+        handler = Scripted(approvals)  # type: ignore[arg-type]
+    if llm is None:
+        llm = TestLLM() if test is not None else NoLLM()
     audit = MemoryAudit(content=audit_content)
     services = Services(
         externs=world if world is not None else NoExterns(),
-        llm=llm if llm is not None else NoLLM(),
+        llm=llm,
         approvals=handler,
         audit=audit,
         pure=PureModules(pure, python_path),
@@ -224,6 +245,8 @@ def run_program(
     if check:
         result = run_source(source, stdout=out, services=services)
     else:
-        result = run_unchecked(source, stdout=out, services=services, handle_label=handle_label)
+        result = run_unchecked(
+            source, stdout=out, services=services, handle_label=handle_label, test=test
+        )
     requests = list(getattr(handler, "requests", []))
     return ProgramRun(result, out.getvalue(), requests, audit.entries, world)

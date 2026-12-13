@@ -7,9 +7,14 @@ answer that came from untrusted text cannot steer a sensitive action.
 
 ## The two functions
 
-```python
-summary = llm.ask(prompt, model=None)  # -> str
-req = llm.extract(data, InvoiceRequest, instructions="")  # -> InvoiceRequest
+```portun
+record InvoiceRequest:
+    sender: str
+    invoice_id: str
+
+text = "Hi, could you send me invoice INV-1001? Thanks, Alice"
+summary = llm.ask(f"Summarize in one line: {text}", model=None)  # -> str
+req = llm.extract(text, InvoiceRequest, instructions="")  # -> InvoiceRequest
 ```
 
 `llm.extract` builds a JSON schema from the record (every field required, no other fields

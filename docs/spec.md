@@ -1,0 +1,962 @@
+# Portun language reference
+
+This page describes the language as it is implemented in this version: the syntax, the values,
+the built-ins, the label rules, the configuration file, the command line and the diagnostics.
+Every code block on this page is run or checked by the test suite (`tests/docs/`).
+
+## 1. Overview
+
+Portun is a small, Python-compatible language for the part of an AI agent that reads untrusted
+text and takes actions. Every value carries a label (trusted or untrusted, public or private).
+Effects are declared as `extern python` functions with `@source` and `@sink` decorators, a static
+checker rejects programs in which untrusted data could steer a sensitive action, and the runtime
+enforces the same rules again. Most Python code that does not depend on shared mutable lists
+runs unchanged. [`why.md`](why.md) explains the motivation and
+[`threat-model.md`](threat-model.md) the security model.
+
+## 2. Lexical structure
+
+### Source files
+
+A program is a UTF-8 text file with the extension `.portun`. A leading byte-order mark is
+ignored, and `\r\n` and `\r` line endings are read as `\n`. Positions in diagnostics are
+1-based lines and columns, counted in Unicode code points.
+
+### Comments, lines and indentation
+
+- `#` starts a comment that runs to the end of the line.
+- A logical line ends at a newline, except inside `()`, `[]` or `{}`, or after a `\` at the end
+  of a line. `;` separates simple statements on one line.
+- Blocks are indented with spaces. An increase in indentation produces an `INDENT` token, a
+  decrease one `DEDENT` per level closed. A tab in indentation, an unindent that matches no
+  outer level, or an unexpected indent is `E105`.
+- A compound statement may put a simple-statement line after its colon:
+  `if done: print("ok"); count += 1`.
+
+### Names and keywords
+
+A name starts with a letter (any Unicode letter) or `_`, followed by letters, digits or `_`.
+Names are case-sensitive. Python's hard keywords cannot be used as names:
+
+| Keywords | Status |
+|---|---|
+| `False` `None` `True` `and` `as` `assert` `break` `continue` `def` `elif` `else` `for` `if` `import` `in` `is` `not` `or` `pass` `return` `while` | supported |
+| `async` `await` `class` `del` `except` `finally` `from` `global` `lambda` `nonlocal` `raise` `try` `with` `yield` | reserved; using one is `E113` |
+
+`record`, `extern` and `test` are **soft keywords**: they start a declaration only at the start
+of a statement, `record` and `extern` when a name follows, `test` when a string follows.
+Elsewhere they are ordinary names, and so is `python`.
+
+### Literals
+
+| Literal | Forms | Notes |
+|---|---|---|
+| integer | `42`, `1_000`, `0x1F`, `0o17`, `0b101` | arbitrary precision; leading zeros (`012`) are `E104` |
+| float | `3.14`, `.5`, `1.`, `1e3`, `2.5E-3` | complex literals (`1j`) are `E104` |
+| string | `'...'`, `"..."`, `'''...'''`, `"""..."""` | prefixes `r`, `u`, `f`, `rf`, `fr` (any case) |
+| f-string | `f"total: {n:.2f}"` | see below |
+| constants | `True`, `False`, `None`, `...` | `...` is the Ellipsis value |
+
+Bytes literals (`b"..."`) are `E113`. Adjacent string literals are joined into one, also when
+some are f-strings. A string that is not closed is `E102`.
+
+Escapes in strings that are not raw: `\\`, `\'`, `\"`, `\n`, `\t`, `\r`, `\a`, `\b`, `\f`, `\v`,
+`\ooo` (octal, up to three digits), `\xhh`, `\uhhhh`, `\Uhhhhhhhh`, `\N{name}`, and a backslash
+before a newline (the newline is dropped). Any other escape is `E103`. In a raw string a
+backslash is kept as written.
+
+```portun
+print("tab:\t|", r"raw:\t|", "\u00e9\x41\N{LATIN SMALL LETTER C}")
+print("con" "cat" f"{1 + 1}")
+print("""two
+lines""")
+```
+
+```output
+tab:	| raw:\t| éAc
+concat2
+two
+lines
+```
+
+**f-strings.** A field is `{expression}`, optionally followed by a conversion `!s` or `!r` and a
+format spec after `:`. `{{` and `}}` stand for literal braces. These forms are `E115`: an empty
+field, a single `}`, the `=` specifier (`{x=}`), the `!a` conversion, a field inside a format
+spec (`{x:>{width}}`), and a string inside a field that uses the f-string's own quote character
+(use the other quote). A format spec applies only to `int`, `float` and `str` values (`R303`
+otherwise); an invalid spec is `R309`.
+
+```portun
+name = "Ada"
+price = 3.14159
+items = ["tea", "cake"]
+print(f"{name!r} owes {price:.2f} for {len(items)} items: {', '.join(items)}")
+print(f"{{braces}} {name:>6}|")
+```
+
+```output
+'Ada' owes 3.14 for 2 items: tea, cake
+{braces}    Ada|
+```
+
+### Operators and delimiters
+
+| Kind | Tokens |
+|---|---|
+| arithmetic | `+` `-` `*` `/` `//` `%` `**` |
+| comparison | `==` `!=` `<` `<=` `>` `>=` `in` `not in` `is` `is not` |
+| boolean | `and` `or` `not` |
+| assignment | `=` `+=` `-=` `*=` `/=` |
+| delimiters | `(` `)` `[` `]` `{` `}` `,` `:` `.` `;` `->` `@` (decorators, only in `extern` blocks) |
+
+Not supported (`E113`): the bitwise operators `&` `|` `^` `~` `<<` `>>`, the `@` operator, `:=`,
+and the augmented assignments `//=` `%=` `**=` `&=` `|=` `^=` `<<=` `>>=`. Unbalanced brackets
+are `E106`; a character that starts no token is `E101`.
+
+## 3. Statements
+
+### Simple statements
+
+| Statement | Rules |
+|---|---|
+| expression | any expression; its value is discarded |
+| `target = value` | targets: a name, `obj.field`, `container[index]`, or a tuple or list of targets (unpacking). `a = b = value` assigns to several targets. Slices (`xs[1:2] = ...`) and other targets are `E112`; `*` unpacking is `E113`; annotated assignment (`x: int = 1`) is `E111`. Unpacking needs exactly as many items as targets (`R309`). |
+| `target += value` | also `-=`, `*=`, `/=`; the target is a name, an attribute or an index |
+| `pass` | does nothing |
+| `break`, `continue` | only inside a loop (`E114`) |
+| `return [value]` | only inside a function (`E114`); `return a, b` returns a tuple; without a value, or at the end of the body, the function returns `None` |
+| `assert test[, message]` | if `test` is false, the program stops with `R307` (`assertion failed: message`). The message is evaluated only then. |
+| `import module [as alias]` | see [The Python bridge](#9-the-python-bridge) |
+
+Every assignment stores a copy of the value ([value semantics](#value-semantics)).
+
+### Compound statements
+
+- `if test:` with any number of `elif test:` and an optional `else:`.
+- `while test:` runs while `test` is true. `else` after a loop is `E113`.
+- `for target in iterable:` where `target` is a name or a tuple of names (`for i, x in ...`,
+  parentheses allowed). It iterates over a list, tuple, str, range, dict (its keys) or a Python
+  iterable. The loop goes over a snapshot taken when it starts, and the loop variable is a copy
+  of the item.
+
+```portun
+total = 0
+for i, n in enumerate([3, -1, 0]):
+    if n < 0:
+        continue
+    total += n
+    print(i, n)
+
+count = 0
+while count < 10:
+    count += 1
+    if count == 3:
+        break
+print(total, count)
+```
+
+```output
+0 3
+2 0
+3 3
+```
+
+### Function definitions
+
+```text
+def name(param, param: type, param = default, param: type = default) -> type:
+    body
+```
+
+- Parameters may have a type annotation and a default value. A parameter without a default
+  after one with a default, or a repeated parameter name, is `E117`. `*args`, `**kwargs` and `/`
+  are `E113`.
+- A default is evaluated once, when the `def` runs; each call gets a fresh copy of it.
+- Arguments are bound like Python: positional first, then keywords. A positional argument after
+  a keyword argument, or a repeated keyword, is `E116`. Wrong arguments in a call of a `def`
+  function are `R311` at run time.
+- Functions are values: they can be stored, passed and returned, and nested functions close over
+  the variables around them. A function may read the variables of enclosing scopes but not
+  modify them (`E202`).
+- Type annotations are not checked at run time, except `trusted[T]` (see [Labels](#8-labels)).
+- Calls nest at most 500 deep (`R308`).
+
+```portun
+def greet(name, greeting="Hello"):
+    return f"{greeting}, {name}!"
+
+def shout(text):
+    return text.upper()
+
+def apply(function, value):
+    return function(value)
+
+print(greet("Ada"))
+print(greet(greeting="Hi", name="Bob"))
+print(apply(shout, greet("Eve")))
+print(sorted(["ccc", "a", "bb"], key=len))
+```
+
+```output
+Hello, Ada!
+Hi, Bob!
+HELLO, EVE!
+['a', 'bb', 'ccc']
+```
+
+### Declarations
+
+`record`, `extern python` and `test` blocks may only appear at the top level of a program
+(`E114`). Declarations are collected before the program runs, so their order does not matter.
+
+**Records** declare a value type with named, typed fields (no defaults, no methods):
+
+```portun
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+record Note:
+    title: str
+    secret: private[str]
+```
+
+A record name or field name declared twice is `E204`; a record named like a built-in function,
+type name, qualifier or namespace is `E205`. See [Records](#records) for their values.
+
+**Extern blocks** declare Python functions that the program may call:
+
+```portun
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+
+extern python "portun.std.files":
+    @source(private)
+    def read_text(path: trusted[str]) -> str
+```
+
+- The string after `extern python` names a Python module (dotted names allowed). Other kinds of
+  extern blocks are `E111`.
+- The block holds only signatures: optional decorators, then `def name(params) -> type` with no
+  colon and no body (`E111`). Every parameter needs a type (`E206`).
+- A parameter default must be a literal (a string, a number, possibly negative, `True`, `False`
+  or `None`; anything else is `E113`). When a call leaves the argument out, that value is passed
+  to Python, so the Python function's own default never applies. Like any literal, it is
+  trusted and public.
+- The return type converts the result: `str`, `int`, `float` (an `int` is accepted), `bool`,
+  `list[T]`, `tuple[...]`, `dict[K, V]` and records (filled by field name from a dict, a
+  dataclass or an object's attributes). A missing record field is `R301`, a wrong type `R303`.
+  Without a return type, or with `-> None`, the call returns `None`.
+- An extern function name cannot be reused for a record, another extern or a variable (`E204`,
+  `E205`), and it can only be called directly by name, never used as a value (`E209`).
+
+| Decorator | Meaning |
+|---|---|
+| `@source(untrusted)`, `@source(private)`, `@source(untrusted, private)` | the result carries this label (sources are trusted and public unless a flag says otherwise) |
+| `@sink(kind)` | the function has an effect; `kind` is `local`, `external`, `public` or `dangerous` |
+| `@sink(kind, allow_untrusted_control=True)` | may be called under untrusted control flow (the default for `local`; never allowed for `dangerous`) |
+| `@sink(kind, require_approval=True)` | a person must approve every call (always on for `dangerous`) |
+
+A function may have both decorators, each at most once. Anything else is `E212` (decorators) or
+`E213` (sink options, `dest[...]` placement). Sink kinds are explained in [Sinks](#sinks).
+
+**Tests** are described in [Tests](#10-tests).
+
+## 4. Expressions
+
+### Precedence
+
+From lowest to highest:
+
+| Level | Operators |
+|---|---|
+| 1 | `x if condition else y` |
+| 2 | `or` |
+| 3 | `and` |
+| 4 | `not` |
+| 5 | comparisons: `<` `>` `==` `>=` `<=` `!=` `in` `not in` `is` `is not` |
+| 6 | `+` `-` |
+| 7 | `*` `/` `//` `%` |
+| 8 | unary `-` `+` |
+| 9 | `**` (right-associative: `2 ** 3 ** 2 == 512`; `-2 ** 2 == -4`) |
+| 10 | calls `f(...)`, subscripts `x[...]`, attribute access `x.name` |
+
+### Operators
+
+- `and` and `or` short-circuit and return one of their operands, as in Python.
+- Comparisons chain: `a < b < c` means `a < b and b < c`, with `b` evaluated once.
+- `is` and `is not` require `None`, `True` or `False` on one side (`R303`); use `==` otherwise.
+- `+` adds numbers or joins two values of the same sequence type (`str`, `list`, `tuple`). `*`
+  repeats a sequence by an integer, up to 10,000,000 items (`R309`). `/` always gives a float.
+- `%` works on numbers only; `"..." % x` is `R303` (use an f-string).
+- `**` refuses integer results larger than 2^20 bits and negative bases with fractional
+  exponents (`R309`); `0 ** -1` and division or modulo by zero are `R306`.
+- Ordering (`<` and friends) compares two numbers, two strings, or two lists or two tuples item
+  by item. Other combinations are `R303`. `==` compares any values by value.
+- `x in y` works for `str` (substring), `list`, `tuple`, `range` and `dict` (keys).
+
+### Calls, attributes and subscripts
+
+- A call may target a `def` function or any value holding one, a built-in function, a record
+  type, a declared extern function, a namespace function (`llm.ask`) or a Python object.
+  Calling a name defined nowhere is `E211`.
+- `x.name` reads a record field, calls a method (`items.append(1)`), or reads an attribute of a
+  Python object. A method cannot be used without calling it (`R310`), and an unknown field,
+  method or attribute is `E207` or `R310`.
+- `x[i]` indexes a list, tuple, str or range (negative indexes count from the end; out of range
+  is `R304`) or looks up a dict key (`R305` if missing). `x[a:b:c]` slices a list, tuple, str or
+  range; a step of zero is `R309`.
+
+### Displays
+
+`[a, b]`, `(a, b)`, `(a,)`, `()`, `{key: value}`, with an optional trailing comma. A tuple may be
+written without parentheses where Python allows it (`return a, b`, `x = 1, 2`). Set literals,
+comprehensions, `lambda`, and `*` or `**` unpacking in displays and calls are `E113`.
+
+## 5. Values and types
+
+| Type | Values | Notes |
+|---|---|---|
+| `int`, `float` | `3`, `2.5` | Python numbers; `bool` counts as a number in arithmetic |
+| `bool` | `True`, `False` | |
+| `str` | `"text"` | immutable |
+| `None` | `None` | |
+| `list` | `[1, 2]` | mutable value |
+| `tuple` | `(1, 2)` | immutable value |
+| `dict` | `{"k": 1}` | mutable value; keys keep insertion order |
+| `range` | `range(3)` | |
+| record | `Email(sender="a", subject="b", body="c")` | mutable value |
+| function | `def` functions and built-ins | first-class |
+| Python object | a handle from a pure module | reference semantics; see [The Python bridge](#9-the-python-bridge) |
+
+Truth values follow Python (`0`, `""`, `[]`, `{}`, `None` are false). Dictionary keys must be
+`None`, `bool`, `int`, `float`, `str` or tuples of these (`R303`).
+
+### Value semantics
+
+Lists, dicts, tuples and records are values. Every store copies: assignment, argument passing,
+default values, loop variables, putting a value into a container (`append`, `d[k] = v`, ...).
+Two variables never share a list. A method that changes its receiver (`append`, `extend`,
+`insert`, `remove`, `pop`, `sort`, `reverse`, `clear`, `update`) or an assignment to an index or
+field must target a variable of the current scope: changing a variable of an enclosing scope is
+`E202`, changing a temporary (`f().append(1)`) is `E203`. Built-ins that return views or
+iterators in Python (`enumerate`, `zip`, `dict.keys()`, `dict.values()`, `dict.items()`) return
+lists. [`value-semantics.md`](value-semantics.md) has the details and examples.
+
+```portun
+original = ["draft"]
+copy = original
+copy.append("final")
+print(original, copy)
+```
+
+```output
+['draft'] ['draft', 'final']
+```
+
+### Records
+
+A record is built with keyword arguments only, one for each field (`E208` for positional
+arguments or a missing field, `E207` for an unknown one). Fields are read and assigned with
+`.name`. Records print as `Name(field=value, ...)`, compare by value, and cannot be dictionary
+keys. Field types are not checked when a record is built in Portun; they are used to convert
+extern results and LLM answers.
+
+```portun
+record Route:
+    to: str
+    tags: list[str]
+
+route = Route(to="team@example.com", tags=["weekly"])
+copy = route
+copy.tags.append("draft")
+print(route)
+print(copy.tags, copy == route)
+```
+
+```output
+Route(to='team@example.com', tags=['weekly'])
+['weekly', 'draft'] False
+```
+
+### Type annotations
+
+| Form | Meaning |
+|---|---|
+| `str` `int` `float` `bool` `None` `any` | simple types |
+| `list` `list[T]` | list (one type argument at most) |
+| `dict` `dict[K, V]` | dict (zero or two type arguments) |
+| `tuple` `tuple[T]` `tuple[T1, T2, ...]` | tuple |
+| a record name | a record value |
+| `trusted[T]` | the parameter only accepts trusted values (parameters of `def` and extern functions) |
+| `dest[T]` | the destination of an `external` sink (exactly one per `external` sink, nowhere else) |
+| `private[T]` | the value is private (record fields and extern return types only) |
+
+The qualifiers `trusted`, `dest` and `private` take exactly one type argument and must be the
+outermost type. Union types (`A | B`) are `E113`; any other misuse is `E206`.
+
+## 6. Built-in functions and methods
+
+Built-in functions need no import. Their names can be reused for variables or functions, but
+not for records or extern functions (`E205`).
+
+| Function | Result |
+|---|---|
+| `print(*values, sep=" ", end="\n")` | writes the values; untrusted text is escaped (see [Sinks](#sinks)) |
+| `len(value)` | length of a str, list, tuple, dict or range |
+| `range(stop)`, `range(start, stop[, step])` | integers only; a step of zero is `R309` |
+| `str(value="")` | text, as Python's `str` |
+| `int(value=0, base=None)` | from a number (truncates) or a str; `base` 0 or 2 to 36 with a str |
+| `float(value=0.0)` | from a number or a str |
+| `bool(value=False)` | the truth value |
+| `list(iterable=())` | a new list of copies of the items |
+| `dict([pairs], **items)` | from a dict or `(key, value)` pairs, plus keyword items |
+| `min(iterable, key=..., default=...)`, `min(a, b, ...)` | smallest item; empty without `default` is `R309` |
+| `max(...)` | as `min`, largest item |
+| `sum(iterable, start=0)` | sum of numbers (strings are `R303`; use `"".join`) |
+| `sorted(iterable, key=None, reverse=False)` | a new sorted list |
+| `enumerate(iterable, start=0)` | a list of `(index, item)` tuples |
+| `zip(*iterables)` | a list of tuples, as long as the shortest input |
+| `abs(number)` | absolute value |
+| `round(number, ndigits=None)` | rounded number |
+
+Named parameters can be given by position or by name, in the order shown: unlike Python,
+`sorted(items, by_length)` passes the key function. The values of `print`, `range`, `zip` and
+`min`/`max`, and the first argument of `dict` and `dict.update`, are positional only; `key` and
+`default` of `min` and `max` are keyword-only. Wrong arguments are `R311`, wrong types `R303`.
+
+**`str` methods:** `lower()`, `upper()`, `title()`, `capitalize()`, `strip(chars=None)`,
+`lstrip(chars=None)`, `rstrip(chars=None)`, `split(sep=None, maxsplit=-1)`, `splitlines()`,
+`join(items)`, `replace(old, new, count=-1)`, `startswith(prefix)`, `endswith(suffix)` (a str
+or a tuple of str), `find(sub)`, `count(sub)`, `isdigit()`, `isalpha()`, `isalnum()`,
+`isspace()`. An empty separator for `split` or `replace` is `R309`.
+
+**`list` methods:** `append(value)`, `extend(items)`, `insert(index, value)`, `remove(value)`,
+`pop(index=-1)`, `index(value)`, `count(value)`, `reverse()`, `sort(key=None, reverse=False)`,
+`clear()`, `copy()`. A missing value for `remove` or `index` is `R309`; `pop` out of range is
+`R304`.
+
+**`dict` methods:** `get(key, default=None)`, `keys()`, `values()`, `items()`,
+`pop(key[, default])` (`R305` without a default), `update([other], **items)`, `clear()`,
+`copy()`.
+
+Tuples, ranges and records have no methods.
+
+## 7. Built-in namespaces
+
+`llm`, `human` and `allowlist` hold the LLM calls and the declassifiers. They need no import,
+cannot be rebound (`E205`), and their functions can only be called directly (`E209`), so every
+call is visible to the checker by name. Arguments are checked like those of extern functions
+(`E208`).
+
+| Function | Returns | Label of the result |
+|---|---|---|
+| `llm.ask(prompt, model=None)` | the model's answer as a str | join of the inputs and the data-pc (I4) |
+| `llm.extract(data, record_type, instructions="")` | a record of type `record_type` | as `llm.ask`, private if the record has a `private[...]` field |
+| `human.approve(value, reason)` | a copy of `value` if a person approves | `(trusted, public)` |
+| `human.confirm(question, show=...)` | `True` or `False` | `(trusted, public)` |
+| `allowlist.match(value, options, ignore_case=False)` | the matching option, or `None` | integrity of `options`; private if any input is private |
+| `llm.script(answers)` | `None` | test only |
+| `human.script(answers)` | `None` | test only |
+
+- `llm.ask` and `llm.extract` send text to the configured model, which never gets tools.
+  `model` names a model for one call. `llm.extract` asks for one JSON object that matches the
+  record (every field required, no other fields), validates the answer, and retries up to
+  `[llm] max_retries` times with the reason; then `R318`. A provider that cannot answer is
+  `R319`; no configured model is `R313`. The second argument must be a record name (`E208`).
+  See [`llm.md`](llm.md).
+- `human.approve` shows the value with its label and the developer's `reason`, and returns the
+  value if the person approves. A denial stops the program with `R314`. The `reason` must be
+  trusted (`S013`).
+- `human.confirm` asks a yes or no question and returns the answer; a denial returns `False`.
+  `show` is a value shown with the question and may be untrusted; the `question` must be trusted
+  (`S013`).
+- `allowlist.match` compares `value` with each option using `==` (with `ignore_case=True`, two
+  strings are compared case-insensitively) and returns the **option**, never the value.
+  `options` must be a list or tuple (`R303`) and trusted (`S012`).
+- `llm.script` and `human.script` only work in a test (`E214`); see [Tests](#10-tests).
+
+```portun
+contacts = ["alice@example.com", "bob@example.com"]
+print(allowlist.match("ALICE@example.com", contacts))
+print(allowlist.match("ALICE@example.com", contacts, ignore_case=True))
+print(human.confirm("Send the weekly digest?"))
+```
+
+```output
+None
+alice@example.com
+False
+```
+
+(The examples on this page run with every approval denied, so `human.confirm` returns `False`.)
+
+## 8. Labels
+
+This section summarizes the rules. [`threat-model.md`](threat-model.md) describes what they
+protect against and what they do not.
+
+### The label lattice
+
+Every value has a label with two parts:
+
+- **integrity:** `trusted` or `untrusted` (who could have influenced the value);
+- **confidentiality:** `public` or `private` (who may see it).
+
+Labels also record their provenance (the sources a value came from), which explains decisions
+in diagnostics and the audit log but never changes one. The **join** of two labels takes the
+higher integrity (`untrusted` wins) and the higher confidentiality (`private` wins). Labels
+only go up; only a declassifier lowers them. A container has one label for all its items.
+
+### Where labels come from
+
+| Value | Label |
+|---|---|
+| literals and values built only from them | `(trusted, public)` |
+| result of a `@source(...)` extern | the declared flags, joined with the labels of the arguments |
+| result of an extern without `@source` | the join of the arguments; private if the return type contains `private[...]` or a record with a `private[...]` field |
+| a record with a `private[...]` field | private as a whole |
+| operators, built-ins, methods, f-strings | the join of their operands |
+| `container[index]` | the join of the container and the index |
+| `llm.ask`, `llm.extract` | the join of every argument and the data-pc |
+| declassifiers | see [Built-in namespaces](#7-built-in-namespaces) |
+| anything that comes out of a Python object | the program-wide handle label (see [The Python bridge](#9-the-python-bridge)) |
+
+### Implicit flows and control
+
+The checker keeps two labels for the code it is analysing:
+
+- the **data-pc** joins the labels of the enclosing `if` and `while` conditions. Every
+  assignment stores the value joined with the data-pc, so a variable assigned in a branch on
+  untrusted data is untrusted after the branch.
+- the **control-pc** joins every enclosing condition and loop iterable, through function calls.
+  It decides whether a sink may be called.
+
+After a conditional `break`, `continue` or `return`, the rest of the block runs under the raised
+labels. A loop's iteration label (its iterable or condition, joined with the labels under which
+it can `break` or `return`) taints the loop variable, the variables carried from one iteration
+to the next, and the variables assigned in the body once the loop ends; a variable first
+assigned in an iteration of a `for` loop is not tainted by the iterable within that iteration.
+Both pcs carry confidentiality too: values assigned under a private condition become private.
+
+```portun
+extern python "portun_demo.mail":
+    @source(untrusted)
+    def my_contacts() -> list[str]
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+flag = "safe"
+if len(my_contacts()) > 3:
+    flag = "many"
+run("echo " + flag)
+```
+
+```error
+error[S001]: untrusted value reaches a trusted parameter
+  --> example.portun:12:5
+   |
+12 | run("echo " + flag)
+   |     ^^^^^^^^^^^^^^ parameter `cmd: str` of a dangerous sink requires a trusted value
+   |
+   = flow: my_contacts() [untrusted] (line 10) -> if len(my_contacts()) > 3 (line 10) -> flag (line 11) -> "echo " + flag
+   = help: check it against a trusted list:  allowlist.match("echo " + flag, <trusted list>)
+   = help: or ask a person:                  human.approve("echo " + flag, reason="...")
+```
+
+### Sinks
+
+| Kind | Rules (in addition to I1) |
+|---|---|
+| `local` | local effects (writing a file); may run under untrusted control unless declared with `allow_untrusted_control=False` |
+| `external` | sends data out; needs exactly one `dest[T]` parameter, the destination |
+| `public` | publishes; no parameter may receive private data, and it may not be called under private control flow (I2) |
+| `dangerous` | every parameter requires a trusted value, every call needs a person's approval, and `allow_untrusted_control=True` is refused (`E213`) |
+
+The checker enforces these rules on every sink call, and the runtime checks them again before
+the call:
+
+- **I1** (`S001`): a parameter typed `trusted[T]` or `dest[T]`, and every parameter of a
+  `dangerous` sink, only receives trusted values. `trusted[T]` on a parameter of a `def`
+  function is checked at each call the same way.
+- **I2** (`S002`): a `public` sink never receives a private value.
+- **I3** (`S003`): a sink is never called while the control-pc is untrusted, unless it is
+  declared with `allow_untrusted_control=True` (the default for `local` sinks).
+
+`print` is a built-in local sink: it accepts any value, and non-printable characters in
+untrusted text (escape sequences, carriage returns) are escaped before they reach the terminal.
+
+A security error found at run time stops the program; Portun code cannot catch it (I7). A
+program that `portun check` accepts never raises an I1 to I3 violation at run time on the
+example and attack suites (I8), and `portun run` always checks before it runs (I9).
+
+```portun
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+for email in read_inbox(3):
+    send_email(email.sender, "Thanks", "We got your message.")
+```
+
+```error
+error[S001]: untrusted value reaches a trusted parameter
+  --> example.portun:14:16
+   |
+14 |     send_email(email.sender, "Thanks", "We got your message.")
+   |                ^^^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
+   |
+   = flow: read_inbox() [untrusted] (line 13) -> email.sender
+   = help: check it against a trusted list:  allowlist.match(email.sender, <trusted list>)
+   = help: or ask a person:                  human.approve(email.sender, reason="...")
+```
+
+### Declassifiers and the audit log
+
+Only `human.approve`, `human.confirm` and `allowlist.match` lower a label (I5). The fixed
+program checks the sender against the contacts, so only an address from the trusted list can
+reach `to`:
+
+```portun
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+for email in read_inbox(3):
+    to = allowlist.match(email.sender, contacts)
+    if to is None:
+        print(f"skipped {email.sender}")
+        continue
+    send_email(to, "Thanks", "We got your message.")
+    print(f"replied to {to}")
+```
+
+```output
+replied to alice@example.com
+skipped mallory@evil.example
+replied to bob@example.com
+```
+
+An LLM answer is as untrusted as what went into the prompt. A prompt made only of constants
+gives a trusted answer, and a value a person approved is trusted:
+
+```portun
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+email = read_inbox(1)[0]
+digest_to = llm.ask("Which address gets the weekly digest? Answer with the address only.")
+summary = llm.ask(f"Summarize this email in one line: {email.body}")  # untrusted, private
+send_email(digest_to, "Digest", summary)
+reply_to = human.approve(email.sender, reason="Reply to this sender?")
+send_email(reply_to, "Re: " + email.subject, summary)
+```
+
+`portun run` appends one JSON object per line to the audit log for every sink call (allowed or
+blocked), declassification, approval and LLM call, with the time, the location, the decision and
+the labels of the values involved. Values are cut to 32 characters, and prompts and answers are
+left out, unless `--audit-content` is given. If an entry cannot be written, the program stops
+before the action (`R315`). Calls to `print` and to sources are not logged.
+
+## 9. The Python bridge
+
+Portun uses Python in two ways; [`python-bridge.md`](python-bridge.md) has the details.
+
+- **Extern modules** (`extern python "module":`) are imported normally and run outside any
+  sandbox: they are the program's effects. Every call is checked first (I1 to I3), arguments
+  are passed as plain Python values (records become dicts), and the result is converted to the
+  declared return type and labeled. A Python exception stops the program with `R317`; a module
+  or function that cannot be found is `R316`.
+- **Pure modules** are imported with `import module` or `import module as alias`, only at the
+  top level of the program (`E114`), and only if `[python] pure` in `portun.toml` lists the
+  module or a package that contains it (`S010`, invariant I6). `import a.b` binds `a`, so `a`
+  must be declared. Their code runs inside the pure-call window, where network access,
+  subprocesses and file writes are blocked (`S011`) and file reads are limited to the Python
+  installation and the module's own files.
+
+Plain data returned by Python (`str`, `int`, `float`, `bool`, `None`, and lists, tuples and
+dicts of them) is copied into Portun values. Anything else becomes a **handle**: an opaque
+reference to the Python object, with reference semantics. Attributes starting with `_` are
+unreachable (`R310`), attributes of Python objects cannot be assigned (`R303`), and handles
+cannot be passed to externs, records, declassifiers or LLM calls (`R303`). Every value that
+comes out of a Python object carries one program-wide handle label: the join of everything any
+Python object in the program may have received, and of the control-pc at each such operation.
+
+```portun
+import json
+import re as regex
+
+data = json.loads('{"invoices": [1001, 2002], "paid": false}')
+print(data["invoices"], data["paid"])
+pattern = regex.compile("INV-[0-9]+")
+print(pattern.findall("Send INV-1001 and INV-2002, please."))
+```
+
+```output
+[1001, 2002] False
+['INV-1001', 'INV-2002']
+```
+
+## 10. Tests
+
+A `test "name":` block holds a test. Tests are declared at the top level only (`E114`), a test
+name used twice is `E204`, and `return` is not allowed in a test body (`E114`). Tests are taken
+out of the program before it is checked, so `portun check` and `portun run` see the program
+without them.
+
+Each test runs as a program of its own, in a fresh interpreter: first the top-level imports,
+records, extern blocks, function definitions and assignments (`=`, `+=`, ...) of the program,
+then the test body. Other top-level statements (calls, loops, `if`, `print`) do not run before a
+test. An assignment runs with its right-hand side, calls included. Extern modules keep their
+Python state from one test to the next.
+
+In a test, the model and the person are fakes that answer in order:
+
+- `llm.script(answers)` queues answers for the following `llm.ask` (a str) and `llm.extract`
+  calls (a record or a dict of fields, validated like a real answer). A call with no answer left
+  is `R309`.
+- `human.script(answers)` queues `True` and `False` answers for `human.approve`,
+  `human.confirm` and approvals of sinks. When none is left, the person denies.
+
+Both only work inside a test (`E214`, and `R313` at run time) and only take a list of literal
+values: constants, f-strings without fields, negative numbers, and lists, tuples, dicts and
+record constructors of literals (`E208`). An answer can never be computed from untrusted data.
+Because the fakes answer in order, every `llm` and `human` call in a test adds its data-pc and
+control-pc to the program-wide handle label, and the answers of `llm.ask`, `llm.extract` and
+`human.confirm` carry it: a call made only under untrusted control makes every later answer
+untrusted. `portun run` with a `scripted` fixture is checked the same way.
+
+A test passes when its body finishes. It fails at the first error that stops it: a failed
+`assert` (`R307`), a runtime error or a security error.
+
+```portun
+record Ticket:
+    title: str
+    priority: int
+
+def label(ticket):
+    if ticket.priority == 1:
+        return "urgent"
+    return "normal"
+
+print("main code: does not run before the tests")
+URGENT = Ticket(title="Crash on start", priority=1)
+
+test "priority 1 is urgent":
+    assert label(URGENT) == "urgent"
+    print("checked", URGENT.title)
+
+test "the model's answer is scripted":
+    llm.script([Ticket(title="Typo", priority=3)])
+    ticket = llm.extract("There is a typo on the home page.", Ticket)
+    print(label(ticket))
+```
+
+```output
+checked Crash on start
+normal
+```
+
+Outside a test, scripting is refused before the program runs:
+
+```portun
+llm.script(["A short summary."])
+```
+
+```error
+error[E214]: `llm.script` can only be used in a test
+ --> example.portun:1:1
+  |
+1 | llm.script(["A short summary."])
+  | ^^^^^^^^^^
+  |
+  = help: script the answers inside a `test "...":` block
+```
+
+`portun test` checks every program first, with each test program checked as well, and runs no
+test of a program that has errors. A problem that only a test program has, outside the test
+body, gets a note that only definitions and assignments run before a test. Programs without
+tests are skipped (use `portun check` for them).
+
+## 11. Configuration
+
+`portun check`, `portun run` and `portun test` read the nearest `portun.toml` in the program's
+directory or one of its parents. Every key is optional. An unknown section or key, a value of
+the wrong type or an invalid value is a usage error (exit code 2), so a typo never changes
+behaviour silently. A file with every key:
+
+```toml
+[project]
+name = "invoice-agent"
+entry = "main.portun"
+
+[python]
+pure = ["json", "math", "re"]
+path = ["."]
+isolation = "audit-hook"
+
+[llm]
+provider = "anthropic"
+model = ""
+max_retries = 2
+
+[audit]
+log = "logs/audit.jsonl"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `[project] name` | `""` | the project name |
+| `[project] entry` | `"main.portun"` | the program `portun check` checks when no path is given |
+| `[python] pure` | `[]` | Python modules a program may import; a listed package allows its submodules |
+| `[python] path` | `["."]` | directories, relative to `portun.toml`, appended to the **end** of `sys.path` for extern and pure modules |
+| `[python] isolation` | `"audit-hook"` | the only accepted value; `"process"` is refused because it is not available yet |
+| `[llm] provider` | `"fake"` | `"fake"` (answers only with `--llm-fixture`), `"anthropic"` or `"openai"` |
+| `[llm] model` | `""` | the default model; empty means `claude-opus-5-5` for `anthropic`, and is not allowed for `openai` when a call names no model (`R319`) |
+| `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
+| `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
+
+Portun never reads an API key: the provider's SDK finds its own credentials. See
+[`llm.md`](llm.md) for providers and fixtures.
+
+## 12. Command line
+
+| Command | What it does |
+|---|---|
+| `portun init [dir]` | creates `portun.toml`, `main.portun` and `defs/` (the starter definitions) in `dir` (default: the current directory); nothing is overwritten |
+| `portun check [paths ...] [--format text\|json]` | checks files, or every `.portun` file under a directory (hidden directories skipped), without running them; with no path, the `[project] entry` of the nearest `portun.toml` |
+| `portun run file [options]` | checks the program and runs it only if the check found no errors (there is no option to skip the check) |
+| `portun test [paths ...]` | checks programs, then runs their `test` blocks; with no path, the current directory is searched |
+| `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
+| `portun lsp` | starts the language server on stdin and stdout (needs the `lsp` extra: `pip install "portun[lsp]"`) |
+| `portun version` | prints the version (also `portun --version`) |
+
+Options of `portun run`:
+
+| Option | Meaning |
+|---|---|
+| `--audit-log PATH` | where to append the audit log (default: `[audit] log`, else `audit.jsonl` next to the program) |
+| `--audit-content` | write full values, prompts and answers to the audit log |
+| `--approvals interactive\|deny` | ask a person on the terminal (default; denied when stdin is not a terminal, and only `y` or `yes` approves), or deny every approval |
+| `--llm-fixture PATH` | answer every LLM call with the fake provider described by a JSON file; no real model is called, whatever `[llm] provider` says |
+
+`portun check` prints diagnostics on stdout, followed by a summary line in the text format.
+`portun run` prints the program's output on stdout and diagnostics on stderr. `portun test`
+prints one line per test (`ok` or `FAILED`), then the output and error of each failed test, then
+a summary.
+
+```bash
+portun init my-agent
+portun check
+portun check examples/ --format json
+portun run main.portun --approvals deny --audit-log logs/audit.jsonl
+portun run main.portun --llm-fixture tests/fixtures/compromised.json --audit-content
+portun test
+portun explain S001
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | success (for `portun test`, also when no tests are found) |
+| `1` | problems found: diagnostics from `check`, a program that was not run or stopped with an error, a failed test, or a command that could not finish (`init` into existing files, `lsp` without pygls, an error page that is not installed) |
+| `2` | usage error: invalid arguments, a file that cannot be read, an invalid `portun.toml` or fixture, an unknown error code for `explain` |
+
+## 13. Diagnostics
+
+Every problem has a code:
+
+| Range | Kind | Found by |
+|---|---|---|
+| `E1xx` | syntax errors | the parser; it stops at the first one |
+| `E2xx` | name, declaration, type and arity errors | the resolver and the declaration checks |
+| `S0xx` | security errors | the label checker, and again the runtime |
+| `R3xx` | runtime errors that are not security violations | the interpreter |
+
+The label checker only runs when there are no `E` errors, so fixing those can reveal security
+errors. The text format shows the code, the message, the position (`file:line:col`), the source
+line with carets and a label, and then lines starting with `=`: the `flow:` of a security error
+(how the value got its label, up to six steps), `note:` lines (for a runtime error, the call
+stack) and `help:` lines with a fix. See the examples above.
+
+`portun check --format json` prints a JSON array with one object per diagnostic. Columns are
+1-based and `end_col` is exclusive. For the `S001` example in [Sinks](#sinks)
+(shortened):
+
+```json
+{"code": "S001", "severity": "error", "message": "untrusted value reaches a trusted parameter",
+ "file": "example.portun", "line": 14, "col": 16, "end_line": 14, "end_col": 28,
+ "label": "parameter `to: dest[str]` requires a trusted value",
+ "flow": [{"expr": "read_inbox()", "file": "example.portun", "line": 13,
+           "label": "untrusted, private"}, ...],
+ "notes": [],
+ "help": ["check it against a trusted list:  allowlist.match(email.sender, <trusted list>)", ...]}
+```
+
+`portun explain CODE` prints the page of a code, with an example and its fix. Every code:
+
+| Code | Title | Code | Title |
+|---|---|---|---|
+| [`E101`](errors/E101.md) | invalid character | [`E102`](errors/E102.md) | unterminated string |
+| [`E103`](errors/E103.md) | invalid escape sequence | [`E104`](errors/E104.md) | invalid number literal |
+| [`E105`](errors/E105.md) | indentation error | [`E106`](errors/E106.md) | unbalanced brackets |
+| [`E110`](errors/E110.md) | missing token | [`E111`](errors/E111.md) | invalid syntax |
+| [`E112`](errors/E112.md) | invalid assignment target | [`E113`](errors/E113.md) | unsupported feature |
+| [`E114`](errors/E114.md) | statement outside its block | [`E115`](errors/E115.md) | invalid f-string |
+| [`E116`](errors/E116.md) | invalid call arguments | [`E117`](errors/E117.md) | invalid parameter list |
+| [`E201`](errors/E201.md) | name is not defined | [`E202`](errors/E202.md) | cannot modify a variable of an enclosing scope |
+| [`E203`](errors/E203.md) | cannot modify a temporary value | [`E204`](errors/E204.md) | duplicate declaration |
+| [`E205`](errors/E205.md) | declared name cannot be redefined | [`E206`](errors/E206.md) | invalid type annotation |
+| [`E207`](errors/E207.md) | unknown record field | [`E208`](errors/E208.md) | wrong arguments |
+| [`E209`](errors/E209.md) | name cannot be used as a value | [`E211`](errors/E211.md) | undeclared function |
+| [`E212`](errors/E212.md) | invalid decorator | [`E213`](errors/E213.md) | invalid sink declaration |
+| [`E214`](errors/E214.md) | only allowed in a test | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter |
+| [`S002`](errors/S002.md) | private value reaches a public sink | [`S003`](errors/S003.md) | sink called under untrusted control flow |
+| [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
+| [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
+| [`S014`](errors/S014.md) | program too complex to check | [`R301`](errors/R301.md) | missing record field |
+| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
+| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
+| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
+| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
+| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
+| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
+| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
+| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
+| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |

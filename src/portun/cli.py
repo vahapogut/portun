@@ -1,7 +1,7 @@
 """Command-line interface for Portun.
 
-Only implemented commands are registered; each later phase adds its own sub-command
-(``test``, ``explain``, ``init``, ``lsp``).
+Only implemented commands are registered. ``portun lsp`` needs the optional ``lsp`` extra
+(pygls); without it, the command says how to install it.
 
 ``portun check`` prints diagnostics on stdout (text or JSON, SPEC §9); ``portun run`` prints
 the program's output on stdout and diagnostics on stderr. Both refuse an invalid
@@ -19,6 +19,10 @@ and are never read by Portun itself (ADR-0055). Extern modules are imported norm
 modules listed in ``portun.toml`` are imported inside the pure-call window (SPEC §8, invariant
 I6). Both commands take ``[python] pure`` from the same configuration, so the checker and the
 runtime agree.
+
+``portun test`` checks each program like ``portun run`` and runs its test blocks only if the
+check found no errors, with a fake model and a fake person that answer only what the test
+scripted (ADR-0058).
 """
 
 from __future__ import annotations
@@ -40,6 +44,8 @@ from portun.config import (
 )
 from portun.diagnostics import Diagnostic, Severity, render_all, to_json
 from portun.driver import check_source, run_source
+from portun.explain import UnknownCode, explanation
+from portun.init import InitError, init_project
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
 from portun.runtime.context import Services
@@ -47,6 +53,7 @@ from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
 from portun.runtime.providers import AnthropicProvider, OpenAIProvider
 from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source, display_path
+from portun.testrunner import TestRun, run_tests, services_for_tests
 
 DEFAULT_AUDIT_LOG = "audit.jsonl"
 """The audit log next to the program when neither ``--audit-log`` nor ``[audit] log`` is set."""
@@ -144,6 +151,10 @@ def _check_paths(paths: list[str]) -> list[Path]:
         except ConfigError as exc:
             raise _UsageError(str(exc)) from exc
         return [config_path.parent / config.project.entry]
+    return _find_programs(paths)
+
+
+def _find_programs(paths: list[str]) -> list[Path]:
     files: list[Path] = []
     for name in paths:
         path = Path(name)
@@ -223,6 +234,119 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return EXIT_OK if result.ok else EXIT_FAILURE
 
 
+def _cmd_test(args: argparse.Namespace) -> int:
+    try:
+        files = _find_programs(args.paths or ["."])
+        runs: list[tuple[Source, TestRun]] = []
+        for path in files:
+            config = _validate_config(path)
+            source = _read(path)
+            runs.append((source, run_tests(source, make_services=_test_services(path, config))))
+    except _UsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    # Programs without tests are for `portun check`; a file that does not parse may have some.
+    shown = [(s, r) for s, r in runs if r.check.tests or r.check.module is None]
+    if not shown:
+        print("no tests found")
+        return EXIT_OK
+    passed = failed = broken = 0
+    for source, run in shown:
+        name = display_path(source.path)
+        print(name)
+        if run.check.errors:
+            broken += 1
+            sys.stdout.write(render_all(run.check.diagnostics, source))
+            count = _plural(len(run.check.errors), "error")
+            print(f"{name}: {count} found; its tests were not run")
+            continue
+        for outcome in run.outcomes:
+            print(f"  {'ok' if outcome.passed else 'FAILED':<6}  {outcome.name}")
+        for outcome in run.outcomes:
+            if outcome.passed:
+                passed += 1
+                continue
+            failed += 1
+            print(f"\n--- {name}: {outcome.name}")
+            if outcome.output:
+                print("output:")
+                for line in outcome.output.splitlines():
+                    print(f"  {line}")
+            sys.stdout.write(render_all(outcome.diagnostics, source))
+    total = passed + failed
+    parts = [f"{passed} passed"] if total else []
+    if failed:
+        parts.append(f"{failed} failed")
+    if broken:
+        parts.append(_plural(broken, "file") + " with errors")
+    files_text = _plural(len(shown), "file")
+    print(f"ran {_plural(total, 'test')} in {files_text}: {', '.join(parts)}")
+    return EXIT_FAILURE if failed or broken else EXIT_OK
+
+
+def _test_services(path: Path, config: Config) -> Callable[[], Services]:
+    paths = _python_paths(path, config)
+
+    def make() -> Services:
+        return services_for_tests(
+            externs=PythonExterns(paths),
+            pure=PureModules(config.python.pure, paths),
+            llm_max_retries=config.llm.max_retries,
+        )
+
+    return make
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    directory = Path(args.dir)
+    try:
+        created = init_project(directory)
+    except InitError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    except OSError as exc:
+        print(f"error: cannot create the project: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    for path in created.files:
+        print(f"created {_relative(path)}")
+    print(f"created {_relative(created.defs)}/ ({created.defs_count} starter definitions)")
+    print("\nnext steps:")
+    if args.dir != ".":
+        print(f"  cd {args.dir}")
+    print("  portun check")
+    print("  portun run main.portun")
+    print("  portun test")
+    return EXIT_OK
+
+
+def _relative(path: Path) -> str:
+    return path.as_posix().removeprefix("./")
+
+
+def _cmd_lsp(args: argparse.Namespace) -> int:
+    try:
+        from portun.lsp.server import main as serve
+    except ImportError:
+        package = LANGUAGE_NAME.lower()
+        print(f"error: `{package} lsp` needs pygls: pip install '{package}[lsp]'", file=sys.stderr)
+        return EXIT_FAILURE
+    serve()
+    return EXIT_OK
+
+
+def _cmd_explain(args: argparse.Namespace) -> int:
+    try:
+        text = explanation(args.code)
+    except UnknownCode:
+        print(f"error: unknown error code '{args.code}'", file=sys.stderr)
+        return EXIT_USAGE
+    if text is None:
+        print(f"error: the page for {args.code.upper()} is not installed", file=sys.stderr)
+        return EXIT_FAILURE
+    sys.stdout.write(text)
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser with every implemented sub-command."""
     parser = argparse.ArgumentParser(
@@ -282,6 +406,49 @@ def build_parser() -> argparse.ArgumentParser:
         "(scripted or compromised); no real model is called",
     )
     run_cmd.set_defaults(handler=_cmd_run)
+
+    init_cmd = commands.add_parser(
+        "init",
+        help="create a new project",
+        description=(
+            f"Create portun.toml, main{FILE_EXTENSION} and a defs/ folder with the starter "
+            "definitions. Nothing is overwritten."
+        ),
+    )
+    init_cmd.add_argument(
+        "dir", nargs="?", default=".", help="the project folder (default: the current one)"
+    )
+    init_cmd.set_defaults(handler=_cmd_init)
+
+    test_cmd = commands.add_parser(
+        "test",
+        help="check programs, then run their test blocks",
+        description=(
+            "Check programs, then run their `test` blocks. Directories are searched for "
+            f"{FILE_EXTENSION} files; without paths, the current directory is searched. "
+            "A program with errors runs no tests."
+        ),
+    )
+    test_cmd.add_argument("paths", nargs="*", help="files or directories with tests")
+    test_cmd.set_defaults(handler=_cmd_test)
+
+    explain_cmd = commands.add_parser(
+        "explain",
+        help="explain an error code, with examples",
+        description="Print the explanation of an error code, such as S001.",
+    )
+    explain_cmd.add_argument("code", help="the error code, for example S001")
+    explain_cmd.set_defaults(handler=_cmd_explain)
+
+    lsp_cmd = commands.add_parser(
+        "lsp",
+        help="start the language server (for editors)",
+        description=(
+            "Start the language server on stdin and stdout. It publishes the checker's "
+            "diagnostics when a file is opened, changed or saved, and never runs a program."
+        ),
+    )
+    lsp_cmd.set_defaults(handler=_cmd_lsp)
 
     return parser
 

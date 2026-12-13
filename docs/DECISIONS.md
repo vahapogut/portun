@@ -381,6 +381,8 @@ never made here: they go to the maintainers first.
   programs, which would be a deliberate, documented change.
 - **Consequence:** Programs must not publish anything whose *occurrence* depends on private
   data. `external` and `dangerous` sinks are unaffected (I2 only covers `public` sinks).
+- **Update (Phase 3):** the runtime pcs became full labels too (ADR-0041), so a `public` sink
+  called under private control flow is also stopped at run time with the same `S002`.
 
 ## ADR-0036: Loops reveal how many times they ran
 
@@ -721,3 +723,58 @@ never made here: they go to the maintainers first.
   (`human.approve`), and the text names a category from a fixed list (`allowlist.match`).
 - **Consequence:** the default stays strict; opting in is visible in the program and in code
   review, next to the reason.
+
+## ADR-0058: Test blocks run a checked program of their own
+
+- **Context:** §11 Phase 6 asks for `test "name":` blocks and `portun test`, with
+  `llm.script([...])` to give the fake model its answers. A test must not be a way around the
+  checker (I8, I9): what runs has to be exactly what was checked.
+- **Decision:** `test` is a soft keyword, recognised only when a string follows it, and only at
+  the top level (`E114` elsewhere). The tests are taken out of the program before any other
+  stage. Each test becomes a program of its own: the top-level imports, records, externs,
+  functions and assignments, then the test body as a function, then a call to it. The checker
+  checks every such program (diagnostics are merged, without duplicates), and the runtime runs
+  exactly that program with fresh services: a fake model that answers only what the test
+  scripted (`R309` when nothing is left), a fake person that denies unless scripted, and an
+  in-memory audit log. Statements that are not definitions or assignments (a `print`, a loop,
+  a sink call) run only in `portun run`, never before a test; a problem that comes from that
+  gets a note saying so. `llm.script` and `human.script` only work inside a test (`E214`, and
+  `R313` at run time) and only take literal values (`E208`), so a test can never script an
+  answer from untrusted data. `portun test` checks first, has no option to skip the check, and
+  runs no test of a program with errors. Extern modules keep their state between tests, as
+  Python modules do.
+- **Consequence:** a test can only pass by running a program the checker accepted. A test
+  needs its setup inside its own body or in top-level assignments, never in top-level effects.
+
+## ADR-0059: Fakes that answer in order leak control flow
+
+- **Context:** a fake that answers from a list (`ScriptedLLM([...])`, scripted approvals, the
+  answers queued by `llm.script` and `human.script`, the `scripted` mode of `--llm-fixture`)
+  hands out its next answer whatever the question. If one call happens only on some branches of
+  untrusted data, the answer every later call gets depends on that data, but its label did not
+  say so: a scripted answer could be trusted although untrusted data chose it.
+- **Decision:** with such a fake, every `llm.*` and `human.*` call is treated like a call into
+  a stateful Python module: its data-pc and control-pc are added to the program-wide label of
+  the fake's state, and the answers of `llm.ask`, `llm.extract` and `human.confirm` carry that
+  label. Test programs are always checked this way; `portun run` and the test helpers check
+  this way when the fake they are given answers in order (`ordered = True`). The runtime joins
+  the same label into the answers, so the checker and the runtime agree. Fakes that answer by
+  the question (a function, the compromised model) and real models are not affected.
+- **Consequence:** a scripted test cannot pass because of a flow that a real run would stop. A
+  program that calls the model only under untrusted control, and then uses a later answer in a
+  trusted position, is refused when it runs with a scripted fake.
+
+## ADR-0060: Extern defaults are literals, passed to Python
+
+- **Context:** a default in an extern signature (`def read_inbox(limit: int = 10)`) made the
+  argument optional, but the runtime passed nothing when it was left out. The Python
+  function's own default then applied, or the call failed with `R317` when it had none. The
+  checker and the reader saw one value; the program ran with another, or not at all.
+- **Decision:** a default in an extern declaration must be a literal: a string, a number
+  (possibly negative), `True`, `False` or `None`. Anything else is `E113` ("a default in an
+  extern declaration must be a literal value"). When a call leaves the argument out, the
+  runtime passes the declared value, labeled trusted and public like every literal, which is
+  what the checker assumes. An expression would need its own label and evaluation order
+  outside any function, for no real gain.
+- **Consequence:** the declaration is the single source of truth for what Python receives.
+  A `trusted[...]` parameter with a default still receives a trusted value (I1).

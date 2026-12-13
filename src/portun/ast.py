@@ -225,6 +225,8 @@ class FunctionDef(Stmt):
     params: list[Param]
     returns: TypeExpr | None
     body: list[Stmt]
+    test_name: str | None = None
+    """Set when this function holds the body of a ``test`` block (``portun.testblocks``)."""
 
 
 @dataclass(eq=False, slots=True, kw_only=True)
@@ -282,6 +284,18 @@ class ExternBlock(Stmt):
     module: str
     module_span: Span
     functions: list[ExternFunc]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class TestDef(Stmt):
+    """``test "name":`` at the top level, run by ``portun test`` (SPEC §4.2, ADR-0058).
+
+    Only the parser creates it: :func:`portun.testblocks.split_tests` takes every test out of the
+    program before any other stage sees the module."""
+
+    name: str
+    name_span: Span
+    body: list[Stmt]
 
 
 @dataclass(eq=False, slots=True, kw_only=True)

@@ -10,11 +10,15 @@ then the label checker (I1-I4), which only runs on programs without name and typ
 The pure modules a program may import (``[python] pure`` in ``portun.toml``, invariant I6) are
 part of the check: :func:`run_source` takes them from the services that will run the program,
 so the checker and the runtime always agree on them.
+
+Test blocks are taken out of the program first (:mod:`portun.testblocks`): the main program
+and every test program go through the same stages, and the test programs are kept in
+:attr:`CheckResult.tests` for ``portun test``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TextIO
 
 from portun import ast as A
@@ -32,11 +36,32 @@ from portun.interpreter import execute
 from portun.labels import BOTTOM, Label
 from portun.parser import parse
 from portun.resolver import Resolution, resolve
-from portun.runtime.context import Services
-from portun.source import Source
+from portun.runtime.context import Services, answers_in_order
+from portun.source import Source, Span
+from portun.testblocks import TestBlock, split_tests
 
 STOPPING_ERRORS = (PortunRuntimeError, PortunSecurityError, PortunApprovalDenied)
 """Errors that stop a running program. Portun code cannot catch any of them (I7)."""
+
+
+@dataclass(slots=True)
+class Checked:
+    """One program after every check stage."""
+
+    module: A.Module
+    resolution: Resolution
+    declarations: Declarations
+    diagnostics: list[Diagnostic]
+    handle_label: Label
+
+
+@dataclass(slots=True)
+class TestCase:
+    """A checked test, ready for ``portun test`` (ADR-0058)."""
+
+    name: str
+    span: Span
+    program: Checked
 
 
 @dataclass(slots=True)
@@ -48,6 +73,7 @@ class CheckResult:
     declarations: Declarations | None = None
     handle_label: Label = BOTTOM
     """The checker's label of values from Python objects; the runtime's floor (ADR-0050)."""
+    tests: list[TestCase] = field(default_factory=list)
 
     @property
     def errors(self) -> list[Diagnostic]:
@@ -67,24 +93,81 @@ class RunResult:
         return not any(d.severity is Severity.ERROR for d in self.diagnostics)
 
 
-def check_source(source: Source, *, pure_modules: tuple[str, ...] = ()) -> CheckResult:
+def check_source(
+    source: Source,
+    *,
+    pure_modules: tuple[str, ...] = (),
+    ordered_llm: bool = False,
+    ordered_human: bool = False,
+) -> CheckResult:
     """Parse and check a program without running it.
 
-    ``pure_modules`` is ``[python] pure``: the only Python modules the program may import."""
+    ``pure_modules`` is ``[python] pure``: the only Python modules the program may import.
+    ``ordered_llm`` and ``ordered_human`` say that the model or the person that will run the
+    program answer in order (ADR-0059); test programs are always checked that way, because
+    ``llm.script`` and ``human.script`` answer in order."""
     try:
         module = parse(source)
     except PortunSyntaxError as error:
         return CheckResult(source, None, None, [error.diagnostic])
+    program, blocks, diagnostics = split_tests(module, source)
+    main = check_program(program, source, pure_modules, ordered_llm, ordered_human)
+    found = {_key(d): d for d in (*diagnostics, *main.diagnostics)}
+    tests: list[TestCase] = []
+    for block in blocks:
+        checked = check_program(block.module, source, pure_modules, True, True)
+        for diag in checked.diagnostics:
+            if _key(diag) not in found:
+                found[_key(diag)] = _in_test(diag, block)
+        tests.append(TestCase(block.name, block.span, checked))
+    ordered = sorted(found.values(), key=lambda d: (d.span.line, d.span.col))
+    return CheckResult(
+        source,
+        main.module,
+        main.resolution,
+        ordered,
+        main.declarations,
+        main.handle_label,
+        tests,
+    )
+
+
+def check_program(
+    module: A.Module,
+    source: Source,
+    pure_modules: tuple[str, ...] = (),
+    ordered_llm: bool = False,
+    ordered_human: bool = False,
+) -> Checked:
+    """Resolve names, check declarations, then labels (only without name and type errors)."""
     resolution = resolve(module, source, pure_modules)
     declarations = check_declarations(module, source)
     diagnostics = [*resolution.diagnostics, *declarations.diagnostics]
     handle_label = BOTTOM
     if not any(d.severity is Severity.ERROR for d in diagnostics):
-        analysis = analyze_labels(module, source, resolution, declarations)
+        analysis = analyze_labels(
+            module,
+            source,
+            resolution,
+            declarations,
+            ordered_llm=ordered_llm,
+            ordered_human=ordered_human,
+        )
         diagnostics += analysis.diagnostics
         handle_label = analysis.handle_label
-    diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
-    return CheckResult(source, module, resolution, diagnostics, declarations, handle_label)
+    return Checked(module, resolution, declarations, diagnostics, handle_label)
+
+
+def _key(diag: Diagnostic) -> tuple[str, Span, str]:
+    return (diag.code, diag.span, diag.message)
+
+
+def _in_test(diag: Diagnostic, block: TestBlock) -> Diagnostic:
+    """A problem that only a test program has, outside the test body: say why."""
+    if block.contains(diag.span):
+        return diag
+    note = f"before test '{block.name}', only the definitions and assignments at the top level run"
+    return replace(diag, help=[*diag.help, note])
 
 
 def run_source(
@@ -95,7 +178,12 @@ def run_source(
     ``services`` connects the program to extern implementations, an LLM provider, an approval
     handler, an audit log and pure modules; the defaults are the safe ones (:class:`Services`)."""
     services = services if services is not None else Services()
-    check = check_source(source, pure_modules=services.pure.declared)
+    check = check_source(
+        source,
+        pure_modules=services.pure.declared,
+        ordered_llm=answers_in_order(services.llm),
+        ordered_human=answers_in_order(services.approvals),
+    )
     if check.errors or check.module is None or check.resolution is None:
         return RunResult(check, executed=False, diagnostics=check.diagnostics)
     try:

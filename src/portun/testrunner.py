@@ -1,0 +1,142 @@
+"""``portun test``: run the test blocks of a program (SPEC Phase 6, ADR-0058).
+
+:func:`run_tests` checks the program first, like ``portun run`` (I9): a program with errors,
+in its main code or in any test, runs no tests. Each test then runs the test program that
+was checked (:mod:`portun.testblocks`) in a fresh interpreter with fresh services from
+``make_services``, and its output is captured.
+
+The services of a test (:func:`services_for_tests`) are safe by default: the model is a fake that
+only answers what ``llm.script`` queued, the person is a fake that only approves what
+``human.script`` queued and denies everything else, and the audit log stays in memory. Extern
+modules are imported normally and keep their state from one test to the next.
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from typing import Any
+
+from portun.diagnostics import Diagnostic
+from portun.driver import STOPPING_ERRORS, CheckResult, TestCase, check_source
+from portun.errors import PortunError
+from portun.interpreter import execute
+from portun.runtime.approval import Scripted
+from portun.runtime.audit import MemoryAudit
+from portun.runtime.context import Services
+from portun.runtime.externs import ExternResolver, NoExterns
+from portun.runtime.llm import DEFAULT_MAX_RETRIES, ScriptedLLM
+from portun.runtime.python_bridge import PureModules
+from portun.runtime.values import Fault
+from portun.source import Source
+
+_SCRIPT_HELP = ["script the answers at the start of the test: llm.script([...])"]
+
+
+class TestLLM(ScriptedLLM):
+    """The model of a test: answers in order what ``llm.script`` queued (ADR-0059)."""
+
+    __test__ = False  # not a pytest test class
+
+    def __init__(self) -> None:
+        super().__init__([])
+
+    def script(self, answers: Iterable[Any]) -> None:
+        self._responses.extend(answers)
+
+    def _next(self, text: str) -> Any:
+        if not self._responses:
+            raise Fault("R309", "no scripted answer is left for this LLM call", _SCRIPT_HELP)
+        return super()._next(text)
+
+
+class TestApprovals(Scripted):
+    """The person of a test: answers in order what ``human.script`` queued, then denies."""
+
+    __test__ = False
+
+    def __init__(self) -> None:
+        super().__init__([])
+
+    def script(self, answers: Iterable[bool]) -> None:
+        self._answers.extend(answers)
+
+
+def services_for_tests(
+    *,
+    externs: ExternResolver | None = None,
+    pure: PureModules | None = None,
+    llm_max_retries: int = DEFAULT_MAX_RETRIES,
+) -> Services:
+    """Fresh services for one test: the fake model and person, and an in-memory audit log."""
+    return Services(
+        externs=externs if externs is not None else NoExterns(),
+        pure=pure if pure is not None else PureModules(),
+        llm=TestLLM(),
+        llm_max_retries=llm_max_retries,
+        approvals=TestApprovals(),
+        audit=MemoryAudit(),
+    )
+
+
+@dataclass(slots=True)
+class TestOutcome:
+    __test__ = False
+
+    name: str
+    passed: bool
+    output: str
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+    error: PortunError | None = None
+    audit: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class TestRun:
+    __test__ = False
+
+    check: CheckResult
+    outcomes: list[TestOutcome] = field(default_factory=list)
+
+    @property
+    def passed(self) -> bool:
+        return not self.check.errors and all(o.passed for o in self.outcomes)
+
+
+def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestRun:
+    """Check ``source``, then run each of its tests with services from ``make_services``."""
+    services = make_services()
+    check = check_source(source, pure_modules=services.pure.declared)
+    if check.errors or check.module is None:
+        return TestRun(check)
+    outcomes = [
+        run_test(case, source, services if i == 0 else make_services())
+        for i, case in enumerate(check.tests)
+    ]
+    return TestRun(check, outcomes)
+
+
+def run_test(case: TestCase, source: Source, services: Services) -> TestOutcome:
+    """Run one checked test program; any error that stops it fails the test."""
+    out = io.StringIO()
+    program = case.program
+    try:
+        execute(
+            program.module,
+            program.resolution,
+            source,
+            stdout=out,
+            declarations=program.declarations,
+            services=services,
+            handle_label=program.handle_label,
+        )
+    except STOPPING_ERRORS as error:
+        return TestOutcome(
+            case.name, False, out.getvalue(), [error.diagnostic], error, _entries(services)
+        )
+    return TestOutcome(case.name, True, out.getvalue(), audit=_entries(services))
+
+
+def _entries(services: Services) -> list[dict[str, Any]]:
+    return list(getattr(services.audit, "entries", []))

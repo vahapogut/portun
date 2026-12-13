@@ -1,0 +1,103 @@
+"""`portun init [dir]` creates portun.toml, main.portun and defs/ (SPEC §10.1, Phase 6)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from portun.cli import EXIT_FAILURE, EXIT_OK, main
+from portun.config import load_config
+from portun.init import config_text
+
+ROOT = Path(__file__).resolve().parent.parent
+STARTER_DEFS = sorted(p.name for p in (ROOT / "defs").glob("*.portun"))
+
+
+def test_init_creates_a_project(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "my-agent"]) == EXIT_OK
+    project = tmp_path / "my-agent"
+    assert sorted(p.name for p in project.iterdir()) == ["defs", "main.portun", "portun.toml"]
+    assert sorted(p.name for p in (project / "defs").iterdir()) == STARTER_DEFS
+    for name in STARTER_DEFS:
+        shipped = (ROOT / "defs" / name).read_bytes()
+        assert (project / "defs" / name).read_bytes() == shipped
+    config = load_config(project / "portun.toml")
+    assert config.project.name == "my-agent"
+    assert config.project.entry == "main.portun"
+    assert config.python.pure == ("json", "math", "re")
+    out = capsys.readouterr().out
+    assert out == (
+        "created my-agent/portun.toml\n"
+        "created my-agent/main.portun\n"
+        f"created my-agent/defs/ ({len(STARTER_DEFS)} starter definitions)\n"
+        "\n"
+        "next steps:\n"
+        "  cd my-agent\n"
+        "  portun check\n"
+        "  portun run main.portun\n"
+        "  portun test\n"
+    )
+
+
+def test_the_new_project_checks_runs_and_tests(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "agent"]) == EXIT_OK
+    monkeypatch.chdir(tmp_path / "agent")
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out.endswith(": no errors\n")
+    assert main(["run", "main.portun"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "Replied to alice@example.com\n"
+        "Skipped a message from an unknown sender\n"
+        "Replied to bob@example.com\n"
+    )
+    assert main(["test"]) == EXIT_OK
+    assert capsys.readouterr().out.endswith("ran 2 tests in 1 file: 2 passed\n")
+
+
+def test_init_without_a_directory_uses_the_current_one(tmp_path, capsys, monkeypatch):
+    project = tmp_path / "here"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    assert main(["init"]) == EXIT_OK
+    assert load_config(project / "portun.toml").project.name == "here"
+    out = capsys.readouterr().out
+    assert out.startswith("created portun.toml\ncreated main.portun\ncreated defs/ (")
+    assert "  cd " not in out
+
+
+def test_init_never_overwrites_anything(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.portun").write_text("print('mine')\n", encoding="utf-8")
+    assert main(["init"]) == EXIT_FAILURE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "error: 'main.portun' already exists; nothing was created\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["main.portun"]
+    assert (tmp_path / "main.portun").read_text(encoding="utf-8") == "print('mine')\n"
+
+
+def test_an_existing_defs_folder_is_not_touched(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "defs").mkdir()
+    assert main(["init"]) == EXIT_FAILURE
+    assert capsys.readouterr().err == "error: 'defs' already exists; nothing was created\n"
+    assert list((tmp_path / "defs").iterdir()) == []
+
+
+def test_a_project_name_is_written_as_a_toml_string(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "Ayşe's agent"]) == EXIT_OK
+    assert load_config(tmp_path / "Ayşe's agent" / "portun.toml").project.name == "Ayşe's agent"
+    for name in ['say "hi"', "back\\slash", "tab\there"]:
+        config = tmp_path / f"{len(name)}.toml"
+        config.write_text(config_text(name), encoding="utf-8")
+        assert load_config(config).project.name == name
+
+
+def test_init_into_a_file_is_an_error(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "taken").write_text("", encoding="utf-8")
+    assert main(["init", "taken"]) == EXIT_FAILURE
+    assert capsys.readouterr().err == "error: 'taken' is not a directory\n"

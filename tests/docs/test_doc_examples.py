@@ -1,42 +1,116 @@
-"""Every ```portun block in the docs runs, and its output or error matches the next block.
+"""Every code block in the public docs is executed or checked (SPEC Phase 6).
 
-A ```portun block must be followed by an ```output block (the program's exact output) or an
-```error block (the exact diagnostics, rendered for a file named ``example.portun``).
+A ```portun block may be followed by one of:
+
+* an ```output block: the program's exact output (it must run without errors);
+* an ```error block: the exact diagnostics, rendered for a file named ``example.portun``;
+* a ```text block: output that cannot be produced here (a real model, a broken disk). The
+  program must still pass the checker.
+
+A ```portun block with none of these after it must pass the checker; the pure modules of the
+nearest ```toml block before it in the same file are declared too.
+
+Other blocks: ```toml is a valid ``portun.toml``; ```json parses (``, ...`` marks an elided
+excerpt); ```python in the README is an excerpt of an example program (GitHub cannot
+highlight Portun); in ```bash, every ``portun`` command parses with the real CLI, every
+``pip install`` extra exists and every ``python <script>`` exists. ```text blocks without a
+program are output, checked elsewhere (``test_readme.py``).
+
+Programs run with the extern modules that ship with Portun, the pure modules ``json``,
+``math``, ``re`` and ``pathlib``, no model and no person (every approval is denied). A program
+with ``test`` blocks runs them as ``portun test`` does: its output is the output of its tests,
+and its error is the first failing test's.
 """
 
 from __future__ import annotations
 
 import io
+import json
 import re
+import shlex
+import tomllib
 from pathlib import Path
 
 import pytest
 
+from portun.cli import build_parser
+from portun.config import load_config
 from portun.diagnostics import render_all
-from portun.driver import run_source
+from portun.driver import check_source, run_source
+from portun.runtime.approval import DenyAll
+from portun.runtime.audit import MemoryAudit
+from portun.runtime.context import Services
+from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source
+from portun.testrunner import run_tests, services_for_tests
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
-DOC_FILES = [DOCS / "value-semantics.md"]
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs"
+DOC_FILES = [
+    ROOT / "README.md",
+    ROOT / "editors" / "vscode" / "README.md",
+    *sorted(DOCS.glob("*.md")),
+    *sorted((DOCS / "errors").glob("*.md")),
+]
+PURE = ("json", "math", "re", "pathlib")
 
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
+TEST_BLOCK = re.compile(r'^test "', re.MULTILINE)
 
 
-def examples() -> list[tuple[str, str, str, str]]:
-    cases = []
+def run_example(program: str) -> tuple[str, str]:
+    """``("output", text)`` for a program that ran without errors, else ``("error", text)``."""
+    source = Source(program, path="example.portun")
+    externs, pure = PythonExterns([]), PureModules(PURE, [])
+    if TEST_BLOCK.search(program):
+        run = run_tests(
+            source, make_services=lambda: services_for_tests(externs=externs, pure=pure)
+        )
+        if run.check.errors:
+            return "error", render_all(run.check.diagnostics, source)
+        for outcome in run.outcomes:
+            if not outcome.passed:
+                return "error", render_all(outcome.diagnostics, source)
+        return "output", "".join(outcome.output for outcome in run.outcomes)
+    out = io.StringIO()
+    services = Services(externs=externs, pure=pure, approvals=DenyAll(), audit=MemoryAudit())
+    result = run_source(source, stdout=out, services=services)
+    if result.diagnostics:
+        assert out.getvalue() == "", "an example that fails must not print anything first"
+        return "error", render_all(result.diagnostics, source)
+    return "output", out.getvalue()
+
+
+def blocks() -> list[tuple[str, str, str, str, str, str]]:
+    """``(where, kind, body, next kind, next body, pure modules)`` for every fenced block."""
+    found = []
     for doc in DOC_FILES:
         text = doc.read_bytes().decode("utf-8")
-        blocks = list(FENCE.finditer(text))
-        for i, block in enumerate(blocks):
-            if block.group(1) != "portun":
-                continue
+        fences = list(FENCE.finditer(text))
+        pure = ""
+        for i, block in enumerate(fences):
+            kind, body = block.groups()
+            if kind == "toml":
+                pure = ",".join(tomllib.loads(body).get("python", {}).get("pure", []))
+            following = fences[i + 1].groups() if i + 1 < len(fences) else ("", "")
             line = text.count("\n", 0, block.start()) + 1
-            kind, expected = (blocks[i + 1].groups()) if i + 1 < len(blocks) else ("", "")
-            cases.append((f"{doc.name}:{line}", block.group(2), kind, expected))
-    return cases
+            where = f"{doc.relative_to(ROOT).as_posix()}:{line}"
+            found.append((where, kind, body, *following, pure))
+    return found
 
 
-EXAMPLES = examples()
+BLOCKS = blocks()
+RESULTS = ("output", "error", "text")
+EXAMPLES = [
+    (w, body, nk, nb) for w, k, body, nk, nb, _ in BLOCKS if k == "portun" and nk in RESULTS
+]
+CHECKED = [
+    (w, body, pure) for w, k, body, nk, _, pure in BLOCKS if k == "portun" and nk not in RESULTS
+]
+
+
+def of_kind(kind: str) -> list[tuple[str, str]]:
+    return [(where, body) for where, k, body, *_ in BLOCKS if k == kind]
 
 
 def test_docs_have_examples():
@@ -47,13 +121,78 @@ def test_docs_have_examples():
     ("where", "program", "kind", "expected"), EXAMPLES, ids=[e[0] for e in EXAMPLES]
 )
 def test_doc_example(where: str, program: str, kind: str, expected: str):
-    assert kind in ("output", "error"), f"{where}: a portun block needs an output or error block"
-    source = Source(program, path="example.portun")
-    out = io.StringIO()
-    result = run_source(source, stdout=out)
-    if kind == "output":
-        assert result.diagnostics == []
-        assert out.getvalue() == expected
-    else:
-        assert out.getvalue() == ""
-        assert render_all(result.diagnostics, source) == expected
+    if kind == "text":
+        check = check_source(Source(program, path="example.portun"), pure_modules=PURE)
+        assert check.errors == []
+        return
+    assert run_example(program) == (kind, expected)
+
+
+@pytest.mark.parametrize(("where", "program", "pure"), CHECKED, ids=[c[0] for c in CHECKED])
+def test_doc_program_passes_the_checker(where: str, program: str, pure: str):
+    declared = PURE + tuple(name for name in pure.split(",") if name)
+    check = check_source(Source(program, path="example.portun"), pure_modules=declared)
+    assert check.errors == []
+
+
+@pytest.mark.parametrize(("where", "body"), of_kind("toml"), ids=[c[0] for c in of_kind("toml")])
+def test_doc_toml_is_a_valid_configuration(where: str, body: str, tmp_path):
+    config = tmp_path / "portun.toml"
+    config.write_text(body, encoding="utf-8")
+    load_config(config)
+
+
+@pytest.mark.parametrize(("where", "body"), of_kind("json"), ids=[c[0] for c in of_kind("json")])
+def test_doc_json_parses(where: str, body: str):
+    json.loads(body.replace(", ...", ""))
+
+
+PYTHON = of_kind("python")
+
+
+@pytest.mark.parametrize(("where", "body"), PYTHON, ids=[c[0] for c in PYTHON])
+def test_doc_python_block_is_an_excerpt_of_an_example(where: str, body: str):
+    assert where.startswith("README.md:"), "use ```portun outside the README"
+    excerpt = [_code(line) for line in body.splitlines()]
+    for program in (ROOT / "examples").rglob("*.portun"):
+        lines = [_code(line) for line in program.read_text(encoding="utf-8").splitlines()]
+        if any(lines[i : i + len(excerpt)] == excerpt for i in range(len(lines))):
+            return
+    pytest.fail(f"{where}: not an excerpt of a program in examples/")
+
+
+def _code(line: str) -> str:
+    return re.sub(r"\s+#.*$", "", line).rstrip()
+
+
+BASH = [
+    (where, line.split("  #", 1)[0].strip())
+    for where, body in of_kind("bash")
+    for line in body.splitlines()
+    if line.strip() and not line.lstrip().startswith("#")
+]
+
+
+@pytest.mark.parametrize(("where", "command"), BASH, ids=[f"{w} {c}" for w, c in BASH])
+def test_doc_command_is_real(where: str, command: str):
+    words = shlex.split(command)
+    if words[0] == "portun":
+        build_parser().parse_args(words[1:])
+    elif words[:4] == ["python", "-m", "pip", "install"] and "-e" in words:
+        extras = re.fullmatch(r"\.(?:\[([\w,]+)\])?", words[-1])
+        assert extras is not None, command
+        declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        optional = declared["project"]["optional-dependencies"]
+        assert set(filter(None, (extras.group(1) or "").split(","))) <= set(optional)
+    elif words[0] == "python" and words[1].endswith(".py"):
+        assert (ROOT / words[1]).is_file(), command
+
+
+def test_the_llm_guide_is_one_short_file_that_covers_every_security_code():
+    """SPEC Phase 6: at most 500 lines, teaching the whole language to a model."""
+    from portun.diagnostics import ERROR_CODES
+
+    guide = (DOCS / "llm-guide.md").read_text(encoding="utf-8")
+    assert len(guide.splitlines()) <= 500
+    security = {code for code in ERROR_CODES if code.startswith("S")}
+    assert {code for code in security if f"`{code}`" in guide} == security

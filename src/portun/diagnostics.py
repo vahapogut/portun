@@ -50,6 +50,7 @@ ERROR_CODES: dict[str, str] = {
     "E211": "undeclared function",
     "E212": "invalid decorator",
     "E213": "invalid sink declaration",
+    "E214": "only allowed in a test",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",

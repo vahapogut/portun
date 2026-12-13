@@ -57,6 +57,15 @@ _MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 _DECLARATION_NAME_KINDS = frozenset({T.NAME, T.NUMBER, T.STRING, T.FSTRING})
 
 
+def is_literal_default(expr: A.Expr) -> bool:
+    """A default an extern declaration may have: a constant, or a negative number. It is passed
+    to Python as written, so it is trusted and public like any literal."""
+    if isinstance(expr, A.UnaryOp) and expr.op == "-":
+        expr = expr.operand
+        return isinstance(expr, A.Constant) and type(expr.value) in (int, float)
+    return isinstance(expr, A.Constant)
+
+
 def describe(tok: Token) -> str:
     """Describe a token for an error message ("name 'x'", "end of line", "'+'")."""
     if tok.kind is T.NAME:
@@ -220,6 +229,8 @@ class Parser:
                 if word == "record":
                     return [self._record_def()]
                 return [self._extern_block()]
+            if word == "test" and self._peek(1).kind is T.STRING:
+                return [self._test_def()]
         if tok.kind is T.OP and tok.text == "@":
             raise self._error(
                 "E113", "decorators are only allowed inside `extern` blocks", tok.span
@@ -609,6 +620,27 @@ class Parser:
             fields=fields,
         )
 
+    def _test_def(self) -> A.TestDef:
+        """``test "name":`` (a soft keyword: ``test`` followed by a string, which is never
+        valid Python). Tests live at the top level only, like records and extern blocks."""
+        kw = self._advance()
+        if self._block_depth:
+            raise self._error("E114", "tests can only be declared at the top level", kw.span)
+        name_tok = self._advance()
+        name = str(name_tok.value)
+        if not name.strip():
+            raise self._error("E111", "a test needs a name", name_tok.span)
+        self._expect_colon("after test name")
+        saved_loop_depth = self._loop_depth
+        self._loop_depth = 0
+        try:
+            body = self._suite("test", kw)
+        finally:
+            self._loop_depth = saved_loop_depth
+        return A.TestDef(
+            span=kw.span.to(self._end()), name=name, name_span=name_tok.span, body=body
+        )
+
     def _extern_block(self) -> A.ExternBlock:
         kw = self._advance()
         if self._block_depth:
@@ -658,6 +690,14 @@ class Parser:
         name_tok = self._advance()
         opener = self._expect_op("(", "expected '(' after function name")
         params = self._parameters(opener)
+        for param in params:
+            if param.default is not None and not is_literal_default(param.default):
+                raise self._error(
+                    "E113",
+                    "a default in an extern declaration must be a literal value",
+                    param.default.span,
+                    help=["the value written here is passed when a call leaves the argument out"],
+                )
         returns = None
         if self._at_op("->"):
             self._advance()

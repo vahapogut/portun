@@ -25,3 +25,9 @@ class Services:
     """How many times ``llm.extract`` asks again after an invalid answer (``[llm]``)."""
     approvals: ApprovalHandler = field(default_factory=DenyAll)
     audit: AuditSink = field(default_factory=MemoryAudit)
+
+
+def answers_in_order(fake: object) -> bool:
+    """Whether a model or approval handler answers from a queue, so which answer a call gets
+    depends on every call before it (ADR-0059)."""
+    return getattr(fake, "ordered", False) is True

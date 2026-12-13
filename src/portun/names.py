@@ -43,10 +43,12 @@ NAMESPACE_FUNCTIONS: Final[dict[str, dict[str, NamespaceParams]]] = {
     "llm": {
         "ask": (("prompt", False), ("model", True)),
         "extract": (("data", False), ("record_type", False), ("instructions", True)),
+        "script": (("answers", False),),
     },
     "human": {
         "approve": (("value", False), ("reason", False)),
         "confirm": (("question", False), ("show", True)),
+        "script": (("answers", False),),
     },
     "allowlist": {
         "match": (("value", False), ("options", False), ("ignore_case", True)),
@@ -58,6 +60,10 @@ They hold the declassifiers (``human``, ``allowlist``) and the LLM calls, so the
 never be rebound or used as values (``E205``, ``E209``): every call to them is visible to the
 checker by name.
 """
+
+TEST_FUNCTIONS: Final = frozenset({"llm.script", "human.script"})
+"""Namespace functions that replace the model or the person with fixed answers. They may only
+be called inside a ``test`` block, with literal answers (``E214``, ``E208``, ADR-0058)."""
 
 TYPE_NAMES: Final = frozenset(
     {"str", "int", "float", "bool", "None", "list", "dict", "tuple", "any"}

@@ -1,0 +1,231 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Portun",
+  "scopeName": "source.portun",
+  "fileTypes": ["portun"],
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#test-block" },
+    { "include": "#extern-header" },
+    { "include": "#record-header" },
+    { "include": "#function-header" },
+    { "include": "#decorator" },
+    { "include": "#expression" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.portun",
+      "match": "#.*$"
+    },
+    "test-block": {
+      "match": "^(test)(?=\\s+[\"'])",
+      "captures": {
+        "1": { "name": "keyword.other.test.portun" }
+      }
+    },
+    "extern-header": {
+      "match": "^(extern)\\s+(python)\\b",
+      "captures": {
+        "1": { "name": "storage.type.extern.portun" },
+        "2": { "name": "support.type.language.portun" }
+      }
+    },
+    "record-header": {
+      "match": "^(record)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "storage.type.record.portun" },
+        "2": { "name": "entity.name.type.record.portun" }
+      }
+    },
+    "function-header": {
+      "match": "\\b(def)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "storage.type.function.portun" },
+        "2": { "name": "entity.name.function.portun" }
+      }
+    },
+    "decorator": {
+      "begin": "^\\s*(@)(source|sink)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.decorator.portun" },
+        "2": { "name": "entity.name.function.decorator.portun" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "name": "constant.language.label.portun",
+          "match": "\\b(trusted|untrusted|public|private|external|local|dangerous)\\b"
+        },
+        {
+          "name": "variable.parameter.decorator.portun",
+          "match": "\\b(allow_untrusted_control)\\b"
+        },
+        { "include": "#expression" }
+      ]
+    },
+    "expression": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#number" },
+        { "include": "#label-type" },
+        { "include": "#declassifier" },
+        { "include": "#llm" },
+        { "include": "#keyword" },
+        { "include": "#constant" },
+        { "include": "#builtin" },
+        { "include": "#type" },
+        { "include": "#function-call" },
+        { "include": "#operator" }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "name": "keyword.control.flow.portun",
+          "match": "\\b(if|elif|else|for|while|break|continue|return|pass)\\b"
+        },
+        {
+          "name": "keyword.control.import.portun",
+          "match": "\\b(import|as)\\b"
+        },
+        {
+          "name": "keyword.other.assert.portun",
+          "match": "\\b(assert)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.portun",
+          "match": "\\b(and|or|not|in|is)\\b"
+        },
+        {
+          "name": "storage.type.portun",
+          "match": "\\b(def|record|extern)\\b"
+        },
+        {
+          "name": "invalid.illegal.unsupported.portun",
+          "match": "\\b(class|try|except|finally|raise|with|async|await|lambda|yield|global|nonlocal|del|from)\\b"
+        }
+      ]
+    },
+    "constant": {
+      "name": "constant.language.portun",
+      "match": "\\b(True|False|None)\\b"
+    },
+    "label-type": {
+      "match": "\\b(trusted|dest)(?=\\s*\\[)",
+      "captures": {
+        "1": { "name": "storage.modifier.label.portun" }
+      }
+    },
+    "declassifier": {
+      "match": "\\b(human|allowlist)\\s*\\.\\s*(approve|confirm|match|script)\\b",
+      "captures": {
+        "1": { "name": "support.class.declassifier.portun" },
+        "2": { "name": "support.function.declassifier.portun" }
+      }
+    },
+    "llm": {
+      "match": "\\b(llm)\\s*\\.\\s*(ask|extract|script)\\b",
+      "captures": {
+        "1": { "name": "support.class.llm.portun" },
+        "2": { "name": "support.function.llm.portun" }
+      }
+    },
+    "builtin": {
+      "name": "support.function.builtin.portun",
+      "match": "\\b(print|len|range|str|int|float|bool|list|dict|min|max|sum|sorted|enumerate|zip|abs|round)\\b(?=\\s*\\()"
+    },
+    "type": {
+      "name": "support.type.portun",
+      "match": "\\b(str|int|float|bool|list|dict)\\b"
+    },
+    "function-call": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.call.portun" }
+      }
+    },
+    "number": {
+      "name": "constant.numeric.portun",
+      "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?|\\.\\d[\\d_]*(?:[eE][+-]?\\d+)?)\\b"
+    },
+    "operator": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.portun",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.comparison.portun",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.assignment.portun",
+          "match": "\\+=|-=|\\*=|/=|//=|%=|="
+        },
+        {
+          "name": "keyword.operator.arithmetic.portun",
+          "match": "\\*\\*|//|\\+|-|\\*|/|%"
+        }
+      ]
+    },
+    "string": {
+      "patterns": [
+        { "include": "#fstring-triple" },
+        { "include": "#fstring" },
+        { "include": "#string-triple" },
+        { "include": "#string-raw" },
+        { "include": "#string-plain" }
+      ]
+    },
+    "string-triple": {
+      "name": "string.quoted.triple.portun",
+      "begin": "(?i:[r]?)(\"\"\"|''')",
+      "end": "\\1",
+      "patterns": [{ "include": "#escape" }]
+    },
+    "string-raw": {
+      "name": "string.quoted.raw.portun",
+      "begin": "[rR]([\"'])",
+      "end": "\\1|$"
+    },
+    "string-plain": {
+      "name": "string.quoted.portun",
+      "begin": "([\"'])",
+      "end": "\\1|$",
+      "patterns": [{ "include": "#escape" }]
+    },
+    "fstring-triple": {
+      "name": "string.interpolated.triple.portun",
+      "begin": "[fF](\"\"\"|''')",
+      "end": "\\1",
+      "patterns": [{ "include": "#escape" }, { "include": "#fstring-field" }]
+    },
+    "fstring": {
+      "name": "string.interpolated.portun",
+      "begin": "[fF]([\"'])",
+      "end": "\\1|$",
+      "patterns": [{ "include": "#escape" }, { "include": "#fstring-field" }]
+    },
+    "fstring-field": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.portun",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "meta.interpolation.portun",
+          "begin": "\\{",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.portun" } },
+          "end": "\\}",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.portun" } },
+          "patterns": [{ "include": "#expression" }]
+        }
+      ]
+    },
+    "escape": {
+      "name": "constant.character.escape.portun",
+      "match": "\\\\(?:[\\\\'\"abfnrtv0]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|N\\{[^}]+\\}|\\n)"
+    }
+  }
+}

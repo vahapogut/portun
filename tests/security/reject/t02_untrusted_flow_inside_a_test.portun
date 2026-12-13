@@ -1,0 +1,21 @@
+# Must be rejected: test blocks are checked like the rest of the program.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+test "a test cannot send untrusted data either":
+    email = read_inbox(1)[0]
+    send_email(email.sender, "Hello", "Hi")  # expect: S001

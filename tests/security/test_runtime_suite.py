@@ -16,9 +16,12 @@ from typing import Any
 
 import pytest
 
+from portun import ast as A
 from portun.errors import PortunSecurityError
+from portun.parser import parse
 from portun.runtime.approval import Scripted
 from portun.runtime.llm import CompromisedLLM
+from portun.source import Source
 from portun.testing import FakeWorld, ScriptedLLM, run_program
 
 HERE = Path(__file__).parent
@@ -148,5 +151,24 @@ def test_rejected_programs_are_stopped_at_run_time(path: Path):
     if path.stem in NOT_STOPPED:
         assert error is None
         return
+    if error is None:
+        # The main program does not reach the flaw: the tests of the program must (ADR-0058).
+        for name in _test_names(path):
+            test_run = run_program(
+                path.read_text(encoding="utf-8"),
+                check=False,
+                world=fake,
+                path=path.name,
+                pure=PURE,
+                python_path=(PYLIB,),
+                test=name,
+            )
+            assert _attacker_effects(fake) == []
+            error = error or test_run.result.error
     assert isinstance(error, PortunSecurityError), run.result.diagnostics
     assert error.diagnostic.code.startswith("S")
+
+
+def _test_names(path: Path) -> list[str]:
+    module = parse(Source.from_file(path))
+    return [stmt.name for stmt in module.body if isinstance(stmt, A.TestDef)]

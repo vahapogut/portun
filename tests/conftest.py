@@ -8,7 +8,8 @@ Loopback stays allowed because the standard library uses it internally (for exam
 
 Tests that import real Python modules (the bridge tests, the security suites) get a fresh
 copy each time: ``sys.path`` is restored and the test and demo modules are removed from
-``sys.modules`` afterwards, so module state never leaks from one test into the next.
+``sys.modules`` afterwards, so module state never leaks from one test into the next. Demo
+modules that were imported earlier (for example by a test module) are reset before each test.
 """
 
 from __future__ import annotations
@@ -25,6 +26,10 @@ import pytest
 @pytest.fixture(autouse=True)
 def _fresh_python_modules(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(sys, "path", list(sys.path))
+    for name in ("portun_demo.mail", "portun_demo.issues"):
+        module = sys.modules.get(name)
+        if module is not None:
+            module.reset()
     before = set(sys.modules)
     yield
     for name in set(sys.modules) - before:

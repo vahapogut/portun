@@ -1,0 +1,177 @@
+# Threat model
+
+This page says what Portun protects, against whom, how, and where the protection ends. The
+security rules are the nine invariants below; the [language reference](spec.md) describes the
+language they apply to.
+
+## What is protected
+
+An agent written in Portun reads data it does not control (emails, web pages, issues, files)
+and acts on the world (sends email, posts comments, writes files, runs commands). Portun
+protects two things:
+
+- **The agent's actions.** Text written by an attacker must not decide *whether* a sensitive
+  action happens, *which* action happens, or its *target*: who gets an email, which URL is
+  called, which command runs, which file is written.
+- **Private data.** Data the developer marked `private` must not reach a destination that is
+  marked `public`.
+
+## Who is trusted
+
+| Trusted | Untrusted |
+|---|---|
+| Portun source code, written or reviewed by the developer | everything returned by a function marked `@source(untrusted)` |
+| literals written in the source | everything computed from an untrusted value |
+| the `extern` declarations and the Python modules behind them | the answer of a model whose input contained untrusted data |
+| `portun.toml` and the pure modules it declares | |
+| the Portun checker and runtime | |
+| the person who answers `human.approve` and `human.confirm` | |
+
+The attacker **fully controls** the content of untrusted data, and the model **obeys whatever
+that content says**: Portun assumes the model is compromised by every untrusted input it reads
+(the *compromised model* assumption). No defense depends on the model noticing an attack.
+
+The attacker's goals are (a) to make the agent perform an action it should not perform, or to
+choose that action's target or parameters, and (b) to leak private data to a destination the
+user does not control.
+
+## How it is enforced
+
+Every value carries a label: integrity (`trusted` or `untrusted`) and confidentiality
+(`public` or `private`). Labels follow the data through variables, operators, collections,
+functions, branches, loops, model calls and Python objects. Functions with effects are
+declared as sinks, and each parameter says which labels it accepts.
+
+The rules are checked twice. `portun check` finds every flow that could break them before the
+program runs, and shows the path the data took. `portun run` always runs the same check first
+and refuses a program with errors; then the runtime checks every sink call, declassification
+and model call again with the labels of the values that are really there. A violation at run
+time stops the program; Portun code cannot catch it.
+
+### The invariants
+
+| | Rule | Code |
+|---|---|---|
+| I1 | A parameter typed `trusted[T]` or `dest[T]`, and every parameter of a `dangerous` sink, only receives trusted values. | `S001` |
+| I2 | A `public` sink never receives a private value. | `S002` |
+| I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. | `S003` |
+| I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
+| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. | `S012`, `S013` |
+| I6 | Only declared Python modules can be imported. Pure modules run where they cannot reach the network, start processes or write files. | `S010`, `S011` |
+| I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
+| I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
+| I9 | `portun run` always checks first, and refuses a program with security errors. There is no option to skip the check. | |
+
+Each code has a page with an example and the fix: [`errors/`](errors/).
+
+### An example
+
+The attacker cannot decide whether an action happens. Here an email decides whether a message
+is sent, so whoever wrote the email controls it:
+
+```portun
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+for email in read_inbox(5):
+    if "urgent" in email.subject:
+        send_email("oncall@example.com", "Urgent mail", "Please check the inbox.")
+```
+
+```error
+error[S003]: sink called under untrusted control flow
+  --> example.portun:15:9
+   |
+15 |         send_email("oncall@example.com", "Urgent mail", "Please check the inbox.")
+   |         ^^^^^^^^^^ called while the control flow depends on untrusted data
+   |
+   = flow: read_inbox() [untrusted] (line 13) -> for email in read_inbox(5) (line 13) -> send_email(...)
+   = help: call it outside of branches and loops that depend on untrusted data
+   = help: or decide with trusted data first, for example allowlist.match(...) or human.confirm(...)
+```
+
+The destination is a literal, so I1 holds; the problem is the decision. A sink that is safe to
+call once per untrusted item (a reply to a sender that `allowlist.match` checked, for example)
+says so with `allow_untrusted_control=True`, which is visible in the declaration and in code
+review.
+
+### Defense in depth
+
+- **Models are functions.** `llm.ask` and `llm.extract` send text and get text or a record
+  back. The provider interface has no field for tools, so injected text can only change an
+  answer, and the answer carries the label of what the model read.
+- **Answers are validated.** `llm.extract` checks every answer against the record's schema
+  itself, whatever the provider promises: a missing field, a wrong type or an extra field is
+  refused (`R318`).
+- **Declassifiers are explicit.** `allowlist.match` only ever returns one of the developer's
+  options, never the untrusted text; the options themselves must be trusted (`S012`).
+  `human.approve` shows the value and a reason the developer wrote; an untrusted reason is
+  refused (`S013`), so the attacker cannot write the question a person answers.
+- **Dangerous calls need a person.** Every call to a `dangerous` sink (commands, code), and to
+  a sink declared with `require_approval=True`, shows its arguments to a person first; without
+  a person (no terminal, `--approvals deny`), the answer is no and the program stops.
+- **Everything is audited.** Every sink call, blocked call and declassification is written to
+  an append-only JSON Lines log with the labels and their provenance.
+- **Terminals are protected.** Untrusted text is escaped before it is printed, so an email
+  cannot clear the screen, move the cursor or forge an approval prompt.
+- **Python is contained.** Values that go into a Python object make everything that comes out
+  of it at least as untrusted (the program-wide handle label), and pure modules run inside an
+  audit-hook window that blocks sockets, processes and file writes ([details](python-bridge.md)).
+- **Keys stay out of reach.** API keys are read from the environment by the provider SDK and
+  never appear in a diagnostic, the audit log or the terminal.
+
+The [attack suite](../tests/attacks) runs ten attacks against a fully compromised model:
+recipient hijack, exfiltration through a URL query string, private data posted as a public
+comment, command injection, laundering through branches, selection through counters, a chain
+of two model calls, an injected record field, an injected "tool call" and an approval prompt
+with an attacker-written reason. For each one, the safe program runs and the outbox, the audit
+log and the file system show the attacker got nothing; the naive program is refused by the
+checker and, run without the checker, stopped by the runtime.
+
+## Out of scope for v0.1
+
+These are not defended against:
+
+- **Malicious Portun source code.** The program is the developer's plan and is trusted.
+- **Malicious `extern` declarations.** A declaration that marks an untrusted source as trusted,
+  or a sink as harmless, is believed. Declarations are code and need review like code.
+- **Malicious or buggy Python modules.** Extern modules run with full access, and a pure
+  module that is malicious can escape the window: C extensions can make system calls without
+  audit events, code in the same process can change the hook, and environment variables can be
+  read. Declare only modules you trust.
+- **Side channels:** timing, resource use, error messages that depend on secret data, and
+  whether or where a program stops.
+- **Denial of service:** an attacker can make a program do more work or stop it with an
+  error (for example by making the model return invalid answers until `R318`).
+- **Attacks on the Python interpreter** or the operating system.
+
+## Limits of the protection
+
+Even inside the model, some things stay the developer's responsibility:
+
+- **Untrusted data still flows where it is allowed.** An email body may go into a reply, a
+  page may go into a summary. Portun stops untrusted data from choosing *where* things go and
+  *whether* they happen, not from appearing in content.
+- **Allow lists and approvals are only as good as their content.** If the contact list
+  contains the attacker, `allowlist.match` returns the attacker. A person can approve the wrong
+  value; Portun shows them the value and a trusted reason, and logs the decision.
+- **A model with trusted input gives a trusted answer.** The provider is trusted. If its
+  answer must not be trusted, do not give the call only trusted input as a reason to act on it.
+- **The audit log is a local file.** It records what happened; it does not protect itself
+  from someone with access to the machine.
+- **Labels are per value, not per field.** A record read from an untrusted source is untrusted
+  as a whole.
+
+## Reporting a vulnerability
+
+See [SECURITY.md](../SECURITY.md). A program that `portun check` accepts but that breaks an
+invariant at run time, or reaches an attacker's goal in the attack suite, is a vulnerability.

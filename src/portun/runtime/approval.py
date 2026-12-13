@@ -66,6 +66,8 @@ class Scripted:
         self._function = answers if callable(answers) else None
         self._answers = [] if callable(answers) else list(answers)
         self.requests: list[ApprovalRequest] = []
+        self.ordered = not callable(answers)
+        """Answers from a list come in order (ADR-0059)."""
 
     def decide(self, request: ApprovalRequest) -> bool:
         self.requests.append(request)

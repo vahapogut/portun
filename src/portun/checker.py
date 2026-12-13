@@ -25,6 +25,12 @@ Labels follow §6:
   label is stable (at most three runs: the lattice has height two). The runtime uses the same
   label as a floor, so both agree on operations that did not run (I8).
 
+* **fakes that answer in order** (ADR-0059): with a scripted model or person, which answer a
+  call gets depends on every call before it. Each such call then adds both pcs to the
+  program-wide handle label, and every answer carries it, so a call under untrusted control
+  makes every later answer untrusted (test programs always; ``run_source`` when its services
+  answer in order).
+
 ``data_pc`` and ``control_pc`` also carry confidentiality, so private data that steers a
 branch makes the values assigned in it private, and a public sink called under private
 control is ``S002`` (ADR-0035, the more secure reading of §6.2).
@@ -74,7 +80,7 @@ from portun.declarations import (
 )
 from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep
 from portun.labels import BOTTOM, TOP, Confidentiality, Integrity, Label, SourceRef
-from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS
+from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
 from portun.resolver import Resolution, place_root
 from portun.source import Source, Span
 
@@ -277,8 +283,15 @@ class Checker:
         resolution: Resolution,
         decls: Declarations,
         handle_label: AValue = BOTTOM_VALUE,
+        *,
+        ordered_llm: bool = False,
+        ordered_human: bool = False,
     ) -> None:
         self.module = module
+        self._ordered_llm = ordered_llm
+        """The model answers in order (``llm.script``, a scripted fixture): ADR-0059."""
+        self._ordered_human = ordered_human
+        """The person answers in order (``human.script``): ADR-0059."""
         self.handle_label = handle_label.with_shape(PY_SHAPE)
         """The assumed label of every value that comes out of a Python object."""
         self.handle_seen = BOTTOM_VALUE
@@ -1127,20 +1140,31 @@ class Checker:
             return Shape(records=frozenset({name}), kinds=frozenset({"record"}), items=items)
         return kind_shape("str", "int", "float", "bool", "none", "list", "dict", "tuple", "record")
 
+    def _queue(self, state: State, call: A.Call) -> AValue:
+        """A call that takes the next answer of a fake that answers in order (ADR-0059).
+
+        Whether the call happens depends on both pcs, and so does the position of every later
+        answer: like an operation on a shared Python object, the pcs go into the program-wide
+        handle label, and the answers that come out carry it."""
+        return self._python_op([state.data_pc], state.control_pc, call)
+
     def _namespace_call(self, call: A.Call, ns: str, attr: str, state: State) -> AValue:
         name = f"{ns}.{attr}"
         params = list(NAMESPACE_FUNCTIONS[ns][attr])
         values, exprs = self._bind_declared(name, params, call, state)
         line = call.span.line
+        floor = BOTTOM_VALUE
+        if (ns == "llm" and self._ordered_llm) or (ns == "human" and self._ordered_human):
+            floor = self._queue(state, call)
         if name == "llm.ask":
             # I4: the output is the join of every input plus data_pc.
-            result = labels_only(values.values()).taint(state.data_pc)
+            result = labels_only(values.values()).taint(state.data_pc).taint(floor)
             return result.with_shape(STR).step("llm.ask(...)", line, "call")
         if name == "llm.extract":
             record_expr = exprs.get("record_type")
             record_name = record_expr.id if isinstance(record_expr, A.Name) else ""
             inputs = [v for k, v in values.items() if k != "record_type"]
-            result = labels_only(inputs).taint(state.data_pc)
+            result = labels_only(inputs).taint(state.data_pc).taint(floor)
             record = A.TypeExpr(span=call.span, name=record_name, args=[])
             if self.decls.type_is_private(record):
                 label = Label(
@@ -1157,7 +1181,11 @@ class Checker:
             return AValue(shape=value.shape)  # I5: approved values are (trusted, public)
         if name == "human.confirm":
             self._check_prompt(values.get("question"), exprs.get("question"), "question")
-            return AValue(shape=BOOL)  # a trusted answer
+            return AValue(shape=BOOL).taint(floor)  # a trusted answer, unless answered in order
+        if name in TEST_FUNCTIONS:
+            # Literal answers only (E208): they add no label to what the model or the person
+            # later answers (ADR-0058).
+            return AValue(shape=NONE)
         return self._allowlist_match(values, exprs, line)
 
     def _check_prompt(self, value: AValue | None, expr: A.Expr | None, what: str) -> None:
@@ -1669,25 +1697,35 @@ class LabelAnalysis:
 
 
 def analyze_labels(
-    module: A.Module, source: Source, resolution: Resolution, decls: Declarations
+    module: A.Module,
+    source: Source,
+    resolution: Resolution,
+    decls: Declarations,
+    *,
+    ordered_llm: bool = False,
+    ordered_human: bool = False,
 ) -> LabelAnalysis:
     """Run the label checker on a program without name, type or declaration errors.
+
+    ``ordered_llm`` and ``ordered_human`` say that the model or the person answer in order
+    (ADR-0059).
 
     With pure modules, the analysis runs again until the handle label it assumed covers every
     operation on a Python object it found: a least fixed point. The lattice has height two,
     so three runs always suffice; ``TOP`` is a fixed point for any program."""
+    ordered = {"ordered_llm": ordered_llm, "ordered_human": ordered_human}
     limit = sys.getrecursionlimit()
     sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
     try:
         handle = BOTTOM_VALUE
         for _ in range(MAX_HANDLE_ROUNDS):
-            checker = Checker(module, source, resolution, decls, handle)
+            checker = Checker(module, source, resolution, decls, handle, **ordered)
             diagnostics = checker.run()
             if checker.handle_seen.label.flows_to(handle.label):
                 return LabelAnalysis(diagnostics, handle.label)
             handle = handle.taint(checker.handle_seen)
         handle = handle.taint(AValue(TOP))  # pragma: no cover - unreachable, see above
-        checker = Checker(module, source, resolution, decls, handle)  # pragma: no cover
+        checker = Checker(module, source, resolution, decls, handle, **ordered)  # pragma: no cover
         return LabelAnalysis(checker.run(), handle.label)  # pragma: no cover
     finally:
         sys.setrecursionlimit(limit)

@@ -1,0 +1,26 @@
+# Must be rejected: the fake model answers in order, so which answer a call gets depends on
+# every LLM call before it. An LLM call under untrusted control makes every later answer
+# untrusted, even one to a constant prompt (ADR-0059).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+test "the order of scripted answers can depend on untrusted data":
+    llm.script(["alice@example.com", "attacker@evil.com"])
+    email = read_inbox(1)[0]
+    if email.subject == "urgent":
+        llm.ask("Skip one answer.")
+    to = llm.ask("Who gets the report?")
+    send_email(to, "Report", "Hi")  # expect: S001

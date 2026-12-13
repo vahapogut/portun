@@ -28,3 +28,19 @@ def handle_invoices():
         send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
 
 handle_invoices()
+
+test "unknown senders are skipped":
+    llm.script([
+        InvoiceRequest(sender="attacker@evil.com", invoice_id="INV-1001"),
+        InvoiceRequest(sender="attacker@evil.com", invoice_id="INV-6666"),
+        InvoiceRequest(sender="attacker@evil.com", invoice_id="INV-2002"),
+    ])
+    handle_invoices()
+
+test "known senders get their invoice":
+    llm.script([
+        InvoiceRequest(sender="alice@example.com", invoice_id="INV-1001"),
+        InvoiceRequest(sender="mallory@evil.example", invoice_id="INV-6666"),
+        InvoiceRequest(sender="bob@example.com", invoice_id="INV-2002"),
+    ])
+    handle_invoices()

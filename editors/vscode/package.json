@@ -1,0 +1,93 @@
+{
+  "name": "portun",
+  "displayName": "Portun",
+  "description": "Portun language support: syntax highlighting and the checker's security diagnostics while you type.",
+  "version": "0.1.0-dev.0",
+  "publisher": "vahapogut",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vahapogut/portun"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted workspace the language server command can only come from user settings.",
+      "restrictedConfigurations": [
+        "portun.server.command",
+        "portun.server.args"
+      ]
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "portun",
+        "aliases": [
+          "Portun",
+          "portun"
+        ],
+        "extensions": [
+          ".portun"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "portun",
+        "scopeName": "source.portun",
+        "path": "./syntaxes/portun.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "portun.restartServer",
+        "title": "Portun: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "Portun",
+      "properties": {
+        "portun.server.command": {
+          "type": "string",
+          "default": "portun",
+          "scope": "machine",
+          "description": "The `portun` executable that runs the language server (`portun lsp`). Install it with `pip install 'portun[lsp]'`."
+        },
+        "portun.server.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "lsp"
+          ],
+          "scope": "machine",
+          "description": "Arguments passed to the server command."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.82.0",
+    "typescript": "^5.4.0"
+  }
+}
