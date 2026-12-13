@@ -17,11 +17,21 @@ from portun import ast as A
 from portun.checker import check_labels
 from portun.declarations import Declarations, check_declarations
 from portun.diagnostics import Diagnostic, Severity
-from portun.errors import PortunRuntimeError, PortunSecurityError, PortunSyntaxError
+from portun.errors import (
+    PortunApprovalDenied,
+    PortunError,
+    PortunRuntimeError,
+    PortunSecurityError,
+    PortunSyntaxError,
+)
 from portun.interpreter import execute
 from portun.parser import parse
 from portun.resolver import Resolution, resolve
+from portun.runtime.context import Services
 from portun.source import Source
+
+STOPPING_ERRORS = (PortunRuntimeError, PortunSecurityError, PortunApprovalDenied)
+"""Errors that stop a running program. Portun code cannot catch any of them (I7)."""
 
 
 @dataclass(slots=True)
@@ -42,6 +52,8 @@ class RunResult:
     check: CheckResult
     executed: bool
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    error: PortunError | None = None
+    """The error that stopped the program, if any."""
 
     @property
     def ok(self) -> bool:
@@ -63,13 +75,27 @@ def check_source(source: Source) -> CheckResult:
     return CheckResult(source, module, resolution, diagnostics, declarations)
 
 
-def run_source(source: Source, *, stdout: TextIO | None = None) -> RunResult:
-    """Check a program and run it only if the check found no errors (I9)."""
+def run_source(
+    source: Source, *, stdout: TextIO | None = None, services: Services | None = None
+) -> RunResult:
+    """Check a program and run it only if the check found no errors (I9).
+
+    ``services`` connects the program to extern implementations, an LLM provider, an approval
+    handler and an audit log; the defaults are the safe ones (:class:`Services`)."""
     check = check_source(source)
     if check.errors or check.module is None or check.resolution is None:
         return RunResult(check, executed=False, diagnostics=check.diagnostics)
     try:
-        execute(check.module, check.resolution, source, stdout=stdout)
-    except (PortunRuntimeError, PortunSecurityError) as error:
-        return RunResult(check, executed=True, diagnostics=[*check.diagnostics, error.diagnostic])
+        execute(
+            check.module,
+            check.resolution,
+            source,
+            stdout=stdout,
+            declarations=check.declarations,
+            services=services,
+        )
+    except STOPPING_ERRORS as error:
+        return RunResult(
+            check, executed=True, diagnostics=[*check.diagnostics, error.diagnostic], error=error
+        )
     return RunResult(check, executed=True, diagnostics=check.diagnostics)

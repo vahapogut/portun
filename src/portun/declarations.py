@@ -134,6 +134,15 @@ class Declarations:
         return any(self.type_is_private(arg, _seen) for arg in annotation.args)
 
 
+def type_text(annotation: A.TypeExpr | None) -> str:
+    """``list[Email]``: an annotation as written; ``any`` when there is none."""
+    if annotation is None:
+        return "any"
+    if not annotation.args:
+        return annotation.name
+    return f"{annotation.name}[{', '.join(type_text(arg) for arg in annotation.args)}]"
+
+
 def name_span(span: Span, name: str) -> Span:
     """The span of ``name`` at the start of ``span`` (for parameters)."""
     return Span(span.line, span.col, span.line, span.col + len(name))

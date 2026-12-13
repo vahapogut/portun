@@ -3,8 +3,9 @@
 Portun values are plain Python values (``int``, ``float``, ``str``, ``bool``, ``None``,
 ``list``, ``dict``, ``tuple``, ``range``) plus :class:`Function`, :class:`Builtin` and
 :class:`Record`.
-The operations here are pure functions on those values; Phase 3 wraps them with labels at the
-call boundary.
+The operations here are pure functions on those values. The interpreter pairs every value
+with its security label in a :class:`Labeled`; containers hold raw values, because a value has
+one label as a whole (SPEC §6.1: no per-element labels in v0.1).
 
 Value semantics (ADR-0015): reading a value returns a reference, and every *store* copies with
 :func:`copy_value`, so each mutable object is reachable from exactly one variable. Temporaries
@@ -17,7 +18,9 @@ import operator
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from types import EllipsisType, NoneType
-from typing import TYPE_CHECKING, Any, Final, Protocol
+from typing import TYPE_CHECKING, Any, Final, NamedTuple, Protocol
+
+from portun.labels import Label
 
 if TYPE_CHECKING:
     from portun import ast as A
@@ -30,6 +33,13 @@ MAX_POWER_BITS: Final = 1 << 20
 """Largest integer result of `**`, in bits, before the interpreter refuses (R309)."""
 
 _FORMAT_HELP: Final = 'use an f-string to format text: f"{value}"'
+
+
+class Labeled(NamedTuple):
+    """A runtime value with its label: what every expression evaluates to (Phase 3)."""
+
+    value: Any
+    label: Label
 
 
 class Fault(Exception):
@@ -63,7 +73,8 @@ class Function:
 
     definition: A.FunctionDef
     closure: Frame
-    defaults: dict[str, Any] = field(default_factory=dict)
+    defaults: dict[str, Labeled] = field(default_factory=dict)
+    """Default values, labeled when the function was defined (ADR-0040)."""
 
     @property
     def name(self) -> str:

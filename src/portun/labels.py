@@ -53,8 +53,18 @@ class Label:
         return self.confidentiality is Confidentiality.PRIVATE
 
     def join(self, other: Label) -> Label:
-        if other is self:
-            return self
+        if other is self or (
+            other.integrity <= self.integrity
+            and other.confidentiality <= self.confidentiality
+            and other.provenance <= self.provenance
+        ):
+            return self  # nothing new: the runtime joins labels on every operation
+        if (
+            self.integrity <= other.integrity
+            and self.confidentiality <= other.confidentiality
+            and self.provenance <= other.provenance
+        ):
+            return other
         return Label(
             max(self.integrity, other.integrity),
             max(self.confidentiality, other.confidentiality),

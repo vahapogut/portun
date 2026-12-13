@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import io
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from portun import cli
 from portun.cli import EXIT_FAILURE, EXIT_OK, EXIT_USAGE, build_parser, main
 
 
@@ -83,7 +88,7 @@ def _run_parser() -> argparse.ArgumentParser:
 
 def test_run_has_no_option_to_skip_the_check():
     options = {opt for action in _run_parser()._actions for opt in action.option_strings}
-    assert options == {"-h", "--help"}
+    assert options == {"-h", "--help", "--audit-log", "--audit-content", "--approvals"}
 
 
 @pytest.mark.parametrize("flag", ["--no-check", "--skip-check", "--unsafe"])
@@ -91,3 +96,121 @@ def test_skip_flags_are_rejected(tmp_path, flag, capsys):
     path = write(tmp_path, "print(1)\n")
     assert main(["run", flag, str(path)]) == EXIT_USAGE
     assert capsys.readouterr().out == ""
+
+
+# ---------------------------------------------------------------------- Phase 3 run options
+
+DECLASSIFY = (
+    'to = allowlist.match("bob@example.com", ["alice@example.com", "bob@example.com"])\nprint(to)\n'
+)
+APPROVE = 'x = human.approve("rm -rf /", reason="Run this?")\nprint("approved")\n'
+
+
+def audit_entries(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_run_writes_the_audit_log_where_asked(tmp_path, capsys):
+    program = write(tmp_path, DECLASSIFY)
+    log = tmp_path / "logs.jsonl"
+    assert main(["run", "--audit-log", str(log), str(program)]) == EXIT_OK
+    assert capsys.readouterr().out == "bob@example.com\n"
+    [entry] = audit_entries(log)
+    assert (entry["event"], entry["function"], entry["decision"]) == (
+        "declassify",
+        "allowlist.match",
+        "allowed",
+    )
+    assert entry["values"] == {"value": "'bob@example.com'"}
+
+
+def test_run_writes_the_audit_log_next_to_the_program_by_default(tmp_path, capsys):
+    program = write(tmp_path, DECLASSIFY)
+    assert main(["run", str(program)]) == EXIT_OK
+    assert len(audit_entries(tmp_path / "audit.jsonl")) == 1
+
+
+def test_run_uses_the_audit_log_from_portun_toml(tmp_path, capsys):
+    (tmp_path / "portun.toml").write_text('[audit]\nlog = "agent-audit.jsonl"\n', encoding="utf-8")
+    sub = tmp_path / "src"
+    sub.mkdir()
+    program = write(sub, DECLASSIFY)
+    assert main(["run", str(program)]) == EXIT_OK
+    assert len(audit_entries(tmp_path / "agent-audit.jsonl")) == 1
+    assert not (sub / "audit.jsonl").exists()
+
+
+def test_run_audit_content_writes_full_values(tmp_path, capsys):
+    long = "x" * 80
+    program = write(tmp_path, f'print(allowlist.match("{long}", ["{long}"]))\n')
+    log = tmp_path / "audit.jsonl"
+    assert main(["run", "--audit-log", str(log), "--audit-content", str(program)]) == EXIT_OK
+    assert audit_entries(log)[0]["values"]["value"] == repr(long)
+
+
+def test_run_with_approvals_deny_stops_at_the_first_approval(tmp_path, capsys):
+    program = write(tmp_path, APPROVE)
+    log = tmp_path / "audit.jsonl"
+    argv = ["run", "--approvals", "deny", "--audit-log", str(log), str(program)]
+    assert main(argv) == EXIT_FAILURE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error[R314]: approval denied" in captured.err
+    [entry] = audit_entries(log)
+    assert (entry["function"], entry["decision"]) == ("human.approve", "denied")
+
+
+def test_interactive_approvals_deny_without_a_terminal(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO("y\n"))  # not a terminal: never read
+    program = write(tmp_path, APPROVE)
+    assert main(["run", "--audit-log", str(tmp_path / "a.jsonl"), str(program)]) == EXIT_FAILURE
+    err = capsys.readouterr().err
+    assert "Run this?" in err
+    assert "denied: there is no terminal to ask" in err
+    assert "error[R314]: approval denied" in err
+
+
+def test_interactive_approvals_ask_on_a_terminal(tmp_path, capsys, monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr("sys.stdin", Terminal("yes\n"))
+    program = write(tmp_path, APPROVE)
+    argv = [
+        "run",
+        "--approvals",
+        "interactive",
+        "--audit-log",
+        str(tmp_path / "a.jsonl"),
+        str(program),
+    ]
+    assert main(argv) == EXIT_OK
+    captured = capsys.readouterr()
+    assert captured.out == "approved\n"
+    assert "allow? [y/N]" in captured.err
+
+
+def test_run_rejects_an_unknown_approval_mode(tmp_path, capsys):
+    program = write(tmp_path, "print(1)\n")
+    assert main(["run", "--approvals", "always", str(program)]) == EXIT_USAGE
+    assert capsys.readouterr().out == ""
+
+
+def test_run_stops_when_the_audit_log_cannot_be_written(tmp_path, capsys):
+    program = write(tmp_path, DECLASSIFY)
+    assert main(["run", "--audit-log", str(tmp_path), str(program)]) == EXIT_FAILURE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error[R315]: cannot write the audit log" in captured.err
+
+
+def test_the_cli_never_loads_the_unchecked_test_runner():
+    code = "import sys, portun.cli, portun.__main__; print('portun.testing' in sys.modules)"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "False"
+    cli_source = Path(cli.__file__).read_text(encoding="utf-8")
+    assert "testing" not in cli_source
+    assert "run_unchecked" not in cli_source

@@ -10,6 +10,10 @@ the program's output on stdout and diagnostics on stderr. Both refuse an invalid
 Security (invariant I9): ``portun run`` always runs the checker first, through
 :func:`portun.driver.run_source`, and refuses to execute a program with errors. There must
 never be a flag, environment variable or configuration option that skips the check.
+
+``portun run`` writes every sink call, declassification, approval and LLM call to an audit log
+(I5, SPEC §10.3) and asks a person on the terminal for approvals; without a terminal every
+approval is denied (ADR-0044).
 """
 
 from __future__ import annotations
@@ -21,10 +25,23 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__
-from portun.config import CONFIG_FILE, ConfigError, config_for, find_config, load_config
+from portun.config import (
+    CONFIG_FILE,
+    Config,
+    ConfigError,
+    config_for,
+    find_config,
+    load_config,
+)
 from portun.diagnostics import Diagnostic, Severity, render_all, to_json
 from portun.driver import check_source, run_source
+from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
+from portun.runtime.audit import AuditLog
+from portun.runtime.context import Services
 from portun.source import Source, display_path
+
+DEFAULT_AUDIT_LOG = "audit.jsonl"
+"""The audit log next to the program when neither ``--audit-log`` nor ``[audit] log`` is set."""
 
 EXIT_OK = 0
 """The command succeeded."""
@@ -62,11 +79,25 @@ def _read(path: Path) -> Source:
         raise _UsageError(f"'{shown}' is not valid UTF-8") from exc
 
 
-def _validate_config(program: Path) -> None:
+def _validate_config(program: Path) -> Config:
     try:
-        config_for(program)
+        return config_for(program)
     except ConfigError as exc:
         raise _UsageError(str(exc)) from exc
+
+
+def _audit_path(args: argparse.Namespace, program: Path, config: Config) -> Path:
+    """``--audit-log``, else ``[audit] log`` (relative to ``portun.toml``), else next to the
+    program."""
+    if args.audit_log is not None:
+        return Path(args.audit_log)
+    if config.root is not None and config.audit.log is not None:
+        return config.root / config.audit.log
+    return program.parent / DEFAULT_AUDIT_LOG
+
+
+def _approvals(mode: str) -> ApprovalHandler:
+    return DenyAll() if mode == "deny" else Interactive()
 
 
 def _plural(count: int, noun: str) -> str:
@@ -130,15 +161,19 @@ def _cmd_run(args: argparse.Namespace) -> int:
     path = Path(args.file)
     try:
         source = _read(path)
-        _validate_config(path)
+        config = _validate_config(path)
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    audit = AuditLog(_audit_path(args, path, config), content=args.audit_content)
+    services = Services(approvals=_approvals(args.approvals), audit=audit)
     try:
-        result = run_source(source, stdout=sys.stdout)
+        result = run_source(source, stdout=sys.stdout, services=services)
     except KeyboardInterrupt:
         print("error: interrupted", file=sys.stderr)
         return EXIT_FAILURE
+    finally:
+        audit.close()
     sys.stdout.flush()
     if result.diagnostics:
         sys.stderr.write(render_all(result.diagnostics, source))
@@ -184,6 +219,23 @@ def build_parser() -> argparse.ArgumentParser:
         description="Check a program, then run it. A program with errors is never run.",
     )
     run_cmd.add_argument("file", help=f"the {FILE_EXTENSION} file to run")
+    run_cmd.add_argument(
+        "--audit-log",
+        metavar="PATH",
+        help=f"where to append the audit log (default: [audit] log, else {DEFAULT_AUDIT_LOG} "
+        "next to the program)",
+    )
+    run_cmd.add_argument(
+        "--audit-content",
+        action="store_true",
+        help="write full values, prompts and responses to the audit log",
+    )
+    run_cmd.add_argument(
+        "--approvals",
+        choices=("interactive", "deny"),
+        default="interactive",
+        help="ask on the terminal (denied without one), or deny every approval",
+    )
     run_cmd.set_defaults(handler=_cmd_run)
 
     return parser

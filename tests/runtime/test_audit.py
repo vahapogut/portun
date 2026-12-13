@@ -1,0 +1,247 @@
+"""The audit log (SPEC §10.3, invariant I5): the schema of every event, value previews,
+LLM content, and failing closed when the log cannot be written."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+
+from portun.driver import run_source
+from portun.runtime.approval import Scripted
+from portun.runtime.audit import DECISIONS, EVENTS, PREVIEW_LENGTH, AuditLog
+from portun.runtime.context import Services
+from portun.source import Source
+from portun.testing import FakeWorld, ScriptedLLM, run_program
+
+HEADER = """\
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+"""
+LINE = HEADER.count("\n")  # the body starts on line LINE + 1
+
+TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
+REQUIRED = {"time", "event", "decision", "function", "location", "labels"}
+OPTIONAL = {"values", "code", "reason", "output_label", "model", "matched"}
+
+
+def clock() -> datetime:
+    return datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC)
+
+
+def world(body: str = "Please pay") -> FakeWorld:
+    return FakeWorld(
+        inbox=[{"sender": "Bob@Example.com", "subject": "Invoice", "body": body}],
+        contacts=["alice@example.com", "bob@example.com"],
+    )
+
+
+def run_logged(body: str, log: AuditLog, *, approvals=(), llm=None, fake=None):
+    fake = fake if fake is not None else world()
+    services = Services(
+        externs=fake,
+        llm=llm if llm is not None else ScriptedLLM([]),
+        approvals=Scripted(approvals),
+        audit=log,
+    )
+    out = io.StringIO()
+    result = run_source(Source(HEADER + body, path="main.portun"), stdout=out, services=services)
+    log.close()
+    return result, fake
+
+
+def entries(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def check_label(label: dict) -> None:
+    assert set(label) == {"integrity", "confidentiality", "provenance"}
+    assert label["integrity"] in ("trusted", "untrusted")
+    assert label["confidentiality"] in ("public", "private")
+    for ref in label["provenance"]:
+        assert set(ref) == {"name", "file", "line"}
+        assert isinstance(ref["name"], str)
+        assert isinstance(ref["file"], str)
+        assert isinstance(ref["line"], int)
+
+
+def check_entry(entry: dict) -> None:
+    assert REQUIRED <= set(entry) <= REQUIRED | OPTIONAL, set(entry)
+    assert TIME.match(entry["time"])
+    assert entry["event"] in EVENTS
+    assert entry["decision"] in DECISIONS
+    assert isinstance(entry["function"], str)
+    location = entry["location"]
+    assert set(location) == {"file", "line", "col"}
+    assert location["line"] >= 1
+    assert location["col"] >= 1
+    for label in entry["labels"].values():
+        check_label(label)
+    if "output_label" in entry:
+        check_label(entry["output_label"])
+    for text in entry.get("values", {}).values():
+        assert isinstance(text, str)
+
+
+PROGRAM = """\
+contacts = my_contacts()
+email = read_inbox(1)[0]
+to = allowlist.match(email.sender, contacts, ignore_case=True)
+if to is not None:
+    send_email(to, "Re: " + email.subject, email.body)
+subject = human.approve(email.subject, reason="Use this subject?")
+if human.confirm("Run the backup?", show=email.body):
+    run("backup.sh")
+summary = llm.ask("Write a subject line")
+"""
+
+
+def test_every_event_follows_the_schema(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    llm = ScriptedLLM(["Weekly digest"])
+    result, fake = run_logged(
+        PROGRAM, AuditLog(path, clock=clock), approvals=[True, True, True], llm=llm
+    )
+    assert result.diagnostics == []
+    assert fake.commands == ["backup.sh"]
+    log = entries(path)
+    for entry in log:
+        check_entry(entry)
+    assert [(e["event"], e["function"], e["decision"]) for e in log] == [
+        ("declassify", "allowlist.match", "allowed"),
+        ("sink", "send_email", "allowed"),
+        ("declassify", "human.approve", "approved"),
+        ("declassify", "human.confirm", "approved"),
+        ("approval", "run", "approved"),
+        ("sink", "run", "allowed"),
+        ("llm", "llm.ask", "allowed"),
+    ]
+    assert all(e["time"] == "2026-01-02T03:04:05.678Z" for e in log)
+
+
+def test_entries_record_labels_with_provenance(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    run_logged(PROGRAM, AuditLog(path), approvals=[True, True, True], llm=ScriptedLLM(["Hi"]))
+    match, send, approve, confirm, _, _, llm = entries(path)
+    assert match["matched"] is True
+    assert match["output_label"] == {
+        "integrity": "trusted",
+        "confidentiality": "private",
+        "provenance": [
+            {"name": "my_contacts()", "file": "main.portun", "line": LINE + 1},
+            {"name": "read_inbox()", "file": "main.portun", "line": LINE + 2},
+        ],
+    }
+    assert send["location"] == {"file": "main.portun", "line": LINE + 5, "col": 5}
+    assert send["labels"]["to"]["integrity"] == "trusted"
+    assert send["labels"]["body"]["integrity"] == "untrusted"
+    assert send["labels"]["body"]["provenance"] == [
+        {"name": "read_inbox()", "file": "main.portun", "line": LINE + 2}
+    ]
+    assert send["values"] == {
+        "to": "'bob@example.com'",
+        "subject": "'Re: Invoice'",
+        "body": "'Please pay'",
+    }
+    assert approve["reason"] == "Use this subject?"
+    assert approve["labels"]["value"]["integrity"] == "untrusted"
+    assert approve["output_label"]["integrity"] == "trusted"
+    assert approve["output_label"]["confidentiality"] == "public"
+    assert confirm["labels"]["show"]["integrity"] == "untrusted"
+    assert llm["model"] is None
+    assert llm["output_label"]["integrity"] == "trusted"
+    assert "values" not in llm  # prompts and responses only with --audit-content
+
+
+def test_llm_content_is_written_only_with_audit_content(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    run_logged(
+        'summary = llm.ask("Write a subject line")\n',
+        AuditLog(path, content=True),
+        llm=ScriptedLLM(["Weekly digest"]),
+    )
+    [entry] = entries(path)
+    assert entry["values"] == {
+        "prompt": "'Write a subject line'",
+        "response": "'Weekly digest'",
+    }
+
+
+def test_values_are_previews_unless_content_is_requested(tmp_path):
+    body = "x" * 100
+    program = 'send_email("alice@example.com", "Hi", read_inbox(1)[0].body)\n'
+    short, full = tmp_path / "short.jsonl", tmp_path / "full.jsonl"
+    run_logged(program, AuditLog(short), fake=world(body))
+    run_logged(program, AuditLog(full, content=True), fake=world(body))
+    [preview] = entries(short)
+    [complete] = entries(full)
+    assert preview["values"]["body"] == repr(body)[:PREVIEW_LENGTH] + "..."
+    assert complete["values"]["body"] == repr(body)
+
+
+def test_a_blocked_call_is_logged_with_its_code():
+    program = 'send_email(read_inbox(1)[0].sender, "Hi", "Hello")\n'
+    run = run_program(HEADER + program, check=False, world=world())
+    [entry] = run.audit
+    check_entry(entry)
+    assert (entry["event"], entry["decision"], entry["code"]) == ("sink", "blocked", "S001")
+    assert entry["labels"]["to"]["integrity"] == "untrusted"
+    assert run.world.outbox == []
+
+
+def test_denied_approvals_are_logged(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    result, fake = run_logged('run("rm -rf build")\n', AuditLog(path), approvals=[False])
+    assert result.diagnostics[0].code == "R314"
+    assert fake.commands == []
+    [entry] = entries(path)
+    assert (entry["event"], entry["function"], entry["decision"]) == ("approval", "run", "denied")
+
+
+def test_the_log_fails_closed(tmp_path):
+    # A directory cannot be opened as the log: the sink must not run.
+    result, fake = run_logged(
+        'send_email("alice@example.com", "Hi", "Hello")\n', AuditLog(tmp_path)
+    )
+    [diag] = result.diagnostics
+    assert (diag.code, diag.message) == ("R315", "cannot write the audit log")
+    assert "the action was not performed" in diag.help
+    assert fake.outbox == []
+
+
+def test_the_file_is_created_at_the_first_entry_and_appended_to(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    run_logged('print("no events")\n', AuditLog(path))
+    assert not path.exists()
+    program = 'send_email("alice@example.com", "Hi", "Hello")\n'
+    run_logged(program, AuditLog(path))
+    run_logged(program, AuditLog(path))
+    assert len(entries(path)) == 2
+
+
+def test_control_characters_are_escaped_in_the_file(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    program = 'send_email("alice@example.com", "Hi", read_inbox(1)[0].body)\n'
+    run_logged(program, AuditLog(path, content=True), fake=world("\x1b[2Jgone"))
+    text = path.read_text(encoding="utf-8")
+    assert "\x1b" not in text
+    assert entries(path)[0]["values"]["body"] == repr("\x1b[2Jgone")

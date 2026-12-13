@@ -72,6 +72,8 @@ ERROR_CODES: dict[str, str] = {
     "R311": "wrong arguments",
     "R312": "cannot modify this value",
     "R313": "not supported yet",
+    "R314": "approval denied",
+    "R315": "cannot write the audit log",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

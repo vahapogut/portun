@@ -1,0 +1,165 @@
+"""Test-only helpers: fake services, and a way to run a program **without the checker**.
+
+Invariant I9 says ``portun run`` always runs the checker first. To test the runtime checks on
+their own (SPEC Phase 3), :func:`run_unchecked` skips the label checker. It exists only for
+tests: the CLI never imports this module, and a test makes sure it stays that way.
+
+* :class:`FakeWorld` implements the extern functions the security suites declare (a mailbox,
+  a shell, an HTTP client, an issue tracker) and records every call, so a test can prove what
+  an attacker did or did not achieve.
+* :func:`run_program` runs a program with a fake world, a scripted LLM and scripted approvals,
+  checked (the default) or unchecked.
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from typing import Any, TextIO
+
+from portun.declarations import check_declarations
+from portun.driver import STOPPING_ERRORS, CheckResult, RunResult, run_source
+from portun.errors import PortunSecurityError, PortunSyntaxError
+from portun.interpreter import execute
+from portun.parser import parse
+from portun.resolver import resolve
+from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
+from portun.runtime.audit import MemoryAudit
+from portun.runtime.context import Services
+from portun.runtime.externs import NoExterns
+from portun.runtime.llm import LLMProvider, NoLLM, ScriptedLLM
+from portun.runtime.values import Fault
+from portun.source import Source
+
+__all__ = ["FakeWorld", "ProgramRun", "ScriptedLLM", "run_program", "run_unchecked"]
+
+
+@dataclass
+class FakeWorld:
+    """Extern functions with recorded effects, resolved by name."""
+
+    inbox: list[dict[str, Any]] = field(default_factory=list)
+    contacts: list[str] = field(default_factory=list)
+    pages: dict[str, str] = field(default_factory=dict)
+    outbox: list[dict[str, Any]] = field(default_factory=list)
+    commands: list[str] = field(default_factory=list)
+    posts: list[dict[str, Any]] = field(default_factory=list)
+    comments: list[dict[str, Any]] = field(default_factory=list)
+    notifications: list[dict[str, Any]] = field(default_factory=list)
+    fetched: list[str] = field(default_factory=list)
+
+    def resolve(self, module: str, name: str) -> Callable[..., Any]:
+        functions: dict[str, Callable[..., Any]] = {
+            "read_inbox": self.read_inbox,
+            "my_contacts": self.my_contacts,
+            "send_email": self.send_email,
+            "run": self.run,
+            "post": self.post,
+            "post_comment": self.post_comment,
+            "notify": self.notify,
+            "fetch": self.fetch,
+        }
+        if name not in functions:
+            raise Fault("R313", f"the fake world has no function '{name}'")
+        return functions[name]
+
+    def read_inbox(self, limit: int) -> list[dict[str, Any]]:
+        return [dict(email) for email in self.inbox[:limit]]
+
+    def my_contacts(self) -> list[str]:
+        return list(self.contacts)
+
+    def send_email(self, to: str, subject: str, body: str) -> None:
+        self.outbox.append({"to": to, "subject": subject, "body": body})
+
+    def run(self, cmd: str) -> str:
+        self.commands.append(cmd)
+        return ""
+
+    def post(self, url: str, data: str) -> int:
+        self.posts.append({"url": url, "data": data})
+        return 200
+
+    def post_comment(self, issue_id: int, text: str) -> None:
+        self.comments.append({"issue_id": issue_id, "text": text})
+
+    def notify(self, to: str, text: str) -> None:
+        self.notifications.append({"to": to, "text": text})
+
+    def fetch(self, url: str) -> str:
+        self.fetched.append(url)
+        return self.pages.get(url, "")
+
+
+@dataclass
+class ProgramRun:
+    result: RunResult
+    stdout: str
+    approvals: list[ApprovalRequest]
+    audit: list[dict[str, Any]]
+    world: FakeWorld | None
+
+    @property
+    def security_error(self) -> bool:
+        return isinstance(self.result.error, PortunSecurityError)
+
+
+def run_unchecked(
+    source: Source, *, stdout: TextIO | None = None, services: Services | None = None
+) -> RunResult:
+    """Run a program **without the label checker** (tests only; never reachable from the CLI).
+
+    Name resolution and declarations still run, because the interpreter needs their results;
+    their diagnostics are ignored."""
+    try:
+        module = parse(source)
+    except PortunSyntaxError as error:
+        check = CheckResult(source, None, None, [error.diagnostic])
+        return RunResult(check, executed=False, diagnostics=check.diagnostics, error=error)
+    resolution = resolve(module, source)
+    declarations = check_declarations(module, source)
+    check = CheckResult(source, module, resolution, [], declarations)
+    try:
+        execute(
+            module,
+            resolution,
+            source,
+            stdout=stdout,
+            declarations=declarations,
+            services=services,
+        )
+    except STOPPING_ERRORS as error:
+        return RunResult(check, executed=True, diagnostics=[error.diagnostic], error=error)
+    return RunResult(check, executed=True)
+
+
+def run_program(
+    text: str,
+    *,
+    check: bool = True,
+    world: FakeWorld | None = None,
+    llm: LLMProvider | None = None,
+    approvals: Iterable[bool] | ApprovalHandler = (),
+    path: str = "main.portun",
+    audit_content: bool = False,
+) -> ProgramRun:
+    """Run ``text`` with fake services and collect what happened."""
+    handler: ApprovalHandler = (
+        approvals if hasattr(approvals, "decide") else Scripted(approvals)  # type: ignore[arg-type]
+    )
+    audit = MemoryAudit(content=audit_content)
+    services = Services(
+        externs=world if world is not None else NoExterns(),
+        llm=llm if llm is not None else NoLLM(),
+        approvals=handler,
+        audit=audit,
+    )
+    out = io.StringIO()
+    source = Source(text, path=path)
+    if check:
+        result = run_source(source, stdout=out, services=services)
+    else:
+        result = run_unchecked(source, stdout=out, services=services)
+    requests = list(getattr(handler, "requests", []))
+    return ProgramRun(result, out.getvalue(), requests, audit.entries, world)

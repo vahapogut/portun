@@ -1,12 +1,24 @@
-"""Tree-walking interpreter for the Portun core language.
+"""Tree-walking interpreter for the Portun core language, with runtime labels.
 
 The interpreter executes a module that has already been parsed and resolved. It is only ever
 reached through :func:`portun.driver.run_source` (or tests), which runs the checker first and
 refuses to execute a program with errors (invariant I9, ADR-0017).
 
-Defense in depth: the static rules that keep value semantics sound (``E202``/``E203``) and the
-ban on imports (``S010``, invariant I6) are checked again here, so a program that somehow
-skipped the checker still fails closed (``R312``, ``PortunSecurityError``).
+Runtime enforcement (Phase 3, ADR-0041). Every expression evaluates to a
+:class:`~portun.runtime.values.Labeled` value, and every activation tracks the same three
+program counters as the checker: ``data_pc`` (§6.2), ``control_pc`` (§6.3) and ``iter_pc``.
+The rules mirror the checker's transfer functions step by step, including the parts of a
+program that did *not* run (the other branch of an ``if``, an early exit that was not taken),
+so that
+
+* a runtime label is never higher than the label the checker computed for the same point,
+  and a program the checker accepts never stops with an I1-I3 violation (invariant I8);
+* a program run without the checker (tests only, :mod:`portun.testing`) is still stopped by
+  :class:`~portun.errors.PortunSecurityError` before any violating call happens (I7).
+
+Sink calls, declassifiers and LLM calls are checked here again (§6.4, §6.5) and written to the
+audit log (I5). Defense in depth: the value-semantics rules (``E202``/``E203``) and the ban on
+imports (``S010``, invariant I6) are checked again too.
 """
 
 from __future__ import annotations
@@ -17,15 +29,31 @@ from dataclasses import dataclass
 from typing import Any, Final, TextIO
 
 from portun import ast as A
-from portun.diagnostics import Diagnostic
-from portun.errors import PortunRuntimeError, PortunSecurityError
+from portun.blocks import BREAK, CONTINUE, RETURN, exit_kinds, mutated_names, written_names
+from portun.declarations import (
+    Declarations,
+    ExternInfo,
+    SinkKind,
+    check_declarations,
+    match_call,
+    type_text,
+)
+from portun.diagnostics import ERROR_CODES, Diagnostic
+from portun.errors import PortunApprovalDenied, PortunRuntimeError, PortunSecurityError
+from portun.labels import BOTTOM, Confidentiality, Integrity, Label, SourceRef
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS
 from portun.resolver import Resolution, place_root
+from portun.runtime.approval import ApprovalRequest, Shown
+from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
+from portun.runtime.context import Services
+from portun.runtime.externs import to_portun
+from portun.runtime.terminal import escape
 from portun.runtime.values import (
     Builtin,
     Fault,
     Function,
+    Labeled,
     Record,
     RecordType,
     binary_op,
@@ -50,38 +78,114 @@ MAX_CALL_DEPTH: Final = 500
 
 _PYTHON_FRAMES_PER_CALL: Final = 50
 _STACK_NOTES: Final = 10
+_ORIGIN_NOTES: Final = 5
+_HELP_WIDTH: Final = 34
+_BUILTIN_VALUES: Final = {name: Labeled(value, BOTTOM) for name, value in BUILTINS.items()}
+_NONE: Final = Labeled(None, BOTTOM)
 
 
 class _Break(Exception):
-    pass
+    def __init__(self, pc: Label) -> None:
+        super().__init__()
+        self.pc = pc
+        """The data-pc at the ``break``: whether it ran decides how many iterations ran."""
 
 
 class _Continue(Exception):
-    pass
+    def __init__(self, pc: Label) -> None:
+        super().__init__()
+        self.pc = pc
+        """The data-pc at the ``continue``: whether it ran decides what the iteration skipped."""
 
 
 class _Return(Exception):
-    def __init__(self, value: Any) -> None:
+    def __init__(self, value: Labeled) -> None:
         super().__init__()
         self.value = value
 
 
 @dataclass(eq=False, slots=True)
 class Frame:
-    """Variables of one scope. ``local_names`` is None for the module scope."""
+    """Variables and program counters of one activation. ``local_names`` is None for the
+    module scope.
 
-    variables: dict[str, Any]
+    ``brk``, ``cont`` and ``ret`` collect the labels of early exits that *could* have happened
+    in the current loop iteration (or function body) but did not: the code after them only
+    runs because they did not happen (§6.2). They correspond to the checker's
+    ``Outcome.break_pc``, ``continue_pc`` and ``return_pc``."""
+
+    variables: dict[str, Labeled]
     local_names: frozenset[str] | None
     parent: Frame | None
+    data_pc: Label = BOTTOM
+    control_pc: Label = BOTTOM
+    iter_pc: Label = BOTTOM
+    brk: Label = BOTTOM
+    cont: Label = BOTTOM
+    ret: Label = BOTTOM
+
+
+class _Caller:
+    """What a built-in may ask of the interpreter (the ``Caller`` protocol).
+
+    Built-ins call ``key=`` functions on the elements of a collection: like a loop over it, the
+    call gets the collection's label as argument label and runs under a control-pc raised by
+    it, and the labels of its results flow into the built-in's result (ADR-0038)."""
+
+    def __init__(
+        self,
+        interpreter: Interpreter,
+        items: Label,
+        key: Label,
+        data_pc: Label,
+        control_pc: Label,
+        call: A.Call | None,
+    ) -> None:
+        self.interpreter = interpreter
+        self.items = items
+        self.key = key
+        self.data_pc = data_pc
+        self.control_pc = control_pc
+        self.call_node = call
+        self.results = BOTTOM
+
+    def call(self, callee: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
+        result = self.interpreter.call_value(
+            Labeled(callee, self.key),
+            [Labeled(arg, self.items) for arg in args],
+            {name: Labeled(value, self.items) for name, value in kwargs.items()},
+            self.data_pc,
+            self.control_pc | self.items,
+            self.call_node,
+            implicit=True,
+        )
+        self.results = self.results | result.label
+        return result.value
+
+    def write(self, text: str) -> None:
+        self.interpreter.write(text)
 
 
 class Interpreter:
-    def __init__(self, source: Source, resolution: Resolution, stdout: TextIO) -> None:
+    def __init__(
+        self,
+        source: Source,
+        resolution: Resolution,
+        stdout: TextIO,
+        declarations: Declarations,
+        services: Services,
+    ) -> None:
         self.source = source
         self.resolution = resolution
         self.stdout = stdout
+        self.decls = declarations
+        self.services = services
         self.module_frame = Frame({}, None, None)
         self.stack: list[tuple[str, int | None]] = []
+        self._written_cache: dict[int, frozenset[str]] = {}
+        self._exit_cache: dict[int, frozenset[str]] = {}
+        self._mutated_cache: dict[int, frozenset[str]] = {}
+        self._rest_cache: dict[tuple[int, int], frozenset[str]] = {}
         self._statements: dict[type, Callable[[Any, Frame], None]] = {
             A.ExprStmt: self._expr_stmt,
             A.Assign: self._assign_stmt,
@@ -99,7 +203,7 @@ class Interpreter:
             A.RecordDef: self._record_def,
             A.ExternBlock: self._extern_block,
         }
-        self._expressions: dict[type, Callable[[Any, Frame], Any]] = {
+        self._expressions: dict[type, Callable[[Any, Frame], Labeled]] = {
             A.Constant: self._constant,
             A.Name: self._name,
             A.FString: self._fstring,
@@ -123,57 +227,220 @@ class Interpreter:
         old_limit = sys.getrecursionlimit()
         needed = MAX_CALL_DEPTH * _PYTHON_FRAMES_PER_CALL + old_limit
         sys.setrecursionlimit(max(old_limit, needed))
+        frame = self.module_frame
         try:
             for stmt in module.body:
                 try:
-                    self.exec(stmt, self.module_frame)
+                    self.exec(stmt, frame)
                 except RecursionError:
                     message = f"maximum call depth of {MAX_CALL_DEPTH} exceeded"
                     raise self.error("R308", message, stmt.span) from None
+                self._after_statement(frame)
         finally:
             sys.setrecursionlimit(old_limit)
 
     # ------------------------------------------------------------------ errors
 
-    def error(self, code: str, message: str, span: Span, help: list[str] | None = None) -> Any:
+    def _stack_notes(self) -> list[str]:
         notes = [
             f"in `{name}`" + (f" (called at line {line})" if line is not None else "")
             for name, line in reversed(self.stack)
         ]
         if len(notes) > _STACK_NOTES:
             notes = [*notes[:_STACK_NOTES], f"... and {len(notes) - _STACK_NOTES} more calls"]
+        return notes
+
+    def error(self, code: str, message: str, span: Span, help: list[str] | None = None) -> Any:
+        # Messages can quote untrusted values (an assert message, a missing key): escape them
+        # before they reach a terminal (§6.5).
         diagnostic = Diagnostic(
             code=code,
-            message=message,
+            message=escape(message, keep=""),
             file=self.source.path,
             span=span,
-            notes=notes,
-            help=help or [],
+            notes=self._stack_notes(),
+            help=[escape(h, keep="") for h in help or []],
         )
         return PortunRuntimeError(diagnostic)
 
     def _fault_at(self, fault: Fault, span: Span) -> PortunRuntimeError:
         return self.error(fault.code, fault.message, span, fault.help)  # type: ignore[no-any-return]
 
-    # ------------------------------------------------------------------ Caller protocol
+    def _origin(self, label: Label, what: str) -> str:
+        """``the value is untrusted, private: it comes from read_inbox() (line 3)``."""
+        text = f"{what} is {label.describe()}"
+        refs = sorted(label.provenance)
+        if not refs:
+            return text
+        shown = [
+            f"{r.name} (line {r.line})"
+            if r.file == self.source.path
+            else f"{r.name} ({r.file}:{r.line})"
+            for r in refs[:_ORIGIN_NOTES]
+        ]
+        if len(refs) > _ORIGIN_NOTES:
+            shown.append(f"{len(refs) - _ORIGIN_NOTES} more")
+        return f"{text}: it comes from {', '.join(shown)}"
+
+    def _security(
+        self,
+        code: str,
+        span: Span,
+        label: str,
+        *,
+        origin: Label | None = None,
+        what: str = "the value",
+        message: str | None = None,
+        help: list[str] | None = None,
+    ) -> PortunSecurityError:
+        notes = [self._origin(origin, what)] if origin is not None else []
+        diagnostic = Diagnostic(
+            code=code,
+            message=message or ERROR_CODES[code],
+            file=self.source.path,
+            span=span,
+            label=label,
+            notes=[*notes, *self._stack_notes()],
+            help=help or [],
+        )
+        return PortunSecurityError(diagnostic)
+
+    def _denied(self, span: Span) -> PortunApprovalDenied:
+        diagnostic = Diagnostic(
+            code="R314",
+            message=ERROR_CODES["R314"],
+            file=self.source.path,
+            span=span,
+            label="a person denied this request",
+            notes=self._stack_notes(),
+        )
+        return PortunApprovalDenied(diagnostic)
+
+    def _text(self, node: A.Node) -> str:
+        span = node.span
+        line = self.source.line_text(span.line)
+        if span.end_line != span.line:
+            return line[span.col - 1 :].rstrip() + " ..."
+        return line[span.col - 1 : span.end_col - 1]
+
+    def _trusted_help(self, expr: A.Expr) -> list[str]:
+        text = self._text(expr)
+        return [
+            f"{'check it against a trusted list:':<{_HELP_WIDTH}}"
+            f"allowlist.match({text}, <trusted list>)",
+            f'{"or ask a person:":<{_HELP_WIDTH}}human.approve({text}, reason="...")',
+        ]
+
+    # ------------------------------------------------------------------ audit log
+
+    def _audit(
+        self,
+        event: str,
+        span: Span,
+        function: str,
+        decision: str,
+        labels: dict[str, Label],
+        values: dict[str, Any] | None = None,
+        **extra: Any,
+    ) -> None:
+        """Write one audit entry (I5). A failure raises ``R315`` before the action happens."""
+        audit = self.services.audit
+        entry: dict[str, Any] = {
+            "event": event,
+            "decision": decision,
+            "function": function,
+            "location": {"file": self.source.path, "line": span.line, "col": span.col},
+            "labels": {name: label_json(label) for name, label in labels.items()},
+        }
+        if values is not None:
+            entry["values"] = {
+                name: value_text(value, content=audit.content) for name, value in values.items()
+            }
+        entry.update(extra)
+        audit.write(entry)
+
+    def _blocked(
+        self, error: PortunSecurityError, span: Span, function: str, values: dict[str, Labeled]
+    ) -> PortunSecurityError:
+        """Record a blocked call, then return the error to raise. The call is refused even if
+        the log cannot be written; the diagnostic says so."""
+        try:
+            self._audit(
+                "sink",
+                span,
+                function,
+                "blocked",
+                {name: v.label for name, v in values.items()},
+                {name: v.value for name, v in values.items()},
+                code=error.diagnostic.code,
+            )
+        except Fault as fault:
+            error.diagnostic.notes.append(f"the audit log could not be written: {fault.message}")
+        return error
+
+    def _location(self, span: Span) -> str:
+        return f"{self.source.path}:{span.line}"
+
+    # ------------------------------------------------------------------ calls
 
     def write(self, text: str) -> None:
         self.stdout.write(text)
 
-    def call(
-        self, callee: Any, args: list[Any], kwargs: dict[str, Any], line: int | None = None
-    ) -> Any:
-        if type(callee) is Builtin:
-            return callee.function(self, args, kwargs)
-        if type(callee) is Function:
-            return self._call_function(callee, args, kwargs, line)
-        if type(callee) is RecordType:
-            return _construct(callee, args, kwargs)
-        raise Fault("R303", f"a value of type {type_name(callee)} cannot be called")
+    def call_value(
+        self,
+        callee: Labeled,
+        args: list[Labeled],
+        kwargs: dict[str, Labeled],
+        data_pc: Label,
+        control_pc: Label,
+        call: A.Call | None,
+        *,
+        implicit: bool = False,
+    ) -> Labeled:
+        """Call a function value. ADR-0029: a function chosen by untrusted data runs under
+        that label, and its result carries it."""
+        fn = callee.value
+        kind = type(fn)
+        if kind is Function:
+            line = call.span.line if call is not None else None
+            result = self._call_function(
+                fn,
+                args,
+                kwargs,
+                data_pc | callee.label,
+                control_pc | callee.label,
+                call,
+                line,
+                implicit=implicit,
+            )
+            return Labeled(result.value, result.label | callee.label)
+        if kind is Builtin:
+            return self._call_builtin(
+                fn,
+                callee.label,
+                args,
+                kwargs,
+                data_pc | callee.label,
+                control_pc | callee.label,
+                call,
+            )
+        if kind is RecordType:
+            result = self._construct(fn, args, kwargs, call)
+            return Labeled(result.value, result.label | callee.label)
+        raise Fault("R303", f"a value of type {type_name(fn)} cannot be called")
 
     def _call_function(
-        self, function: Function, args: list[Any], kwargs: dict[str, Any], line: int | None
-    ) -> Any:
+        self,
+        function: Function,
+        args: list[Labeled],
+        kwargs: dict[str, Labeled],
+        data_pc: Label,
+        control_pc: Label,
+        call: A.Call | None,
+        line: int | None,
+        *,
+        implicit: bool,
+    ) -> Labeled:
         if len(self.stack) >= MAX_CALL_DEPTH:
             raise Fault("R308", f"maximum call depth of {MAX_CALL_DEPTH} exceeded")
         definition = function.definition
@@ -182,20 +449,43 @@ class Interpreter:
         if len(args) > len(params):
             required = sum(1 for p in params if p.default is None)
             raise Fault("R311", arity_message(name, required, len(params), len(args)))
-        variables = {p.name: copy_value(arg) for p, arg in zip(params, args, strict=False)}
+        variables = {
+            p.name: Labeled(copy_value(arg.value), arg.label)
+            for p, arg in zip(params, args, strict=False)
+        }
         names = {p.name for p in params}
         for key, value in kwargs.items():
             if key not in names:
                 raise Fault("R311", f"{name}() got an unexpected keyword argument '{key}'")
             if key in variables:
                 raise Fault("R311", f"{name}() got multiple values for argument '{key}'")
-            variables[key] = copy_value(value)
+            variables[key] = Labeled(copy_value(value.value), value.label)
         for param in params:
             if param.name not in variables:
                 if param.name not in function.defaults:
                     raise Fault("R311", f"{name}() missing required argument '{param.name}'")
-                variables[param.name] = copy_value(function.defaults[param.name])
-        frame = Frame(variables, self.resolution.function_locals[definition], function.closure)
+                default = function.defaults[param.name]
+                variables[param.name] = Labeled(copy_value(default.value), default.label)
+        for index, param in enumerate(params):
+            # I1 for Portun functions: the body runs only under its declared contract.
+            if not _is_trusted_param(param) or not variables[param.name].label.untrusted:
+                continue
+            expr = _argument_expr(call, index, param.name) if not implicit else None
+            span = expr.span if expr is not None else (call.span if call else definition.span)
+            raise self._security(
+                "S001",
+                span,
+                f"parameter `{param.name}: {type_text(param.annotation)}` requires a trusted value",
+                origin=variables[param.name].label,
+                help=self._trusted_help(expr) if expr is not None else [],
+            )
+        frame = Frame(
+            variables,
+            self.resolution.function_locals[definition],
+            function.closure,
+            data_pc,
+            control_pc,
+        )
         self.stack.append((name, line))
         try:
             self.block(definition.body, frame)
@@ -203,13 +493,105 @@ class Interpreter:
             return result.value
         finally:
             self.stack.pop()
-        return None
+        return Labeled(None, frame.data_pc)
+
+    def _call_builtin(
+        self,
+        builtin: Builtin,
+        callee: Label,
+        args: list[Labeled],
+        kwargs: dict[str, Labeled],
+        data_pc: Label,
+        control_pc: Label,
+        call: A.Call | None,
+    ) -> Labeled:
+        name = builtin.name
+        items, key = _callback_labels(name, args, kwargs)
+        caller = _Caller(self, items, key, data_pc, control_pc, call)
+        if name == "print":
+            self._print(caller, args, kwargs)
+            return Labeled(None, callee)
+        value = builtin.function(
+            caller, [a.value for a in args], {k: v.value for k, v in kwargs.items()}
+        )
+        label = callee | caller.results
+        for arg in (*args, *kwargs.values()):
+            label = label | arg.label
+        return Labeled(value, label)
+
+    def _print(self, caller: _Caller, args: list[Labeled], kwargs: dict[str, Labeled]) -> None:
+        """``print`` is a local sink (§6.5): it accepts any data, but untrusted text is
+        escaped so it cannot send control sequences to the terminal."""
+        texts = [escape(to_str(a.value)) if a.label.untrusted else to_str(a.value) for a in args]
+        options = {
+            key: escape(v.value) if v.label.untrusted and type(v.value) is str else v.value
+            for key, v in kwargs.items()
+        }
+        BUILTINS["print"].function(caller, texts, options)
+
+    def _construct(
+        self,
+        record: RecordType,
+        args: list[Labeled],
+        kwargs: dict[str, Labeled],
+        call: A.Call | None,
+    ) -> Labeled:
+        """``Name(field=value, ...)``: keyword arguments only, every field exactly once."""
+        if args:
+            raise Fault("R311", f"record '{record.name}' takes keyword arguments only")
+        for key in kwargs:
+            if key not in record.field_names:
+                raise Fault("R311", f"record '{record.name}' has no field '{key}'")
+        for key in record.field_names:
+            if key not in kwargs:
+                raise Fault("R311", f"missing field '{key}' for record '{record.name}'")
+        label = BOTTOM
+        for value in kwargs.values():
+            label = label | value.label
+        info = self.decls.records.get(record.name)
+        if info is not None:
+            private = next((f for f in info.fields.values() if f.private), None)
+            annotation = A.TypeExpr(span=info.node.span, name=record.name, args=[])
+            if private is not None or self.decls.type_is_private(annotation):
+                ref = f"{record.name}.{private.name}" if private else f"{record.name}(...)"
+                label = label | self._private(ref, call.span.line if call else info.node.span.line)
+        fields = {key: copy_value(kwargs[key].value) for key in record.field_names}
+        return Labeled(Record(record.name, fields), label)
+
+    def _private(self, name: str, line: int) -> Label:
+        return Label(
+            confidentiality=Confidentiality.PRIVATE,
+            provenance=frozenset({SourceRef(name, self.source.path, line)}),
+        )
 
     # ------------------------------------------------------------------ statements
 
     def block(self, body: list[A.Stmt], frame: Frame) -> None:
-        for stmt in body:
-            self.exec(stmt, frame)
+        for index, stmt in enumerate(body):
+            try:
+                self.exec(stmt, frame)
+            except _Continue as skip:
+                # §6.2: the rest of the block did not run because the ``continue`` did; what
+                # it would have written now reveals that (the checker analyses it under the
+                # raised data-pc).
+                self._taint(frame, self._rest_written(body, index), skip.pc)
+                raise
+            self._after_statement(frame)
+
+    def _rest_written(self, body: list[A.Stmt], index: int) -> frozenset[str]:
+        key = (id(body), index)
+        names = self._rest_cache.get(key)
+        if names is None:
+            names = self._rest_cache[key] = written_names(body[index + 1 :])
+        return names
+
+    @staticmethod
+    def _after_statement(frame: Frame) -> None:
+        exits = frame.brk | frame.cont | frame.ret
+        if exits is not BOTTOM:
+            # §6.2 early exits: the rest of the block only runs if they did not happen.
+            frame.data_pc = frame.data_pc | exits
+            frame.control_pc = frame.control_pc | exits
 
     def exec(self, stmt: A.Stmt, frame: Frame) -> None:
         try:
@@ -225,25 +607,39 @@ class Interpreter:
         for target in stmt.targets:
             self.assign(target, value, frame)
 
-    def assign(self, target: A.Expr, value: Any, frame: Frame, *, fresh: bool = False) -> None:
-        """Store ``value`` into ``target``, copying it unless it is already a private copy."""
+    def assign(self, target: A.Expr, value: Labeled, frame: Frame, *, fresh: bool = False) -> None:
+        """Store ``value`` into ``target`` (§6.2: every assignment joins the data-pc), copying
+        it unless it is already a private copy."""
         match target:
             case A.Name(id=name):
-                frame.variables[name] = value if fresh else copy_value(value)
+                stored = value.value if fresh else copy_value(value.value)
+                frame.variables[name] = Labeled(stored, value.label | frame.data_pc)
             case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
-                for elt, item in zip(elts, unpack(value, len(elts)), strict=True):
-                    self.assign(elt, item, frame, fresh=fresh)
+                for elt, item in zip(elts, unpack(value.value, len(elts)), strict=True):
+                    self.assign(elt, Labeled(item, value.label), frame, fresh=fresh)
             case A.Subscript(value=container_expr, index=index_expr):
                 self._check_mutation(target, frame, "with an assignment")
-                container = self.eval(container_expr, frame)
-                set_item(container, self.eval(index_expr, frame), value)
+                container, keys = self._place(container_expr, frame)
+                index = self.eval(index_expr, frame)
+                set_item(container.value, index.value, value.value)
+                self._mutated(target, value.label | keys | index.label, frame)
             case A.Attribute(value=obj_expr, attr=attr):
                 self._check_mutation(target, frame, "with an assignment")
-                obj = self.eval(obj_expr, frame)
-                _check_field(obj, attr)
-                obj.fields[attr] = value if fresh else copy_value(value)
+                obj, keys = self._place(obj_expr, frame)
+                _check_field(obj.value, attr)
+                obj.value.fields[attr] = value.value if fresh else copy_value(value.value)
+                self._mutated(target, value.label | keys, frame)
             case _:
                 raise Fault("R303", "invalid assignment target")
+
+    def _mutated(self, place: A.Expr, delta: Label, frame: Frame) -> None:
+        """§6.1: changing a collection joins its variable with the value, the keys and the
+        data-pc."""
+        root = place_root(place)
+        if root is None or root.id not in frame.variables:
+            return
+        old = frame.variables[root.id]
+        frame.variables[root.id] = Labeled(old.value, old.label | delta | frame.data_pc)
 
     def _aug_assign(self, stmt: A.AugAssign, frame: Frame) -> None:
         value = self.eval(stmt.value, frame)
@@ -251,70 +647,222 @@ class Interpreter:
         match target:
             case A.Name(id=name):
                 current = self._lookup(name, frame)
-                frame.variables[name] = copy_value(binary_op(stmt.op, current, value))
+                result = copy_value(binary_op(stmt.op, current.value, value.value))
+                frame.variables[name] = Labeled(result, current.label | value.label | frame.data_pc)
             case A.Subscript(value=container_expr, index=index_expr):
                 self._check_mutation(target, frame, "with an assignment")
-                container = self.eval(container_expr, frame)
+                container, keys = self._place(container_expr, frame)
                 index = self.eval(index_expr, frame)
-                result = binary_op(stmt.op, get_item(container, index), value)
-                set_item(container, index, result)
+                result = binary_op(stmt.op, get_item(container.value, index.value), value.value)
+                set_item(container.value, index.value, result)
+                current = container.label | index.label
+                self._mutated(target, value.label | current | keys | index.label, frame)
             case A.Attribute(value=obj_expr, attr=attr):
                 self._check_mutation(target, frame, "with an assignment")
-                obj = self.eval(obj_expr, frame)
-                _check_field(obj, attr)
-                obj.fields[attr] = copy_value(binary_op(stmt.op, obj.fields[attr], value))
+                obj, keys = self._place(obj_expr, frame)
+                _check_field(obj.value, attr)
+                current = self._field(obj, target)
+                result = binary_op(stmt.op, current.value, value.value)
+                obj.value.fields[attr] = copy_value(result)
+                self._mutated(target, value.label | current.label | keys, frame)
             case _:
                 raise Fault("R303", "invalid assignment target")
 
+    def _written(self, body: list[A.Stmt]) -> frozenset[str]:
+        key = id(body)
+        names = self._written_cache.get(key)
+        if names is None:
+            names = self._written_cache[key] = written_names(body)
+        return names
+
+    def _exits(self, body: list[A.Stmt]) -> frozenset[str]:
+        key = id(body)
+        kinds = self._exit_cache.get(key)
+        if kinds is None:
+            kinds = self._exit_cache[key] = exit_kinds(body)
+        return kinds
+
+    def _loop_written(self, stmt: A.While | A.For) -> frozenset[str]:
+        """Variables a loop carries: written in the body, by the test or as the target."""
+        key = id(stmt)
+        names = self._written_cache.get(key)
+        if names is None:
+            if isinstance(stmt, A.While):
+                names = self._written(stmt.body) | mutated_names(stmt.test)
+            else:
+                header = A.Assign(span=stmt.span, targets=[stmt.target], value=stmt.iter)
+                names = self._written(stmt.body) | written_names([header])
+            self._written_cache[key] = names
+        return names
+
+    @staticmethod
+    def _taint(frame: Frame, names: frozenset[str], label: Label) -> None:
+        if label is BOTTOM:
+            return
+        variables = frame.variables
+        for name in names:
+            old = variables.get(name)
+            if old is not None:
+                variables[name] = Labeled(old.value, old.label | label)
+
+    def _skipped(self, frame: Frame, exprs: list[A.Expr], label: Label) -> None:
+        """Operands that did not run because of ``label`` (short-circuit, the other branch of
+        a conditional expression, an assert message): a collection they would have changed
+        now reveals ``label`` by being unchanged (§6.2, like the other branch of an ``if``)."""
+        if label is BOTTOM:
+            return
+        for expr in exprs:
+            key = id(expr)
+            names = self._mutated_cache.get(key)
+            if names is None:
+                names = self._mutated_cache[key] = mutated_names(expr)
+            self._taint(frame, names, label)
+
     def _if(self, stmt: A.If, frame: Frame) -> None:
-        if self.eval(stmt.test, frame):
-            self.block(stmt.body, frame)
-        else:
-            self.block(stmt.orelse, frame)
+        cond = self.eval(stmt.test, frame)
+        data_pc, control_pc = frame.data_pc, frame.control_pc
+        frame.data_pc = data_pc | cond.label
+        frame.control_pc = control_pc | cond.label
+        taken, other = (stmt.body, stmt.orelse) if cond.value else (stmt.orelse, stmt.body)
+        written = self._written(stmt.body) | self._written(stmt.orelse)
+        try:
+            self.block(taken, frame)
+        except (_Break, _Continue):
+            # The merge below still describes what the loop sees next (as in the checker).
+            self._taint(frame, written, cond.label)
+            raise
+        kinds = self._exits(other)
+        if kinds:
+            # An exit in the branch that did not run could have happened: the code after
+            # this ``if`` runs because the condition went the other way (§6.2).
+            pc = data_pc | cond.label
+            if BREAK in kinds:
+                frame.brk = frame.brk | pc
+            if CONTINUE in kinds:
+                frame.cont = frame.cont | pc
+            if RETURN in kinds:
+                frame.ret = frame.ret | pc | frame.iter_pc
+        # §6.2: at the merge point every variable assigned in either branch carries the
+        # condition, whichever branch ran.
+        self._taint(frame, written, cond.label)
+        frame.data_pc, frame.control_pc = data_pc, control_pc
 
     def _while(self, stmt: A.While, frame: Frame) -> None:
-        while self.eval(stmt.test, frame):
+        written = self._loop_written(stmt)
+        data_pc, control_pc, iter_pc = frame.data_pc, frame.control_pc, frame.iter_pc
+        outer = (frame.brk, frame.cont, frame.ret)
+        iteration = BOTTOM
+        returns = BOTTOM
+        while True:
+            # Whether the test runs again depends on the earlier tests, breaks and returns;
+            # values from earlier iterations reveal how many ran.
+            frame.data_pc = data_pc | iteration
+            frame.control_pc = control_pc | iteration
+            frame.iter_pc = iter_pc | iteration
+            self._taint(frame, written, iteration)
+            cond = self.eval(stmt.test, frame)
+            current = iteration | cond.label
+            if not cond.value:
+                iteration = current
+                break
+            self._taint(frame, written, current)
+            frame.data_pc = data_pc | current
+            frame.control_pc = control_pc | current
+            frame.iter_pc = iter_pc | current
+            frame.brk = frame.cont = frame.ret = BOTTOM
             try:
                 self.block(stmt.body, frame)
-            except _Break:
+            except _Break as stop:
+                returns = returns | frame.ret
+                iteration = current | stop.pc
                 break
             except _Continue:
-                continue
+                pass
+            returns = returns | frame.ret
+            iteration = current | frame.brk | frame.ret
+        self._loop_exit(
+            stmt, frame, written, iteration, returns, outer, data_pc, control_pc, iter_pc
+        )
 
     def _for(self, stmt: A.For, frame: Frame) -> None:
         iterable = self.eval(stmt.iter, frame)
         try:
-            items = loop_items(iterable)
+            items = loop_items(iterable.value)
         except Fault as fault:
             raise self._fault_at(fault, stmt.iter.span) from None
+        body_written = self._written(stmt.body)
+        written = self._loop_written(stmt)
+        data_pc, control_pc, iter_pc = frame.data_pc, frame.control_pc, frame.iter_pc
+        outer = (frame.brk, frame.cont, frame.ret)
+        iteration = iterable.label
+        returns = BOTTOM
         for item in items:
-            self.assign(stmt.target, item, frame, fresh=True)
+            # §6.2: the loop variable gets the iterable's label; loop-carried variables join
+            # the iteration label; the data-pc is not raised, so each iteration is independent.
+            frame.data_pc = data_pc
+            frame.control_pc = control_pc | iteration
+            frame.iter_pc = iter_pc | iteration
+            self._taint(frame, body_written, iteration)
+            self.assign(stmt.target, Labeled(item, iteration), frame, fresh=True)
+            frame.brk = frame.cont = frame.ret = BOTTOM
             try:
                 self.block(stmt.body, frame)
-            except _Break:
+            except _Break as stop:
+                returns = returns | frame.ret
+                iteration = iteration | stop.pc
                 break
             except _Continue:
-                continue
+                pass
+            returns = returns | frame.ret
+            iteration = iteration | frame.brk | frame.ret
+        self._loop_exit(
+            stmt, frame, written, iteration, returns, outer, data_pc, control_pc, iter_pc
+        )
+
+    def _loop_exit(
+        self,
+        stmt: A.While | A.For,
+        frame: Frame,
+        written: frozenset[str],
+        iteration: Label,
+        returns: Label,
+        outer: tuple[Label, Label, Label],
+        data_pc: Label,
+        control_pc: Label,
+        iter_pc: Label,
+    ) -> None:
+        """§6.2 loop exit: every variable the loop writes carries the iteration label. A
+        ``return`` in the body that did not happen is an early exit of the enclosing block."""
+        self._taint(frame, written, iteration)
+        frame.data_pc, frame.control_pc, frame.iter_pc = data_pc, control_pc, iter_pc
+        ret = outer[2] | returns
+        if RETURN in self._exits(stmt.body):
+            ret = ret | data_pc | iter_pc | iteration
+        frame.brk, frame.cont, frame.ret = outer[0], outer[1], ret
 
     def _break(self, stmt: A.Break, frame: Frame) -> None:
-        raise _Break
+        raise _Break(frame.data_pc)
 
     def _continue(self, stmt: A.Continue, frame: Frame) -> None:
-        raise _Continue
+        raise _Continue(frame.data_pc)
 
     def _pass(self, stmt: A.Pass, frame: Frame) -> None:
         pass
 
     def _return(self, stmt: A.Return, frame: Frame) -> None:
-        raise _Return(None if stmt.value is None else self.eval(stmt.value, frame))
+        value = _NONE if stmt.value is None else self.eval(stmt.value, frame)
+        # §6.2: a return value carries the decisions that led to this return.
+        raise _Return(Labeled(value.value, value.label | frame.data_pc | frame.iter_pc))
 
     def _function_def(self, stmt: A.FunctionDef, frame: Frame) -> None:
-        defaults = {
-            p.name: copy_value(self.eval(p.default, frame))
-            for p in stmt.params
-            if p.default is not None
-        }
-        frame.variables[stmt.name] = Function(stmt, frame, defaults)
+        defaults: dict[str, Labeled] = {}
+        for param in stmt.params:
+            if param.default is not None:
+                # A default is stored when the function is defined, like an assignment, so it
+                # carries the data-pc of that point (ADR-0040).
+                value = self.eval(param.default, frame)
+                defaults[param.name] = Labeled(copy_value(value.value), value.label | frame.data_pc)
+        frame.variables[stmt.name] = Labeled(Function(stmt, frame, defaults), frame.data_pc)
 
     def _import(self, stmt: A.Import, frame: Frame) -> None:
         # Invariant I6: undeclared Python modules can never be imported. Fail closed even if
@@ -328,19 +876,29 @@ class Interpreter:
         raise PortunSecurityError(diagnostic)
 
     def _record_def(self, stmt: A.RecordDef, frame: Frame) -> None:
-        frame.variables[stmt.name] = RecordType(stmt.name, tuple(f.name for f in stmt.fields))
+        record = RecordType(stmt.name, tuple(f.name for f in stmt.fields))
+        frame.variables[stmt.name] = Labeled(record, frame.data_pc)
 
     def _extern_block(self, stmt: A.ExternBlock, frame: Frame) -> None:
-        # ADR-0033: the Python bridge (and its runtime label checks) arrives in Phase 4. Until
-        # then an extern call stops the program instead of running unenforced.
+        # Extern functions can only be called directly by name (E209): those calls are checked
+        # in ``_extern_call``. The names are bound to guards so no other path reaches them.
         for function in stmt.functions:
-            frame.variables[function.name] = Builtin(function.name, _not_supported(function.name))
+            guard = Builtin(function.name, _direct_only(function.name))
+            frame.variables[function.name] = Labeled(guard, BOTTOM)
 
     def _assert(self, stmt: A.Assert, frame: Frame) -> None:
-        if not self.eval(stmt.test, frame):
-            if stmt.msg is None:
-                raise Fault("R307", "assertion failed")
-            raise Fault("R307", f"assertion failed: {to_str(self.eval(stmt.msg, frame))}")
+        test = self.eval(stmt.test, frame)
+        if test.value:
+            if stmt.msg is not None:
+                self._skipped(frame, [stmt.msg], test.label)
+            return
+        if stmt.msg is None:
+            raise Fault("R307", "assertion failed")
+        data_pc, control_pc = frame.data_pc, frame.control_pc
+        frame.data_pc, frame.control_pc = data_pc | test.label, control_pc | test.label
+        message = self.eval(stmt.msg, frame)
+        frame.data_pc, frame.control_pc = data_pc, control_pc
+        raise Fault("R307", f"assertion failed: {to_str(message.value)}")
 
     # ------------------------------------------------------------------ value semantics
 
@@ -353,41 +911,65 @@ class Interpreter:
             message = f"cannot modify '{root.id}' here: it belongs to an enclosing scope"
             raise Fault("R312", message)
 
+    def _place(self, expr: A.Expr, frame: Frame) -> tuple[Labeled, Label]:
+        """Evaluate a place such as ``d[k].items`` to the stored object (not a copy), with the
+        join of the labels of its indexes (the checker's ``_place_keys``)."""
+        if isinstance(expr, A.Subscript):
+            inner, keys = self._place(expr.value, frame)
+            index = self.eval(expr.index, frame)
+            try:
+                value = get_item(inner.value, index.value)
+            except Fault as fault:
+                raise self._fault_at(fault, expr.span) from None
+            return Labeled(value, inner.label | index.label), keys | index.label
+        if isinstance(expr, A.Attribute):
+            inner, keys = self._place(expr.value, frame)
+            try:
+                return self._field(inner, expr), keys
+            except Fault as fault:
+                raise self._fault_at(fault, expr.span) from None
+        return self.eval(expr, frame), BOTTOM
+
     # ------------------------------------------------------------------ expressions
 
-    def eval(self, expr: A.Expr, frame: Frame) -> Any:
+    def eval(self, expr: A.Expr, frame: Frame) -> Labeled:
         try:
             return self._expressions[type(expr)](expr, frame)
         except Fault as fault:
             raise self._fault_at(fault, expr.span) from None
 
-    def _constant(self, expr: A.Constant, frame: Frame) -> Any:
-        return expr.value
+    def _constant(self, expr: A.Constant, frame: Frame) -> Labeled:
+        return Labeled(expr.value, BOTTOM)  # literals are (trusted, public)
 
-    def _lookup(self, name: str, frame: Frame) -> Any:
+    def _lookup(self, name: str, frame: Frame) -> Labeled:
         scope: Frame | None = frame
         while scope is not None:
-            if name in scope.variables:
-                return scope.variables[name]
+            value = scope.variables.get(name)
+            if value is not None:
+                return value
             if scope.local_names is not None and name in scope.local_names:
                 raise Fault("R302", f"variable '{name}' is used before it is assigned")
             scope = scope.parent
-        if name in BUILTINS:
-            return BUILTINS[name]
+        builtin = _BUILTIN_VALUES.get(name)
+        if builtin is not None:
+            return builtin
         if name in self.resolution.module_names:
             raise Fault("R302", f"variable '{name}' is used before it is assigned")
         raise Fault("R302", f"name '{name}' is not defined")
 
-    def _name(self, expr: A.Name, frame: Frame) -> Any:
+    def _name(self, expr: A.Name, frame: Frame) -> Labeled:
         return self._lookup(expr.id, frame)
 
-    def _fstring(self, expr: A.FString, frame: Frame) -> str:
+    def _fstring(self, expr: A.FString, frame: Frame) -> Labeled:
         pieces: list[str] = []
+        label = BOTTOM
         for part in expr.parts:
             if isinstance(part, str):
                 pieces.append(part)
                 continue
-            value = self.eval(part.value, frame)
+            item = self.eval(part.value, frame)
+            label = label | item.label
+            value = item.value
             try:
                 if part.conversion == "r":
                     value = to_repr(value)
@@ -398,120 +980,541 @@ class Interpreter:
                 )
             except Fault as fault:
                 raise self._fault_at(fault, part.value.span) from None
-        return "".join(pieces)
+        return Labeled("".join(pieces), label)
 
-    def _list(self, expr: A.ListExpr, frame: Frame) -> list[Any]:
-        return [copy_value(self.eval(elt, frame)) for elt in expr.elts]
+    def _items(self, elts: list[A.Expr], frame: Frame) -> tuple[list[Any], Label]:
+        values: list[Any] = []
+        label = BOTTOM
+        for elt in elts:
+            item = self.eval(elt, frame)
+            values.append(copy_value(item.value))
+            label = label | item.label
+        return values, label
 
-    def _tuple(self, expr: A.TupleExpr, frame: Frame) -> tuple[Any, ...]:
-        return tuple(copy_value(self.eval(elt, frame)) for elt in expr.elts)
+    def _list(self, expr: A.ListExpr, frame: Frame) -> Labeled:
+        values, label = self._items(expr.elts, frame)
+        return Labeled(values, label)
 
-    def _dict(self, expr: A.DictExpr, frame: Frame) -> dict[Any, Any]:
+    def _tuple(self, expr: A.TupleExpr, frame: Frame) -> Labeled:
+        values, label = self._items(expr.elts, frame)
+        return Labeled(tuple(values), label)
+
+    def _dict(self, expr: A.DictExpr, frame: Frame) -> Labeled:
         result: dict[Any, Any] = {}
+        label = BOTTOM
         for key_expr, value_expr in zip(expr.keys, expr.values, strict=True):
             key = self.eval(key_expr, frame)
             try:
-                check_key(key)
+                check_key(key.value)
             except Fault as fault:
                 raise self._fault_at(fault, key_expr.span) from None
-            result[key] = copy_value(self.eval(value_expr, frame))
-        return result
+            value = self.eval(value_expr, frame)
+            result[key.value] = copy_value(value.value)
+            label = label | key.label | value.label
+        return Labeled(result, label)
 
-    def _unary(self, expr: A.UnaryOp, frame: Frame) -> Any:
-        return unary_op(expr.op, self.eval(expr.operand, frame))
+    def _unary(self, expr: A.UnaryOp, frame: Frame) -> Labeled:
+        operand = self.eval(expr.operand, frame)
+        return Labeled(unary_op(expr.op, operand.value), operand.label)
 
-    def _binary(self, expr: A.BinOp, frame: Frame) -> Any:
-        return binary_op(expr.op, self.eval(expr.left, frame), self.eval(expr.right, frame))
-
-    def _bool_op(self, expr: A.BoolOp, frame: Frame) -> Any:
-        value = None
-        for operand in expr.values:
-            value = self.eval(operand, frame)
-            if (expr.op == "or") == bool(value):
-                return value
-        return value
-
-    def _compare(self, expr: A.Compare, frame: Frame) -> bool:
+    def _binary(self, expr: A.BinOp, frame: Frame) -> Labeled:
         left = self.eval(expr.left, frame)
-        for op, comparator in zip(expr.ops, expr.comparators, strict=True):
-            right = self.eval(comparator, frame)
-            if not compare(op, left, right):
-                return False
-            left = right
-        return True
+        right = self.eval(expr.right, frame)
+        return Labeled(binary_op(expr.op, left.value, right.value), left.label | right.label)
 
-    def _if_exp(self, expr: A.IfExp, frame: Frame) -> Any:
-        if self.eval(expr.test, frame):
-            return self.eval(expr.body, frame)
-        return self.eval(expr.orelse, frame)
+    def _raised(self, frame: Frame, label: Label) -> tuple[Label, Label]:
+        """Raise both pcs for an operand that only runs depending on ``label``; return the old
+        pcs for the caller to restore (the checker's ``State.raised``)."""
+        saved = (frame.data_pc, frame.control_pc)
+        frame.data_pc = saved[0] | label
+        frame.control_pc = saved[1] | label
+        return saved
 
-    def _arguments(self, expr: A.Call, frame: Frame) -> tuple[list[Any], dict[str, Any]]:
+    def _bool_op(self, expr: A.BoolOp, frame: Frame) -> Labeled:
+        # Whether a later operand runs, and which operand is the result, depends on every
+        # operand evaluated so far.
+        label = BOTTOM
+        value: Any = None
+        saved = (frame.data_pc, frame.control_pc)
+        try:
+            for index, operand in enumerate(expr.values):
+                if index > 0:
+                    frame.data_pc, frame.control_pc = saved[0] | label, saved[1] | label
+                item = self.eval(operand, frame)
+                label = label | item.label
+                value = item.value
+                if (expr.op == "or") == bool(value):
+                    self._skipped(frame, expr.values[index + 1 :], label)
+                    break
+        finally:
+            frame.data_pc, frame.control_pc = saved
+        return Labeled(value, label)
+
+    def _compare(self, expr: A.Compare, frame: Frame) -> Labeled:
+        # ``a < b < c`` evaluates ``c`` only when ``a < b`` holds, like ``and`` (ADR-0040).
+        left = self.eval(expr.left, frame)
+        label = left.label
+        saved = (frame.data_pc, frame.control_pc)
+        try:
+            for index, (op, comparator) in enumerate(zip(expr.ops, expr.comparators, strict=True)):
+                if index > 0:
+                    frame.data_pc, frame.control_pc = saved[0] | label, saved[1] | label
+                right = self.eval(comparator, frame)
+                label = label | right.label
+                if not compare(op, left.value, right.value):
+                    self._skipped(frame, expr.comparators[index + 1 :], label)
+                    return Labeled(False, label)
+                left = right
+        finally:
+            frame.data_pc, frame.control_pc = saved
+        return Labeled(True, label)
+
+    def _if_exp(self, expr: A.IfExp, frame: Frame) -> Labeled:
+        cond = self.eval(expr.test, frame)
+        taken, other = (expr.body, expr.orelse) if cond.value else (expr.orelse, expr.body)
+        saved = self._raised(frame, cond.label)
+        try:
+            branch = self.eval(taken, frame)
+        finally:
+            frame.data_pc, frame.control_pc = saved
+        self._skipped(frame, [other], cond.label)
+        return Labeled(branch.value, branch.label | cond.label)
+
+    def _arguments(self, expr: A.Call, frame: Frame) -> tuple[list[Labeled], dict[str, Labeled]]:
         args = [self.eval(arg, frame) for arg in expr.args]
         kwargs = {kw.name: self.eval(kw.value, frame) for kw in expr.keywords}
         return args, kwargs
 
-    def _call(self, expr: A.Call, frame: Frame) -> Any:
+    def _call(self, expr: A.Call, frame: Frame) -> Labeled:
         func = expr.func
-        if (
-            isinstance(func, A.Attribute)
-            and isinstance(func.value, A.Name)
-            and func.value.id in NAMESPACE_FUNCTIONS
-        ):
-            # ADR-0033: declassifiers and LLM calls arrive in Phases 3 and 5. The names can
-            # never be rebound (E205), so this is always the namespace.
-            name = f"{func.value.id}.{func.attr}"
-            raise Fault("R313", f"calling `{name}` is not supported yet", help=[_LATER])
+        if isinstance(func, A.Name) and func.id in self.decls.externs:
+            # Extern names can never be rebound (E205), so this is always the declaration.
+            return self._extern_call(expr, self.decls.externs[func.id], frame)
         if isinstance(func, A.Attribute):
-            receiver = self.eval(func.value, frame)
-            method = find_method(receiver, func.attr)
-            if method is None:
-                raise Fault("R310", f"{type_name(receiver)} has no method '{func.attr}'")
-            if func.attr in MUTATING_METHODS:
-                self._check_mutation(func.value, frame, f"with '.{func.attr}()'")
-            args, kwargs = self._arguments(expr, frame)
-            return method(self, receiver, args, kwargs)
+            if isinstance(func.value, A.Name) and func.value.id in NAMESPACE_FUNCTIONS:
+                return self._namespace_call(expr, func.value.id, func.attr, frame)
+            return self._method_call(expr, func, frame)
         callee = self.eval(func, frame)
         args, kwargs = self._arguments(expr, frame)
-        return self.call(callee, args, kwargs, expr.span.line)
+        return self.call_value(callee, args, kwargs, frame.data_pc, frame.control_pc, expr)
 
-    def _attribute(self, expr: A.Attribute, frame: Frame) -> Any:
+    def _method_call(self, expr: A.Call, func: A.Attribute, frame: Frame) -> Labeled:
+        attr = func.attr
+        mutating = attr in MUTATING_METHODS
+        receiver, keys = (
+            self._place(func.value, frame)
+            if mutating
+            else (
+                self.eval(func.value, frame),
+                BOTTOM,
+            )
+        )
+        method = find_method(receiver.value, attr)
+        if method is None:
+            raise Fault("R310", f"{type_name(receiver.value)} has no method '{attr}'")
+        if mutating:
+            self._check_mutation(func.value, frame, f"with '.{attr}()'")
+        args, kwargs = self._arguments(expr, frame)
+        key = BOTTOM
+        if attr == "sort":
+            key = _joined([*args[:1], *([kwargs["key"]] if "key" in kwargs else [])])
+        caller = _Caller(self, receiver.label, key, frame.data_pc, frame.control_pc, expr)
+        value = method(
+            caller, receiver.value, [a.value for a in args], {k: v.value for k, v in kwargs.items()}
+        )
+        arguments = _joined([*args, *kwargs.values()])
+        if mutating:
+            self._mutated(func.value, arguments | caller.results | keys, frame)
+        return Labeled(value, receiver.label | arguments | caller.results)
+
+    def _field(self, obj: Labeled, expr: A.Attribute) -> Labeled:
+        """``obj.field``: the label of ``obj``, plus ``private`` for a ``private[...]`` field
+        (§6.1)."""
+        value = obj.value
+        if type(value) is Record:
+            _check_field(value, expr.attr)
+            label = obj.label
+            info = self.decls.records.get(value.type_name)
+            field_info = info.fields.get(expr.attr) if info is not None else None
+            if field_info is not None and field_info.private:
+                label = label | self._private(f"{value.type_name}.{expr.attr}", expr.span.line)
+            return Labeled(value.fields[expr.attr], label)
         # Methods are not values: a bound method would let another scope change a collection
-        # it does not own (ADR-0015). Records and module attributes arrive in Phase 4.
-        obj = self.eval(expr.value, frame)
-        if type(obj) is Record:
-            _check_field(obj, expr.attr)
-            return obj.fields[expr.attr]
-        if find_method(obj, expr.attr) is not None:
+        # it does not own (ADR-0015).
+        if find_method(value, expr.attr) is not None:
             message = f"methods cannot be used as values; call `.{expr.attr}(...)` directly"
             raise Fault("R310", message)
-        raise Fault("R310", f"{type_name(obj)} has no attribute '{expr.attr}'")
+        raise Fault("R310", f"{type_name(value)} has no attribute '{expr.attr}'")
 
-    def _subscript(self, expr: A.Subscript, frame: Frame) -> Any:
-        return get_item(self.eval(expr.value, frame), self.eval(expr.index, frame))
+    def _attribute(self, expr: A.Attribute, frame: Frame) -> Labeled:
+        return self._field(self.eval(expr.value, frame), expr)
 
-    def _slice(self, expr: A.Slice, frame: Frame) -> slice:
-        parts = [
-            None if part is None else self.eval(part, frame)
-            for part in (expr.lower, expr.upper, expr.step)
-        ]
-        return make_slice(*parts)
+    def _subscript(self, expr: A.Subscript, frame: Frame) -> Labeled:
+        container = self.eval(expr.value, frame)
+        index = self.eval(expr.index, frame)
+        return Labeled(get_item(container.value, index.value), container.label | index.label)
+
+    def _slice(self, expr: A.Slice, frame: Frame) -> Labeled:
+        label = BOTTOM
+        parts: list[Any] = []
+        for part in (expr.lower, expr.upper, expr.step):
+            if part is None:
+                parts.append(None)
+                continue
+            item = self.eval(part, frame)
+            parts.append(item.value)
+            label = label | item.label
+        return Labeled(make_slice(*parts), label)
+
+    # ------------------------------------------------------------------ declared calls
+
+    def _bind_declared(
+        self, name: str, params: list[tuple[str, bool]], call: A.Call, frame: Frame
+    ) -> tuple[dict[str, Labeled], dict[str, A.Expr]]:
+        args, kwargs = self._arguments(call, frame)
+        exprs, problem = match_call(name, params, call)
+        if problem is not None:
+            raise Fault("R311", problem)
+        values = {params[i][0]: value for i, value in enumerate(args)}
+        values.update(kwargs)
+        return values, exprs
+
+    def _extern_call(self, call: A.Call, info: ExternInfo, frame: Frame) -> Labeled:
+        """A call to a declared extern function (§6.5, §8.1): check, ask, log, then call."""
+        params = [(p.name, p.has_default) for p in info.params]
+        values, exprs = self._bind_declared(info.name, params, call, frame)
+        implementation = self.services.externs.resolve(info.module, info.name)
+        sink = info.sink
+        for param in info.params:
+            value, expr = values.get(param.name), exprs.get(param.name)
+            if value is None or expr is None:
+                continue
+            ptype = f"`{param.name}: {type_text(param.annotation)}`"
+            if param.requires_trusted and value.label.untrusted:  # I1
+                if param.qualifier is None:
+                    text = f"parameter {ptype} of a dangerous sink requires a trusted value"
+                else:
+                    text = f"parameter {ptype} requires a trusted value"
+                error = self._security(
+                    "S001", expr.span, text, origin=value.label, help=self._trusted_help(expr)
+                )
+                raise self._blocked(error, call.span, info.name, values)
+            if sink is not None and sink.kind is SinkKind.PUBLIC and value.label.private:  # I2
+                text = self._text(expr)
+                error = self._security(
+                    "S002",
+                    expr.span,
+                    f"parameter {ptype} of a public sink cannot receive private data",
+                    origin=value.label,
+                    help=[
+                        "publish only public data, or ask a person:  "
+                        f'human.approve({text}, reason="...")'
+                    ],
+                )
+                raise self._blocked(error, call.span, info.name, values)
+        if sink is not None:
+            control = frame.control_pc
+            if sink.kind is SinkKind.PUBLIC and control.private:  # I2 through control flow
+                error = self._security(
+                    "S002",
+                    call.func.span,
+                    "called only when private data allows it",
+                    origin=control,
+                    what="the control flow",
+                    message="public sink called under private control flow",
+                    help=["call it outside of branches and loops that depend on private data"],
+                )
+                raise self._blocked(error, call.span, info.name, values)
+            if not sink.allow_untrusted_control and control.untrusted:  # I3
+                error = self._security(
+                    "S003",
+                    call.func.span,
+                    "called while the control flow depends on untrusted data",
+                    origin=control,
+                    what="the control flow",
+                    help=[
+                        "call it outside of branches and loops that depend on untrusted data",
+                        "or decide with trusted data first, for example allowlist.match(...) "
+                        "or human.confirm(...)",
+                    ],
+                )
+                raise self._blocked(error, call.span, info.name, values)
+            labels = {name: v.label for name, v in values.items()}
+            raw = {name: v.value for name, v in values.items()}
+            if sink.kind is SinkKind.DANGEROUS or sink.require_approval:
+                shown = tuple(
+                    Shown(p.name, to_repr(values[p.name].value), values[p.name].label)
+                    for p in info.params
+                    if p.name in values
+                )
+                request = ApprovalRequest(
+                    "sink", "allow this call to run?", self._location(call.span), shown, info.name
+                )
+                approved = self.services.approvals.decide(request) is True
+                decision = "approved" if approved else "denied"
+                self._audit("approval", call.span, info.name, decision, labels, raw)
+                if not approved:
+                    raise self._denied(call.func.span)
+            self._audit("sink", call.span, info.name, "allowed", labels, raw)
+        result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
+        value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
+        label = _joined(values.values())
+        private = info.source_private or self.decls.type_is_private(info.returns)
+        if info.source_untrusted or private:
+            # §6.1: a source result is its declared label joined with the arguments.
+            label = label | Label(
+                Integrity.UNTRUSTED if info.source_untrusted else Integrity.TRUSTED,
+                Confidentiality.PRIVATE if private else Confidentiality.PUBLIC,
+                frozenset({SourceRef(f"{info.name}()", self.source.path, call.span.line)}),
+            )
+        return Labeled(value, label)
+
+    def _namespace_call(self, call: A.Call, ns: str, attr: str, frame: Frame) -> Labeled:
+        name = f"{ns}.{attr}"
+        params = list(NAMESPACE_FUNCTIONS[ns][attr])
+        values, exprs = self._bind_declared(name, params, call, frame)
+        if name == "human.approve":
+            return self._approve(call, values, exprs)
+        if name == "human.confirm":
+            return self._confirm(call, values, exprs)
+        if name == "allowlist.match":
+            return self._allowlist_match(call, values, exprs)
+        return self._llm(call, name, values, frame)
+
+    def _check_prompt(self, value: Labeled, expr: A.Expr, what: str) -> None:
+        """``S013``: the text shown to the person must come from the developer."""
+        if not value.label.untrusted:
+            return
+        raise self._security(
+            "S013",
+            expr.span,
+            f"the {what} must be trusted",
+            origin=value.label,
+            message="confirmation question is not trusted" if what == "question" else None,
+            help=[f"write the {what} as a string literal in the program"],
+        )
+
+    def _approve(
+        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
+    ) -> Labeled:
+        """``human.approve`` (§6.4, I5): an approved value becomes ``(trusted, public)``."""
+        value, reason = values["value"], values["reason"]
+        self._check_prompt(reason, exprs["reason"], "reason")
+        prompt = to_str(reason.value)
+        shown = (Shown("value", to_repr(value.value), value.label),)
+        request = ApprovalRequest(
+            "approve", prompt, self._location(call.span), shown, "human.approve"
+        )
+        approved = self.services.approvals.decide(request) is True
+        extra: dict[str, Any] = {"reason": prompt}
+        if approved:
+            extra["output_label"] = label_json(BOTTOM)
+        self._audit(
+            "declassify",
+            call.span,
+            "human.approve",
+            "approved" if approved else "denied",
+            {"value": value.label},
+            {"value": value.value},
+            **extra,
+        )
+        if not approved:
+            raise self._denied(call.span)
+        return Labeled(copy_value(value.value), BOTTOM)
+
+    def _confirm(
+        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
+    ) -> Labeled:
+        """``human.confirm`` (§6.4): the answer is a trusted ``bool``."""
+        question = values["question"]
+        self._check_prompt(question, exprs["question"], "question")
+        show = values.get("show")
+        shown = (Shown("show", to_repr(show.value), show.label),) if show is not None else ()
+        prompt = to_str(question.value)
+        request = ApprovalRequest(
+            "confirm", prompt, self._location(call.span), shown, "human.confirm"
+        )
+        answer = self.services.approvals.decide(request) is True
+        labels = {"question": question.label}
+        raw: dict[str, Any] = {"question": question.value}
+        if show is not None:
+            labels["show"] = show.label
+            raw["show"] = show.value
+        self._audit(
+            "declassify",
+            call.span,
+            "human.confirm",
+            "approved" if answer else "denied",
+            labels,
+            raw,
+            output_label=label_json(BOTTOM),
+        )
+        return Labeled(answer, BOTTOM)
+
+    def _allowlist_match(
+        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
+    ) -> Labeled:
+        """Bounded endorsement (§6.4): the result is one of ``options`` or ``None``."""
+        value, options = values["value"], values["options"]
+        if options.label.untrusted:
+            raise self._security(
+                "S012",
+                exprs["options"].span,
+                "the options must be trusted",
+                origin=options.label,
+                help=["use options written in the program or returned by a trusted source"],
+            )
+        if type(options.value) not in (list, tuple):
+            message = f"allowlist.match() options must be a list, not {type_name(options.value)}"
+            raise Fault("R303", message)
+        ignore = values.get("ignore_case")
+        ignore_case = False
+        if ignore is not None:
+            if type(ignore.value) is not bool:
+                found_type = type_name(ignore.value)
+                message = f"allowlist.match() ignore_case must be bool, not {found_type}"
+                raise Fault("R303", message)
+            ignore_case = ignore.value
+        found: Any = None
+        for option in options.value:
+            if _matches(value.value, option, ignore_case=ignore_case):
+                found = option
+                break
+        # Integrity comes from the options only. Which option matched still depends on the
+        # value, so the value's confidentiality is kept (ADR-0031).
+        label = options.label
+        for part in (value, ignore):
+            if part is not None and part.label.private:
+                label = label | Label(
+                    confidentiality=Confidentiality.PRIVATE, provenance=part.label.provenance
+                )
+        self._audit(
+            "declassify",
+            call.span,
+            "allowlist.match",
+            "allowed",
+            {"value": value.label, "options": options.label},
+            {"value": value.value},
+            matched=found is not None,
+            output_label=label_json(label),
+        )
+        return Labeled(copy_value(found), label)
+
+    def _llm(self, call: A.Call, name: str, values: dict[str, Labeled], frame: Frame) -> Labeled:
+        """I4: the provider gets text and no tools; the output is the join of every input and
+        the data-pc."""
+        llm = self.services.llm
+        inputs = {k: v for k, v in values.items() if k != "record_type"}
+        label = _joined(inputs.values()) | frame.data_pc
+        model_value = values.get("model")
+        model = None
+        if model_value is not None and model_value.value is not None:
+            model = to_str(model_value.value)
+        if name == "llm.ask":
+            prompt = to_str(values["prompt"].value)
+            value: Any = llm.ask(prompt, model)
+            if type(value) is not str:
+                raise Fault("R303", f"llm.ask() returned {type_name(value)} instead of str")
+            content = {"prompt": prompt, "response": value}
+        else:
+            record_type = values["record_type"].value
+            if type(record_type) is not RecordType or record_type.name not in self.decls.records:
+                message = f"llm.extract() needs a record type, not {type_name(record_type)}"
+                raise Fault("R303", message)
+            info = self.decls.records[record_type.name]
+            annotation = A.TypeExpr(span=call.span, name=record_type.name, args=[])
+            if self.decls.type_is_private(annotation):
+                label = label | self._private(f"{record_type.name}(...)", call.span.line)
+            data = to_str(values["data"].value)
+            instructions = values.get("instructions")
+            text = "" if instructions is None else to_str(instructions.value)
+            raw = llm.extract(data, info, text, model)
+            value = to_portun(raw, annotation, self.decls.records, "llm.extract()")
+            content = {"data": data, "instructions": text, "response": value}
+        self._audit(
+            "llm",
+            call.span,
+            name,
+            "allowed",
+            {key: v.label for key, v in inputs.items()},
+            content if self.services.audit.content else None,
+            model=model,
+            output_label=label_json(label),
+        )
+        return Labeled(value, label)
 
 
 def execute(
-    module: A.Module, resolution: Resolution, source: Source, *, stdout: TextIO | None = None
+    module: A.Module,
+    resolution: Resolution,
+    source: Source,
+    *,
+    stdout: TextIO | None = None,
+    declarations: Declarations | None = None,
+    services: Services | None = None,
 ) -> None:
     """Run a parsed and resolved module. Callers must have checked it first (I9)."""
-    Interpreter(source, resolution, stdout if stdout is not None else sys.stdout).run(module)
+    if declarations is None:
+        declarations = check_declarations(module, source)
+    Interpreter(
+        source,
+        resolution,
+        stdout if stdout is not None else sys.stdout,
+        declarations,
+        services if services is not None else Services(),
+    ).run(module)
 
 
-_LATER: Final = "this version can check the program but cannot run this call yet"
-
-
-def _not_supported(name: str) -> Callable[[Any, list[Any], dict[str, Any]], Any]:
+def _direct_only(name: str) -> Callable[[Any, list[Any], dict[str, Any]], Any]:
     def call(caller: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
-        raise Fault("R313", f"calling extern function '{name}' is not supported yet", [_LATER])
+        message = f"extern function '{name}' can only be called directly by its name"
+        raise Fault("R303", message)
 
     return call
+
+
+def _joined(values: Any) -> Label:
+    label = BOTTOM
+    for value in values:
+        label = label | value.label
+    return label
+
+
+def _callback_labels(
+    name: str, args: list[Labeled], kwargs: dict[str, Labeled]
+) -> tuple[Label, Label]:
+    """The labels of the collection and of the ``key=`` function a built-in calls back, bound
+    as ``bind`` binds them (the checker's ``_builtin``)."""
+    if name == "sorted":
+        items = _joined([*args[:1], *([kwargs["iterable"]] if "iterable" in kwargs else [])])
+        key = _joined([*args[1:2], *([kwargs["key"]] if "key" in kwargs else [])])
+        return items, key
+    if name in ("min", "max"):
+        items = args[0].label if len(args) == 1 else _joined(args)
+        return items, kwargs["key"].label if "key" in kwargs else BOTTOM
+    return BOTTOM, BOTTOM
+
+
+def _argument_expr(call: A.Call | None, index: int, name: str) -> A.Expr | None:
+    if call is None:
+        return None
+    if index < len(call.args):
+        return call.args[index]
+    return next((kw.value for kw in call.keywords if kw.name == name), None)
+
+
+def _is_trusted_param(param: A.Param) -> bool:
+    annotation = param.annotation
+    return annotation is not None and annotation.name == "trusted" and len(annotation.args) == 1
+
+
+def _matches(value: Any, option: Any, *, ignore_case: bool) -> bool:
+    if ignore_case and type(value) is str and type(option) is str:
+        return value.casefold() == option.casefold()
+    try:
+        return compare("==", value, option)
+    except Fault:
+        return False
 
 
 def _check_field(obj: Any, attr: str) -> None:
@@ -519,16 +1522,3 @@ def _check_field(obj: Any, attr: str) -> None:
         raise Fault("R303", f"cannot set attribute '{attr}' on a {type_name(obj)}")
     if attr not in obj.fields:
         raise Fault("R310", f"record '{obj.type_name}' has no field '{attr}'")
-
-
-def _construct(record: RecordType, args: list[Any], kwargs: dict[str, Any]) -> Record:
-    """``Name(field=value, ...)``: keyword arguments only, every field exactly once."""
-    if args:
-        raise Fault("R311", f"record '{record.name}' takes keyword arguments only")
-    for key in kwargs:
-        if key not in record.field_names:
-            raise Fault("R311", f"record '{record.name}' has no field '{key}'")
-    for key in record.field_names:
-        if key not in kwargs:
-            raise Fault("R311", f"missing field '{key}' for record '{record.name}'")
-    return Record(record.name, {key: copy_value(kwargs[key]) for key in record.field_names})

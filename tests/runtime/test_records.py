@@ -1,4 +1,4 @@
-"""Records at run time, and the Phase 2 placeholders for extern and namespace calls (ADR-0033)."""
+"""Records at run time, and the placeholders for extern and LLM calls (ADR-0033, ADR-0042)."""
 
 from __future__ import annotations
 
@@ -99,11 +99,17 @@ EXTERN = """extern python "portun_demo.mail":
             "calling extern function 'count_unread' is not supported yet",
         ),
         ('print(llm.ask("hi"))\n', "calling `llm.ask` is not supported yet"),
-        ('x = human.approve("a", reason="r")\n', "calling `human.approve` is not supported yet"),
-        ('x = allowlist.match("a", ["a"])\n', "calling `allowlist.match` is not supported yet"),
+        ('print(llm.extract("hi", Route))\n', "calling `llm.extract` is not supported yet"),
     ],
 )
-def test_extern_and_namespace_calls_stop_the_program(text, message):
-    out, diagnostics = run('print("before")\n' + text)
+def test_extern_and_llm_calls_stop_the_program(text, message):
+    out, diagnostics = run(ROUTE + 'print("before")\n' + text)
     assert out == "before\n"
     assert diagnostics == [("R313", message)]
+
+
+def test_declassifiers_run_and_approvals_are_denied_by_default():
+    text = 'print(allowlist.match("a", ["b", "a"]))\nx = human.approve("a", reason="r")\n'
+    out, diagnostics = run(text)
+    assert out == "a\n"
+    assert diagnostics == [("R314", "approval denied")]

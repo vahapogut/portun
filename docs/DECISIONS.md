@@ -452,3 +452,98 @@ never made here: they go to the maintainers first.
 - **Consequence:** Phase 3 must give defaults the same runtime label (data-pc at definition
   time) so that I8 holds. Each case has a regression test in `tests/security/reject/`
   (`r37`–`r48`) and the trusted versions stay accepted (`a21`).
+
+## ADR-0041: Runtime labels follow the checker step by step
+
+- **Context:** Phase 3 adds labels at run time. Invariant I8 needs every runtime label to be
+  at most the label the checker computed for the same point; I7 needs the runtime alone to stop
+  a leaking program. A runtime that only labels the code that ran misses implicit flows: an
+  assignment, an early exit or a mutation that *did not* happen still reveals the condition.
+- **Decision:** every value is a `Labeled(value, label)`, and each activation keeps the
+  checker's `data_pc`, `control_pc` and `iter_pc`. The runtime applies the checker's transfer
+  functions, including for code that did not run: at the end of an `if`, every variable
+  written in either branch joins the condition; an exit (`break`, `continue`, `return`) in the
+  branch that did not run raises the pcs for the rest of the block; a collection that a
+  skipped operand would have changed (short circuit, the other branch of `x if c else y`, an
+  `assert` message) joins the label that decided it; a `continue` that ran taints what it
+  skipped (the rest of each block it leaves, and the variables of each `if` it leaves); variables
+  a loop writes join the iteration label. Exits that could have happened are collected per loop iteration and per
+  function, and reset at each loop entry, because carrying them further would make the runtime
+  stricter than the checker. Key functions of built-ins run as the checker models them. Sink,
+  declassifier and LLM checks use the same messages and labels as the checker.
+- **Consequence:** every accept case runs, and every reject case run *without* the checker
+  against an attacker world stops with `PortunSecurityError` before the attacker gets anything
+  (two cases never reach a violation with that data and are listed in the test). Of 29
+  mutants that each disable one runtime rule, the tests catch 28; the last (the extra
+  `private` label on a `private[...]` field read) changes nothing today, because every record
+  with a private field is already private as a whole, and stays as defense in depth.
+
+## ADR-0042: Externs and LLM calls go through services; none are wired up yet
+
+- **Context:** extern implementations arrive in Phase 4 and LLM providers in Phase 5, but
+  Phase 3 must enforce labels on extern, sink and LLM calls.
+- **Decision:** the interpreter takes a `Services` object: an extern resolver, an LLM
+  provider, an approval handler and an audit sink. The defaults are the safe ones: no externs
+  and no LLM (`R313`, as in ADR-0033), every approval denied, an in-memory audit log. The CLI
+  passes an approval handler and a file audit log only, so `portun run` still stops at the
+  first extern or `llm` call with `R313`. Declassifiers now run (they need no services beyond
+  approvals and the audit log). Tests use `portun.testing.FakeWorld` and `ScriptedLLM`.
+  Exceptions raised by an extern implementation are not wrapped yet (Phase 4 does that with the
+  bridge); `--llm-fixture` is added in Phase 5 with the providers.
+- **Consequence:** the runtime checks are exercised end to end now, and no partially
+  implemented bridge can run from the CLI.
+
+## ADR-0043: Approvals
+
+- **Context:** §6.4 and §6.5 require a person to approve `human.approve`, `human.confirm`,
+  dangerous sinks and sinks with `require_approval=True`. A denial must not let the program
+  continue as if it had been approved.
+- **Decision:** handlers decide an `ApprovalRequest` (kind, the developer's prompt, location,
+  each value shown with its label, the function). `Interactive` writes the request to stderr
+  with every untrusted character escaped and the labels and provenance shown, and approves only
+  `y` or `yes`; without a terminal on stdin it denies without reading. `DenyAll` denies;
+  `Scripted` answers from a list or a function (tests). A denied `human.approve` or sink
+  approval stops the program with `R314` ("approval denied", `PortunApprovalDenied`), which
+  Portun code cannot catch. `human.confirm` returns `False` instead, because the program asked
+  a yes/no question. Every decision is written to the audit log before the program goes on.
+- **Consequence:** an unattended run (CI, cron, a pipe) can never approve anything by
+  accident. `portun run --approvals deny` makes that explicit.
+
+## ADR-0044: The audit log
+
+- **Context:** §10.3 lists the fields but not the file location, the value format or what
+  happens when the log cannot be written.
+- **Decision:** one JSON object per line, appended: `time` (UTC, milliseconds, `Z`), `event`
+  (`sink`, `declassify`, `approval`, `llm`), `decision` (`allowed`, `blocked`, `approved`,
+  `denied`), `function`, `location` (file, line, column) and `labels` (each argument's
+  integrity, confidentiality and provenance), plus `values`, `code` (for a blocked call),
+  `reason`, `output_label`, `matched` or `model` where they apply. Values are written as their
+  `repr`, cut to 32 characters plus `...`; `--audit-content` writes them in full and adds LLM
+  prompts and responses. The file is `--audit-log`, else `[audit] log` relative to
+  `portun.toml`, else `audit.jsonl` next to the program; it is created at the first entry. If
+  an entry cannot be written, the program stops with `R315` *before* the action (fail closed);
+  a call that was blocked anyway stays blocked, with a note that it could not be logged.
+  `print` (a local sink) and source calls are not logged.
+- **Consequence:** every effect on the outside world and every lowered label leaves a record,
+  and secrets do not end up in the log unless asked for.
+
+## ADR-0045: Untrusted text is escaped before it reaches a terminal
+
+- **Context:** §6.5 asks `print` to escape terminal control characters in untrusted values.
+  Runtime error messages and approval prompts can also quote untrusted text (an assert
+  message, a missing dictionary key, a value to approve).
+- **Decision:** `print` escapes every non-printable character of an untrusted argument (and of
+  an untrusted `sep` or `end`) as Python would in a string literal (`\x1b`, `\r`, `\u202e`),
+  keeping only newline and tab; trusted text is printed unchanged. Runtime diagnostics and
+  approval requests escape everything non-printable, newlines included.
+- **Consequence:** an email cannot clear the screen, move the cursor or reverse text to forge
+  an approval prompt or a log line.
+
+## ADR-0046: Running without the checker exists only for tests
+
+- **Context:** Phase 3 must test runtime checks on programs the checker rejects, but I9 says
+  `portun run` always checks first.
+- **Decision:** `portun.testing.run_unchecked` (and `run_program(check=False)`) runs a program
+  after name resolution and declarations only. The CLI never imports `portun.testing`; a test
+  checks this in a fresh interpreter and in the CLI source.
+- **Consequence:** the runtime is tested on its own without adding a way around I9.

@@ -57,6 +57,7 @@ from portun.abstract import (
     kind_shape,
     labels_only,
 )
+from portun.blocks import mutated_names, written_names
 from portun.declarations import (
     Declarations,
     ExternInfo,
@@ -64,6 +65,7 @@ from portun.declarations import (
     SinkKind,
     children,
     match_call,
+    type_text,
 )
 from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep
 from portun.labels import TOP, Confidentiality, Integrity, Label, SourceRef
@@ -190,80 +192,6 @@ def join_envs(envs: list[dict[str, AValue]]) -> dict[str, AValue]:
 # ---------------------------------------------------------------------- syntactic helpers
 
 
-def written_names(body: list[A.Stmt]) -> frozenset[str]:
-    """Variables assigned or mutated in ``body``, not counting nested function bodies."""
-    names: set[str] = set()
-    for stmt in body:
-        _written(stmt, names)
-    return frozenset(names)
-
-
-def _written(stmt: A.Stmt, names: set[str]) -> None:
-    match stmt:
-        case A.Assign(targets=targets, value=value):
-            for target in targets:
-                _written_target(target, names)
-            _mutations(value, names)
-        case A.AugAssign(target=target, value=value):
-            _written_target(target, names)
-            _mutations(value, names)
-        case A.For(target=target, iter=iterable, body=body):
-            _written_target(target, names)
-            _mutations(iterable, names)
-            for inner in body:
-                _written(inner, names)
-        case A.If(test=test, body=body, orelse=orelse):
-            _mutations(test, names)
-            for inner in (*body, *orelse):
-                _written(inner, names)
-        case A.While(test=test, body=body):
-            _mutations(test, names)
-            for inner in body:
-                _written(inner, names)
-        case A.FunctionDef(name=name, params=params):
-            names.add(name)
-            for param in params:
-                if param.default is not None:
-                    _mutations(param.default, names)
-        case A.ExprStmt(value=value):
-            _mutations(value, names)
-        case A.Return(value=value) if value is not None:
-            _mutations(value, names)
-        case A.Assert(test=test, msg=msg):
-            _mutations(test, names)
-            if msg is not None:
-                _mutations(msg, names)
-
-
-def _written_target(target: A.Expr, names: set[str]) -> None:
-    match target:
-        case A.Name(id=name):
-            names.add(name)
-        case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
-            for elt in elts:
-                _written_target(elt, names)
-        case _:
-            root = place_root(target)
-            if root is not None:
-                names.add(root.id)
-            _mutations(target, names)
-
-
-def _mutations(expr: A.Expr, names: set[str]) -> None:
-    stack = [expr]
-    while stack:
-        node = stack.pop()
-        if (
-            isinstance(node, A.Call)
-            and isinstance(node.func, A.Attribute)
-            and node.func.attr in MUTATING_METHODS
-        ):
-            root = place_root(node.func.value)
-            if root is not None:
-                names.add(root.id)
-        stack.extend(children(node))
-
-
 def names_read_in_functions(body: list[A.Stmt]) -> frozenset[str]:
     """Every name that appears inside the body of some function (a superset of the enclosing
     variables that functions can read)."""
@@ -317,14 +245,6 @@ def _function_defs(body: list[A.Stmt]) -> Iterator[A.FunctionDef]:
                 yield from _function_defs(orelse)
             case A.While(body=inner) | A.For(body=inner):
                 yield from _function_defs(inner)
-
-
-def type_text(annotation: A.TypeExpr | None) -> str:
-    if annotation is None:
-        return "any"
-    if not annotation.args:
-        return annotation.name
-    return f"{annotation.name}[{', '.join(type_text(arg) for arg in annotation.args)}]"
 
 
 def _starts_with_name(expr: str, name: str) -> bool:
@@ -670,9 +590,7 @@ class Checker:
 
     def _while(self, stmt: A.While, state: State) -> Outcome:
         # The test runs before every iteration, so what it changes is loop-carried too.
-        test_written: set[str] = set()
-        _mutations(stmt.test, test_written)
-        written = self._written(stmt.body) | test_written
+        written = self._written(stmt.body) | mutated_names(stmt.test)
         text = f"while {self._text(stmt.test)}"
         line = stmt.span.line
 
