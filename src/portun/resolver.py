@@ -8,7 +8,9 @@ change to a collection visible at the variable that owns it:
 * ``E202``: a function may read, but not modify, a variable of an enclosing scope;
 * ``E203``: a temporary value (for example a call result) cannot be modified in place.
 
-Imports are reported as ``S010`` until pure modules are supported (ADR-0016, invariant I6).
+Imports (invariant I6, ADR-0049): a module may only be imported if ``portun.toml`` declares it
+under ``[python] pure``, otherwise ``S010``; and only at the top level of a program (``E114``),
+so a module handle is bound exactly once, before any code that depends on data.
 Calling a name that is defined nowhere is ``E211``: only functions defined with ``def`` or
 declared in an ``extern python`` block can be called (SPEC §4.2).
 """
@@ -20,6 +22,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from portun import ast as A
+from portun.config import declares_pure
 from portun.diagnostics import Diagnostic
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS
 from portun.source import Source, Span
@@ -88,8 +91,9 @@ class _Scope:
 
 
 class _Resolver:
-    def __init__(self, source: Source) -> None:
+    def __init__(self, source: Source, pure_modules: tuple[str, ...]) -> None:
         self.source = source
+        self.pure_modules = pure_modules
         self.scopes: list[_Scope] = []
         self.function_locals: dict[A.FunctionDef, frozenset[str]] = {}
         self.diagnostics: list[Diagnostic] = []
@@ -143,9 +147,28 @@ class _Resolver:
     def module(self, module: A.Module) -> frozenset[str]:
         names = frozenset(bound_names(module.body))
         self.scopes.append(_Scope(names, is_function=False))
-        self.block(module.body)
+        for stmt in module.body:
+            if isinstance(stmt, A.Import):
+                self._import(stmt)
+            else:
+                self.statement(stmt)
         self.scopes.pop()
         return names
+
+    def _import(self, stmt: A.Import) -> None:
+        # ``import a.b`` binds ``a`` (like Python), so ``a`` itself must be declared.
+        bound = stmt.module if stmt.alias else stmt.module.split(".")[0]
+        if declares_pure(self.pure_modules, bound):
+            return
+        self._report(
+            "S010",
+            f"Python module '{stmt.module}' is not declared as a pure module",
+            stmt.span,
+            help=[
+                "only pure modules declared in portun.toml may be imported:  "
+                f'[python] pure = ["{bound}"]'
+            ],
+        )
 
     def block(self, body: list[A.Stmt]) -> None:
         for stmt in body:
@@ -183,12 +206,12 @@ class _Resolver:
                     self.expr(msg)
             case A.FunctionDef():
                 self.function(stmt)
-            case A.Import(module=module):
+            case A.Import():
                 self._report(
-                    "S010",
-                    f"Python module '{module}' is not declared as a pure module",
+                    "E114",
+                    "import is only allowed at the top level of a program",
                     stmt.span,
-                    help=["only pure modules declared in portun.toml may be imported"],
+                    help=["move the import to the top of the program"],
                 )
             case A.ExternBlock(functions=functions):
                 for fn in functions:
@@ -291,9 +314,11 @@ class _Resolver:
                 pass
 
 
-def resolve(module: A.Module, source: Source) -> Resolution:
-    """Resolve scopes and report undefined names, illegal mutations and imports."""
-    resolver = _Resolver(source)
+def resolve(module: A.Module, source: Source, pure_modules: tuple[str, ...] = ()) -> Resolution:
+    """Resolve scopes and report undefined names, illegal mutations and imports.
+
+    ``pure_modules`` is ``[python] pure`` from ``portun.toml``."""
+    resolver = _Resolver(source, tuple(pure_modules))
     module_names = resolver.module(module)
     diagnostics = sorted(resolver.diagnostics, key=lambda d: (d.span.line, d.span.col))
     return Resolution(module_names, resolver.function_locals, diagnostics)

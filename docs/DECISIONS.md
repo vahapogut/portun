@@ -547,3 +547,108 @@ never made here: they go to the maintainers first.
   after name resolution and declarations only. The CLI never imports `portun.testing`; a test
   checks this in a fresh interpreter and in the CLI source.
 - **Consequence:** the runtime is tested on its own without adding a way around I9.
+
+## ADR-0047: The pure-call window
+
+- **Context:** §8.3 describes an audit hook with a `ContextVar` flag, deny by default, read-only
+  access to library paths. Audit hooks cannot be removed, Python 3.11 raises no audit event
+  when a thread starts, and importers probe many paths that do not exist.
+- **Decision:** `runtime/sandbox.py` installs one hook per process; a `ContextVar` holds the
+  state of the window that is open in the current thread, so the hook does nothing elsewhere.
+  Inside the window an event is *allowed* (a short list proven necessary by tests: `import`,
+  `exec`, `compile`, `marshal.loads`, frame access, `object.__getattr__`/`__setattr__`/
+  `__delattr__`, `builtins.id`, `sys.unraisablehook`, `glob.glob`), *refused*, or a
+  *violation*. Read-only `open`, `os.listdir` and `os.scandir` are allowed under the library
+  roots (`sys.prefix`, `sys.base_prefix`, `sys.exec_prefix`, the `sysconfig` paths,
+  site-packages, the user site) and the declared modules' own files, and refused with
+  `PermissionError` elsewhere; a refusal is not a violation, and the import caches are cleared
+  afterwards so a refused listing never hides a module later. Every other event, including
+  any write mode, is a violation: the operation raises `PermissionError`, the event is
+  recorded, and the call fails with `S011` even if the code caught the error. Starting a thread
+  is blocked by wrapping `_thread.start_new_thread` (and the `threading` aliases) while a
+  window is open. `sys.dont_write_bytecode` is set while any window is open. Exceptions become
+  `R317` with the text computed inside the window (`KeyboardInterrupt` propagates).
+- **Consequence:** honest libraries keep working (lazy imports, reading their own data files),
+  and their effects are blocked. It is not a sandbox against malicious code (C extensions,
+  interpreter internals, finalizers); `docs/python-bridge.md` lists the limits, and Phase 7
+  adds process isolation.
+
+## ADR-0048: What crosses the boundary to Python
+
+- **Context:** §8.2 says pure modules return opaque handles, but copying a list of numbers as
+  a handle would make ordinary results unusable, and passing Portun values into Python could
+  let Python call back into the program or see labels it must not change.
+- **Decision:** exact `str`, `int`, `float`, `bool`, `None` and lists, tuples and dicts of them
+  (plain keys) are copied into Portun values (subclasses become the exact type); everything
+  else becomes a handle. Self-referencing or more than 100 levels deep is `R309`. Going in,
+  records become dicts and handles their objects; Portun functions are `R303`. Handles are
+  refused (`R303`) in extern arguments, record fields, `human.*`, `allowlist.match` and `llm`
+  calls, so only plain data ever leaves through a sink or reaches a person or a model.
+  Attributes starting with `_` are `R310`. `obj.attr = v` is `R303`, and so is changing a part
+  read from a Python object unless that part is itself a Python object (plain data is a copy).
+  Containers holding handles cannot be compared and handles cannot be dict keys (`R303`).
+- **Consequence:** results that are data behave like data (value semantics); everything else is
+  an opaque reference whose every use goes through the window and the label rules.
+
+## ADR-0049: Imports of pure modules
+
+- **Context:** I6 forbids undeclared imports. A conditional import would make the program's
+  handles depend on data, and `import a.b` binds `a` in Python.
+- **Decision:** a module may be imported if `[python] pure` lists it or a package that contains
+  it (`name` or `name.` prefix; a similar name is not a submodule). `import a.b` binds `a`, so
+  `a` itself must be declared. Imports are only allowed at the unconditional top level of a
+  program (`E114` elsewhere). The checker reports `S010` for anything else, and the runtime
+  refuses it again with `PortunSecurityError`. `portun check` and `portun run` read the list from
+  the same `portun.toml`; `run_source` takes it from the services that run the program.
+  `[python] path` entries are resolved against the directory of `portun.toml` (or of the
+  program without one) and appended to the end of `sys.path`.
+- **Consequence:** module handles exist before any code that depends on data runs, and nothing
+  in a project directory can shadow an installed or standard module.
+
+## ADR-0050: Labels of Python objects
+
+- **Context:** §8.2 asks for alias groups whose label joins after every method call. Python can
+  store any input and change objects at any time, and an object that was *not* changed because
+  a branch did not run still reveals which branch ran: a run-time monitor alone cannot see
+  that, so a purely dynamic group label would break I8 and leak.
+- **Decision:** an operation *on a handle* is: an attribute, a method call or call, indexing
+  (read or write), an operator or comparison with a handle operand, testing its truth (`if`,
+  `while`, `assert`, `and`/`or` before the last operand, `not`, conditional expressions,
+  chained comparisons), iterating it (every step, the last one too) or unpacking it; and a
+  built-in, f-string field, Portun method or `key=` result that holds a handle at any depth.
+  At run time each such operation joins the alias groups of the handles involved, the group's
+  label absorbs every input and the control pc, and the result carries the group's label plus
+  the *static handle label*. The checker computes that label: the join of the inputs and
+  control pcs of every possible operation on a Python object in the whole program,
+  re-analysing until it is stable (a least fixed point; the lattice has height two, so at most
+  three runs). Values that come out of Python objects carry it; the runtime uses it as a floor.
+  Unchecked test runs compute it the same way; `run_program(handle_label=...)` replaces it to
+  test the groups on their own.
+- **Consequence:** sound and simple, but coarse: once untrusted (or private) data enters any
+  Python object, every value out of a Python object is untrusted (or private). Per-module labels
+  are a possible refinement.
+
+## ADR-0051: Extern modules are imported normally and wired into the CLI
+
+- **Context:** ADR-0042 left extern implementations unwired. §8.1 says extern modules are
+  imported normally and run outside the window.
+- **Decision:** `PythonExterns` imports the module of an `extern python` block on first use
+  and calls the declared function outside the window, after every check. Missing modules or
+  functions are `R316`; exceptions (including `SystemExit`) are `R317` with escaped text.
+  `portun run` now uses `PythonExterns` and `PureModules` with `[python] path`; LLM calls still
+  stop with `R313` until Phase 5.
+- **Consequence:** agent programs whose externs need no LLM run from the command line.
+
+## ADR-0052: The starter definitions
+
+- **Context:** §8.4 names the functions but not their failure modes, and `run(cmd)` could be
+  read as "give the text to a shell".
+- **Decision:** `portun.std.http` accepts only `http` and `https` URLs (urllib would read
+  `file:` URLs) and follows redirects only to them, caps responses at 1 MB and times out after
+  30 s. `portun.std.shell.run` never uses a shell: on POSIX the command is split with
+  `shlex.split`, on Windows the program parses its own command line; a non-zero exit status is
+  an error. `files.write_text` writes LF line endings. The demo mailbox and tracker load JSON
+  fixtures shipped with `portun_demo` and keep everything in memory. `defs/` ships in the wheel
+  as `portun/defs`.
+- **Consequence:** even a trusted value cannot add shell syntax, read local files through
+  `fetch`, or make a response exhaust memory.

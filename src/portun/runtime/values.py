@@ -1,8 +1,8 @@
 """Runtime values and the operations on them.
 
 Portun values are plain Python values (``int``, ``float``, ``str``, ``bool``, ``None``,
-``list``, ``dict``, ``tuple``, ``range``) plus :class:`Function`, :class:`Builtin` and
-:class:`Record`.
+``list``, ``dict``, ``tuple``, ``range``) plus :class:`Function`, :class:`Builtin`,
+:class:`Record` and :class:`Handle` (a reference to an object of a pure Python module, §8.2).
 The operations here are pure functions on those values. The interpreter pairs every value
 with its security label in a :class:`Labeled`; containers hold raw values, because a value has
 one label as a whole (SPEC §6.1: no per-element labels in v0.1).
@@ -15,12 +15,12 @@ may share structure with variables, but temporaries can never be modified (E203 
 from __future__ import annotations
 
 import operator
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from types import EllipsisType, NoneType
 from typing import TYPE_CHECKING, Any, Final, NamedTuple, Protocol
 
-from portun.labels import Label
+from portun.labels import BOTTOM, Label
 
 if TYPE_CHECKING:
     from portun import ast as A
@@ -103,6 +103,120 @@ class Record:
     __hash__ = None  # type: ignore[assignment]
 
 
+class PythonBridge(Protocol):
+    """What a :class:`Handle` needs: running Python code inside the pure-call window."""
+
+    def apply(self, group: Group, fn: Callable[..., Any], args: list[Any]) -> Any:
+        """``fn(*args)`` inside the window, with Portun arguments converted to Python and the
+        result converted back (plain data is copied, everything else becomes a handle of
+        ``group``)."""
+        ...
+
+    def iterate(self, handle: Handle) -> Iterator[Any]:
+        """The items of a Python iterable, each fetched inside the window."""
+        ...
+
+
+@dataclass(eq=False, slots=True)
+class Group:
+    """An alias group of handles (SPEC §8.2).
+
+    Handles that may reach the same Python objects share one group, and the group's label is
+    the label of the objects' state: every operation on a handle joins its inputs (and the
+    control pc) into it, because the operation might have changed the objects. Groups are
+    merged like a union-find structure; only the root's label counts."""
+
+    label: Label = BOTTOM
+    parent: Group | None = None
+
+    def find(self) -> Group:
+        root = self
+        while root.parent is not None:
+            root = root.parent
+        node = self
+        while node.parent is not None and node.parent is not root:
+            node.parent, node = root, node.parent
+        return root
+
+    def merge(self, other: Group) -> Group:
+        a, b = self.find(), other.find()
+        if a is b:
+            return a
+        b.parent = a
+        a.label = a.label | b.label
+        b.label = BOTTOM
+        return a
+
+
+class Handle:
+    """A reference to an object of a pure Python module (SPEC §8.2).
+
+    Handles have reference semantics: copying a value copies the reference, never the object.
+    Python code only ever runs inside the pure-call window, through :attr:`bridge`. Python's
+    own protocols are blocked on the wrapper, so no interpreter path can run the object's code
+    by accident (outside the window, or without the operation being labeled)."""
+
+    __slots__ = ("bridge", "group", "obj", "python_type")
+
+    def __init__(self, obj: Any, group: Group, bridge: PythonBridge, python_type: str) -> None:
+        self.obj = obj
+        self.group = group
+        self.bridge = bridge
+        self.python_type = python_type
+
+    def apply(self, fn: Callable[..., Any], *args: Any) -> Any:
+        return self.bridge.apply(self.group.find(), fn, list(args))
+
+    def __eq__(self, other: object) -> bool:
+        raise Fault(
+            "R303",
+            "Python objects inside containers cannot be compared",
+            help=["compare the Python objects directly"],
+        )
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __bool__(self) -> bool:
+        raise Fault("R303", "internal error: the truth of a Python object was tested directly")
+
+    def __len__(self) -> int:
+        raise Fault("R303", "internal error: the length of a Python object was taken directly")
+
+    def __iter__(self) -> Iterator[Any]:
+        raise Fault("R303", "internal error: a Python object was iterated directly")
+
+    def __repr__(self) -> str:
+        return f"<handle {self.python_type}>"
+
+
+def find_handles(value: Any, found: list[Handle] | None = None) -> list[Handle]:
+    """Every handle inside ``value`` (in lists, tuples, dicts and records)."""
+    found = [] if found is None else found
+    kind = type(value)
+    if kind is Handle:
+        found.append(value)
+    elif kind in (list, tuple):
+        for item in value:
+            find_handles(item, found)
+    elif kind is dict:
+        for item in value.values():
+            find_handles(item, found)
+    elif kind is Record:
+        for item in value.fields.values():
+            find_handles(item, found)
+    return found
+
+
+def truth(value: Any) -> bool:
+    """Python's truth value; for a handle it is computed inside the window."""
+    if type(value) is Handle:
+        result = value.apply(bool, value)
+        if type(result) is not bool:  # pragma: no cover - bool() always gives a bool
+            raise Fault("R303", "the truth value of a Python object is not a bool")
+        return result
+    return bool(value)
+
+
 @dataclass(eq=False, frozen=True, slots=True)
 class RecordType:
     """The constructor bound to a ``record`` declaration (never a first-class value: E209)."""
@@ -131,6 +245,8 @@ _TYPE_NAMES: Final[dict[type, str]] = {
 def type_name(value: Any) -> str:
     if type(value) is Record:
         return str(value.type_name)
+    if type(value) is Handle:
+        return value.python_type
     return _TYPE_NAMES.get(type(value), type(value).__name__)
 
 
@@ -215,16 +331,28 @@ def to_repr(value: Any) -> str:
         return f"<function {value.name}>"
     if kind is Builtin:
         return f"<built-in function {value.name}>"
+    if kind is Handle:
+        return _text(value.apply(repr, value))
     raise TypeError(f"not a Portun value: {value!r}")
+
+
+def _text(value: Any) -> str:
+    if type(value) is not str:  # pragma: no cover - repr() and str() always give a str
+        raise Fault("R303", "a Python object did not convert to text")
+    return value
 
 
 def to_str(value: Any) -> str:
     """Python's ``str`` for Portun values (used by ``print``, ``str()`` and f-strings)."""
+    if type(value) is Handle:
+        return _text(value.apply(str, value))
     return value if type(value) is str else to_repr(value)
 
 
 def format_value(value: Any, spec: str) -> str:
     """Apply an f-string format spec such as ``.2f`` or ``>5``."""
+    if type(value) is Handle:
+        return _text(value.apply(format, value, spec))
     if not isinstance(value, int | float | str):
         raise Fault("R303", f"format spec '{spec}' is not supported for {type_name(value)}")
     try:
@@ -238,12 +366,15 @@ def format_value(value: Any, spec: str) -> str:
 
 
 def iterable(value: Any, what: str = "iterate over") -> Iterable[Any]:
-    """The items of a value, as Python iterates them. Dicts yield a snapshot of their keys."""
+    """The items of a value, as Python iterates them. Dicts yield a snapshot of their keys;
+    a handle yields its items one by one, each fetched inside the window."""
     kind = type(value)
     if kind in (list, tuple, str, range):
         return value  # type: ignore[no-any-return]
     if kind is dict:
         return list(value)
+    if kind is Handle:
+        return value.bridge.iterate(value)
     raise Fault("R303", f"cannot {what} {type_name(value)}")
 
 
@@ -314,8 +445,32 @@ def _arithmetic(op: str, left: Any, right: Any) -> Any:
     raise ValueError(f"unknown operator {op!r}")
 
 
+_PYTHON_OPERATORS: Final[dict[str, Callable[[Any, Any], Any]]] = {
+    "+": operator.add,
+    "-": operator.sub,
+    "*": operator.mul,
+    "/": operator.truediv,
+    "//": operator.floordiv,
+    "%": operator.mod,
+    "**": operator.pow,
+    "==": operator.eq,
+    "!=": operator.ne,
+    "<": operator.lt,
+    "<=": operator.le,
+    ">": operator.gt,
+    ">=": operator.ge,
+}
+
+
+def _python_operation(op: str, left: Any, right: Any) -> Any:
+    handle = left if type(left) is Handle else right
+    return handle.apply(_PYTHON_OPERATORS[op], left, right)
+
+
 def binary_op(op: str, left: Any, right: Any) -> Any:
     """``left op right`` for the operators ``+ - * / // % **``, with explicit type rules."""
+    if type(left) is Handle or type(right) is Handle:
+        return _python_operation(op, left, right)
     if is_number(left) and is_number(right):
         return _arithmetic(op, left, right)
     sequences = (str, list, tuple)
@@ -334,7 +489,9 @@ def binary_op(op: str, left: Any, right: Any) -> Any:
 
 def unary_op(op: str, operand: Any) -> Any:
     if op == "not":
-        return not operand
+        return not truth(operand)
+    if type(operand) is Handle:
+        return operand.apply(operator.neg if op == "-" else operator.pos, operand)
     if not is_number(operand):
         raise Fault("R303", f"cannot apply unary '{op}' to {type_name(operand)}")
     return -operand if op == "-" else +operand
@@ -362,6 +519,8 @@ def _order(op: str, left: Any, right: Any) -> bool:
 
 def contains(container: Any, item: Any) -> bool:
     kind = type(container)
+    if kind is Handle:
+        return truth(container.apply(operator.contains, container, item))
     if kind is str:
         if type(item) is not str:
             message = f"'in' with a str requires a str on the left, not {type_name(item)}"
@@ -379,8 +538,11 @@ def _is_singleton(value: Any) -> bool:
     return value is None or value is True or value is False
 
 
-def compare(op: str, left: Any, right: Any) -> bool:
-    """One comparison of a (possibly chained) comparison expression."""
+def compare(op: str, left: Any, right: Any) -> Any:
+    """One comparison of a (possibly chained) comparison expression. A comparison with a
+    Python object gives whatever Python gives (for example an array of booleans)."""
+    if (type(left) is Handle or type(right) is Handle) and op in _PYTHON_OPERATORS:
+        return _python_operation(op, left, right)
     match op:
         case "==":
             return bool(left == right)
@@ -427,6 +589,8 @@ def _position(sequence: Any, index: Any) -> int:
 
 def get_item(container: Any, index: Any) -> Any:
     kind = type(container)
+    if kind is Handle:
+        return container.apply(operator.getitem, container, index)
     if kind is dict:
         check_key(index)
         if index not in container:
@@ -442,6 +606,9 @@ def get_item(container: Any, index: Any) -> Any:
 def set_item(container: Any, index: Any, value: Any) -> None:
     """``container[index] = value``; the stored value is copied (copy-on-store)."""
     kind = type(container)
+    if kind is Handle:
+        container.apply(operator.setitem, container, index, value)
+        return
     if kind is dict:
         check_key(index)
         container[index] = copy_value(value)

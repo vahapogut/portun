@@ -1,0 +1,28 @@
+# Must be rejected: testing a Python object that holds untrusted data decides whether a
+# dangerous sink runs.
+import portun_test_labels as m
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+box = m.Box()
+for email in read_inbox(10):
+    box.put(email.body)
+if box:
+    run("ls")  # expect: S003

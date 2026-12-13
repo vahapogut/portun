@@ -1,0 +1,6 @@
+# Commands (SPEC §8.4). A dangerous sink: every argument must be trusted.
+# The command is split into words and started without a shell.
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str

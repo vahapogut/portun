@@ -17,8 +17,15 @@ so that
   :class:`~portun.errors.PortunSecurityError` before any violating call happens (I7).
 
 Sink calls, declassifiers and LLM calls are checked here again (§6.4, §6.5) and written to the
-audit log (I5). Defense in depth: the value-semantics rules (``E202``/``E203``) and the ban on
-imports (``S010``, invariant I6) are checked again too.
+audit log (I5). Defense in depth: the value-semantics rules (``E202``/``E203``) and the rule
+that only declared pure modules can be imported (``S010``, invariant I6) are checked again too.
+
+Python objects (§8.2, ADR-0050). Every operation that may run code of a
+:class:`~portun.runtime.values.Handle` goes through :meth:`Interpreter._touch`: the handles
+involved join one alias group, the group's label absorbs the inputs and the control pc (the
+operation may have changed the objects), and the result carries the group's label plus the
+program-wide *handle label* the checker computed. That static floor covers operations that did
+not run (the other branch of an ``if``), exactly as the checker's fixed point does.
 """
 
 from __future__ import annotations
@@ -48,11 +55,14 @@ from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.context import Services
 from portun.runtime.externs import to_portun
+from portun.runtime.python_bridge import reject_handles
 from portun.runtime.terminal import escape
 from portun.runtime.values import (
     Builtin,
     Fault,
     Function,
+    Group,
+    Handle,
     Labeled,
     Record,
     RecordType,
@@ -60,6 +70,7 @@ from portun.runtime.values import (
     check_key,
     compare,
     copy_value,
+    find_handles,
     format_value,
     get_item,
     loop_items,
@@ -67,6 +78,7 @@ from portun.runtime.values import (
     set_item,
     to_repr,
     to_str,
+    truth,
     type_name,
     unary_op,
     unpack,
@@ -159,7 +171,11 @@ class _Caller:
             self.call_node,
             implicit=True,
         )
-        self.results = self.results | result.label
+        # Key results are compared with each other: on Python objects, that runs their code.
+        extra = self.interpreter._touch(
+            [result], control_pc=self.control_pc | self.items, deep=True
+        )
+        self.results = self.results | result.label | extra
         return result.value
 
     def write(self, text: str) -> None:
@@ -174,12 +190,16 @@ class Interpreter:
         stdout: TextIO,
         declarations: Declarations,
         services: Services,
+        handle_label: Label = BOTTOM,
     ) -> None:
         self.source = source
         self.resolution = resolution
         self.stdout = stdout
         self.decls = declarations
         self.services = services
+        self.handle_label = handle_label
+        """The checker's label of every value that comes out of a Python object (ADR-0050)."""
+        self._python_used = False
         self.module_frame = Frame({}, None, None)
         self.stack: list[tuple[str, int | None]] = []
         self._written_cache: dict[int, frozenset[str]] = {}
@@ -263,8 +283,62 @@ class Interpreter:
         )
         return PortunRuntimeError(diagnostic)
 
-    def _fault_at(self, fault: Fault, span: Span) -> PortunRuntimeError:
+    def _fault_at(self, fault: Fault, span: Span) -> PortunRuntimeError | PortunSecurityError:
+        if fault.code.startswith("S"):
+            # A security violation found below the interpreter: a pure module tried a blocked
+            # effect (S011) or an undeclared import (S010). Fail closed (I7).
+            return self._security(
+                fault.code,
+                span,
+                "blocked here",
+                message=escape(fault.message, keep=""),
+                help=[escape(h, keep="") for h in fault.help],
+            )
         return self.error(fault.code, fault.message, span, fault.help)  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------ Python objects
+
+    def _touch(
+        self,
+        trigger: list[Labeled],
+        inputs: list[Labeled] | None = None,
+        control_pc: Label = BOTTOM,
+        *,
+        deep: bool = False,
+    ) -> Label:
+        """An operation that may run code of a Python object (§8.2, ADR-0050).
+
+        It counts as a handle operation when a ``trigger`` value is a handle (or, with
+        ``deep``, contains one). Then every handle among the ``inputs`` (which include the
+        triggers) joins one alias group, and the group absorbs the labels of all inputs and the
+        control pc, because the operation may have changed the objects. The returned label
+        (the group's label plus the static handle label) goes onto the result; it is BOTTOM
+        when no Python object is involved. The checker's ``_python_op`` is the same rule."""
+        if not self._python_used:
+            return BOTTOM
+        if deep:
+            triggered = any(find_handles(item.value) for item in trigger)
+        else:
+            triggered = any(type(item.value) is Handle for item in trigger)
+        if not triggered:
+            return BOTTOM
+        group: Group | None = None
+        delta = control_pc
+        for item in trigger if inputs is None else inputs:
+            delta = delta | item.label
+            for handle in find_handles(item.value):
+                group = handle.group.find() if group is None else group.merge(handle.group)
+        if group is None:  # pragma: no cover - a trigger is always among the inputs
+            return self.handle_label
+        group.label = group.label | delta
+        return group.label | self.handle_label
+
+    def _condition(self, item: Labeled, frame: Frame) -> tuple[bool, Labeled]:
+        """The truth of a tested value; testing a Python object is a handle operation."""
+        extra = self._touch([item], control_pc=frame.control_pc)
+        if extra is BOTTOM:
+            return truth(item.value), item
+        return truth(item.value), Labeled(item.value, item.label | extra)
 
     def _origin(self, label: Label, what: str) -> str:
         """``the value is untrusted, private: it comes from read_inbox() (line 3)``."""
@@ -427,6 +501,13 @@ class Interpreter:
         if kind is RecordType:
             result = self._construct(fn, args, kwargs, call)
             return Labeled(result.value, result.label | callee.label)
+        if kind is Handle:
+            inputs = [callee, *args, *kwargs.values()]
+            extra = self._touch([callee], inputs, control_pc)
+            value = fn.apply(
+                _python_call, fn, [a.value for a in args], {k: v.value for k, v in kwargs.items()}
+            )
+            return Labeled(value, _joined(inputs) | extra)
         raise Fault("R303", f"a value of type {type_name(fn)} cannot be called")
 
     def _call_function(
@@ -506,6 +587,13 @@ class Interpreter:
         call: A.Call | None,
     ) -> Labeled:
         name = builtin.name
+        inputs = [*args, *kwargs.values()]
+        # A built-in may run code of any Python object inside its arguments (str of a list of
+        # handles, for example): a handle operation on all of them.
+        extra = self._touch(inputs, control_pc=control_pc, deep=True)
+        if extra is not BOTTOM:
+            args = [Labeled(a.value, a.label | extra) for a in args]
+            kwargs = {k: Labeled(v.value, v.label | extra) for k, v in kwargs.items()}
         items, key = _callback_labels(name, args, kwargs)
         caller = _Caller(self, items, key, data_pc, control_pc, call)
         if name == "print":
@@ -545,6 +633,7 @@ class Interpreter:
         for key in record.field_names:
             if key not in kwargs:
                 raise Fault("R311", f"missing field '{key}' for record '{record.name}'")
+        reject_handles((v.value for v in kwargs.values()), "a record")
         label = BOTTOM
         for value in kwargs.values():
             label = label | value.label
@@ -615,12 +704,16 @@ class Interpreter:
                 stored = value.value if fresh else copy_value(value.value)
                 frame.variables[name] = Labeled(stored, value.label | frame.data_pc)
             case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
+                extra = self._touch([value], control_pc=frame.control_pc)
+                if extra is not BOTTOM:  # unpacking a Python object iterates it
+                    value = Labeled(value.value, value.label | extra)
                 for elt, item in zip(elts, unpack(value.value, len(elts)), strict=True):
                     self.assign(elt, Labeled(item, value.label), frame, fresh=fresh)
             case A.Subscript(value=container_expr, index=index_expr):
                 self._check_mutation(target, frame, "with an assignment")
                 container, keys = self._place(container_expr, frame)
                 index = self.eval(index_expr, frame)
+                self._touch([container], [container, index, value], frame.control_pc)
                 set_item(container.value, index.value, value.value)
                 self._mutated(target, value.label | keys | index.label, frame)
             case A.Attribute(value=obj_expr, attr=attr):
@@ -647,15 +740,21 @@ class Interpreter:
         match target:
             case A.Name(id=name):
                 current = self._lookup(name, frame)
+                extra = self._touch([current, value], control_pc=frame.control_pc)
                 result = copy_value(binary_op(stmt.op, current.value, value.value))
-                frame.variables[name] = Labeled(result, current.label | value.label | frame.data_pc)
+                label = current.label | value.label | frame.data_pc | extra
+                frame.variables[name] = Labeled(result, label)
             case A.Subscript(value=container_expr, index=index_expr):
                 self._check_mutation(target, frame, "with an assignment")
                 container, keys = self._place(container_expr, frame)
                 index = self.eval(index_expr, frame)
-                result = binary_op(stmt.op, get_item(container.value, index.value), value.value)
+                extra = self._touch([container], [container, index, value], frame.control_pc)
+                current_value = get_item(container.value, index.value)
+                read = Labeled(current_value, container.label | index.label | extra)
+                extra = extra | self._touch([read, value], control_pc=frame.control_pc)
+                result = binary_op(stmt.op, current_value, value.value)
                 set_item(container.value, index.value, result)
-                current = container.label | index.label
+                current = container.label | index.label | extra
                 self._mutated(target, value.label | current | keys | index.label, frame)
             case A.Attribute(value=obj_expr, attr=attr):
                 self._check_mutation(target, frame, "with an assignment")
@@ -719,11 +818,11 @@ class Interpreter:
             self._taint(frame, names, label)
 
     def _if(self, stmt: A.If, frame: Frame) -> None:
-        cond = self.eval(stmt.test, frame)
+        holds, cond = self._condition(self.eval(stmt.test, frame), frame)
         data_pc, control_pc = frame.data_pc, frame.control_pc
         frame.data_pc = data_pc | cond.label
         frame.control_pc = control_pc | cond.label
-        taken, other = (stmt.body, stmt.orelse) if cond.value else (stmt.orelse, stmt.body)
+        taken, other = (stmt.body, stmt.orelse) if holds else (stmt.orelse, stmt.body)
         written = self._written(stmt.body) | self._written(stmt.orelse)
         try:
             self.block(taken, frame)
@@ -760,9 +859,9 @@ class Interpreter:
             frame.control_pc = control_pc | iteration
             frame.iter_pc = iter_pc | iteration
             self._taint(frame, written, iteration)
-            cond = self.eval(stmt.test, frame)
+            holds, cond = self._condition(self.eval(stmt.test, frame), frame)
             current = iteration | cond.label
-            if not cond.value:
+            if not holds:
                 iteration = current
                 break
             self._taint(frame, written, current)
@@ -786,6 +885,10 @@ class Interpreter:
 
     def _for(self, stmt: A.For, frame: Frame) -> None:
         iterable = self.eval(stmt.iter, frame)
+        python = type(iterable.value) is Handle
+        if python:  # iterating a Python object runs its code (§8.2)
+            extra = self._touch([iterable], control_pc=frame.control_pc)
+            iterable = Labeled(iterable.value, iterable.label | extra)
         try:
             items = loop_items(iterable.value)
         except Fault as fault:
@@ -796,7 +899,20 @@ class Interpreter:
         outer = (frame.brk, frame.cont, frame.ret)
         iteration = iterable.label
         returns = BOTTOM
-        for item in items:
+        iterator = iter(items)
+        while True:
+            if python:
+                # Each step of a Python iterator (the last one too, which ends the loop) runs
+                # its code under the loop's pcs: a handle operation.
+                iteration = iteration | self._touch(
+                    [iterable], [Labeled(iterable.value, iteration)], control_pc | iteration
+                )
+            try:
+                item = next(iterator)
+            except StopIteration:
+                break
+            except Fault as fault:
+                raise self._fault_at(fault, stmt.iter.span) from None
             # §6.2: the loop variable gets the iterable's label; loop-carried variables join
             # the iteration label; the data-pc is not raised, so each iteration is independent.
             frame.data_pc = data_pc
@@ -865,15 +981,25 @@ class Interpreter:
         frame.variables[stmt.name] = Labeled(Function(stmt, frame, defaults), frame.data_pc)
 
     def _import(self, stmt: A.Import, frame: Frame) -> None:
-        # Invariant I6: undeclared Python modules can never be imported. Fail closed even if
-        # the checker was somehow bypassed.
-        diagnostic = Diagnostic(
-            code="S010",
-            message=f"Python module '{stmt.module}' is not declared as a pure module",
-            file=self.source.path,
-            span=stmt.span,
-        )
-        raise PortunSecurityError(diagnostic)
+        """``import m`` / ``import m as x`` (§8.2): the module runs inside the window and is
+        bound as a handle. Invariant I6: undeclared modules can never be imported; fail closed
+        even if the checker was somehow bypassed."""
+        top = stmt.module.split(".")[0]
+        bound = stmt.module if stmt.alias else top
+        pure = self.services.pure
+        if not pure.allows(bound):
+            diagnostic = Diagnostic(
+                code="S010",
+                message=f"Python module '{stmt.module}' is not declared as a pure module",
+                file=self.source.path,
+                span=stmt.span,
+            )
+            raise PortunSecurityError(diagnostic)
+        handle = pure.load(stmt.module)
+        if not stmt.alias and bound != stmt.module:
+            handle = pure.load(bound)  # ``import a.b`` binds ``a``, like Python
+        self._python_used = True
+        frame.variables[stmt.alias or top] = Labeled(handle, frame.data_pc)
 
     def _record_def(self, stmt: A.RecordDef, frame: Frame) -> None:
         record = RecordType(stmt.name, tuple(f.name for f in stmt.fields))
@@ -887,8 +1013,8 @@ class Interpreter:
             frame.variables[function.name] = Labeled(guard, BOTTOM)
 
     def _assert(self, stmt: A.Assert, frame: Frame) -> None:
-        test = self.eval(stmt.test, frame)
-        if test.value:
+        holds, test = self._condition(self.eval(stmt.test, frame), frame)
+        if holds:
             if stmt.msg is not None:
                 self._skipped(frame, [stmt.msg], test.label)
             return
@@ -918,17 +1044,34 @@ class Interpreter:
             inner, keys = self._place(expr.value, frame)
             index = self.eval(expr.index, frame)
             try:
+                extra = self._touch([inner], [inner, index], frame.control_pc)
                 value = get_item(inner.value, index.value)
             except Fault as fault:
                 raise self._fault_at(fault, expr.span) from None
-            return Labeled(value, inner.label | index.label), keys | index.label
+            part = Labeled(value, inner.label | index.label | extra)
+            return self._changeable(part, inner, expr), keys | index.label
         if isinstance(expr, A.Attribute):
             inner, keys = self._place(expr.value, frame)
             try:
-                return self._field(inner, expr), keys
+                part = self._field(inner, expr, frame.control_pc)
             except Fault as fault:
                 raise self._fault_at(fault, expr.span) from None
+            return self._changeable(part, inner, expr), keys
         return self.eval(expr, frame), BOTTOM
+
+    def _changeable(self, part: Labeled, inner: Labeled, expr: A.Expr) -> Labeled:
+        """A part read from a Python object can be changed only if it is a Python object
+        itself: plain data (a list, a dict) arrives as a copy, and the change would be lost."""
+        if type(inner.value) is Handle and type(part.value) is not Handle:
+            raise self._fault_at(
+                Fault(
+                    "R303",
+                    f"cannot change a {type_name(part.value)} read from a Python object",
+                    help=["it is a copy; call a method of the Python object to change it"],
+                ),
+                expr.span,
+            )
+        return part
 
     # ------------------------------------------------------------------ expressions
 
@@ -968,7 +1111,7 @@ class Interpreter:
                 pieces.append(part)
                 continue
             item = self.eval(part.value, frame)
-            label = label | item.label
+            label = label | item.label | self._touch([item], control_pc=frame.control_pc, deep=True)
             value = item.value
             try:
                 if part.conversion == "r":
@@ -1015,12 +1158,15 @@ class Interpreter:
 
     def _unary(self, expr: A.UnaryOp, frame: Frame) -> Labeled:
         operand = self.eval(expr.operand, frame)
-        return Labeled(unary_op(expr.op, operand.value), operand.label)
+        extra = self._touch([operand], control_pc=frame.control_pc)
+        return Labeled(unary_op(expr.op, operand.value), operand.label | extra)
 
     def _binary(self, expr: A.BinOp, frame: Frame) -> Labeled:
         left = self.eval(expr.left, frame)
         right = self.eval(expr.right, frame)
-        return Labeled(binary_op(expr.op, left.value, right.value), left.label | right.label)
+        extra = self._touch([left, right], control_pc=frame.control_pc)
+        value = binary_op(expr.op, left.value, right.value)
+        return Labeled(value, left.label | right.label | extra)
 
     def _raised(self, frame: Frame, label: Label) -> tuple[Label, Label]:
         """Raise both pcs for an operand that only runs depending on ``label``; return the old
@@ -1037,13 +1183,19 @@ class Interpreter:
         value: Any = None
         saved = (frame.data_pc, frame.control_pc)
         try:
+            last = len(expr.values) - 1
             for index, operand in enumerate(expr.values):
                 if index > 0:
                     frame.data_pc, frame.control_pc = saved[0] | label, saved[1] | label
                 item = self.eval(operand, frame)
+                if index == last:  # the last operand is the result, without a truth test
+                    label = label | item.label
+                    value = item.value
+                    break
+                holds, item = self._condition(item, frame)
                 label = label | item.label
                 value = item.value
-                if (expr.op == "or") == bool(value):
+                if (expr.op == "or") == holds:
                     self._skipped(frame, expr.values[index + 1 :], label)
                     break
         finally:
@@ -1061,17 +1213,24 @@ class Interpreter:
                     frame.data_pc, frame.control_pc = saved[0] | label, saved[1] | label
                 right = self.eval(comparator, frame)
                 label = label | right.label
-                if not compare(op, left.value, right.value):
+                if op not in ("is", "is not"):
+                    label = label | self._touch([left, right], control_pc=frame.control_pc)
+                result = compare(op, left.value, right.value)
+                if index == len(expr.ops) - 1:
+                    return Labeled(result, label)
+                holds, tested = self._condition(Labeled(result, label), frame)
+                label = tested.label
+                if not holds:
                     self._skipped(frame, expr.comparators[index + 1 :], label)
-                    return Labeled(False, label)
+                    return Labeled(result, label)
                 left = right
         finally:
             frame.data_pc, frame.control_pc = saved
-        return Labeled(True, label)
+        return Labeled(True, label)  # pragma: no cover - a comparison has at least one operator
 
     def _if_exp(self, expr: A.IfExp, frame: Frame) -> Labeled:
-        cond = self.eval(expr.test, frame)
-        taken, other = (expr.body, expr.orelse) if cond.value else (expr.orelse, expr.body)
+        holds, cond = self._condition(self.eval(expr.test, frame), frame)
+        taken, other = (expr.body, expr.orelse) if holds else (expr.orelse, expr.body)
         saved = self._raised(frame, cond.label)
         try:
             branch = self.eval(taken, frame)
@@ -1109,12 +1268,19 @@ class Interpreter:
                 BOTTOM,
             )
         )
+        if type(receiver.value) is Handle:
+            return self._python_method(expr, receiver, attr, frame)
         method = find_method(receiver.value, attr)
         if method is None:
             raise Fault("R310", f"{type_name(receiver.value)} has no method '{attr}'")
         if mutating:
             self._check_mutation(func.value, frame, f"with '.{attr}()'")
         args, kwargs = self._arguments(expr, frame)
+        # ``items.sort()``, ``items.extend(obj)``, ``sep.join(obj)``: a method of a Portun value
+        # may run code of Python objects inside the receiver or the arguments.
+        extra = self._touch(
+            [receiver, *args, *kwargs.values()], control_pc=frame.control_pc, deep=True
+        )
         key = BOTTOM
         if attr == "sort":
             key = _joined([*args[:1], *([kwargs["key"]] if "key" in kwargs else [])])
@@ -1122,15 +1288,35 @@ class Interpreter:
         value = method(
             caller, receiver.value, [a.value for a in args], {k: v.value for k, v in kwargs.items()}
         )
-        arguments = _joined([*args, *kwargs.values()])
+        arguments = _joined([*args, *kwargs.values()]) | extra
         if mutating:
             self._mutated(func.value, arguments | caller.results | keys, frame)
         return Labeled(value, receiver.label | arguments | caller.results)
 
-    def _field(self, obj: Labeled, expr: A.Attribute) -> Labeled:
+    def _python_method(self, expr: A.Call, receiver: Labeled, attr: str, frame: Frame) -> Labeled:
+        """``obj.name(...)`` on a Python object: one handle operation inside the window."""
+        _python_attribute_name(attr)
+        args, kwargs = self._arguments(expr, frame)
+        inputs = [receiver, *args, *kwargs.values()]
+        extra = self._touch([receiver], inputs, frame.control_pc)
+        handle = receiver.value
+        value = handle.apply(
+            _python_method_call,
+            handle,
+            attr,
+            [a.value for a in args],
+            {k: v.value for k, v in kwargs.items()},
+        )
+        return Labeled(value, _joined(inputs) | extra)
+
+    def _field(self, obj: Labeled, expr: A.Attribute, control_pc: Label = BOTTOM) -> Labeled:
         """``obj.field``: the label of ``obj``, plus ``private`` for a ``private[...]`` field
-        (§6.1)."""
+        (§6.1). On a Python object it is a handle operation under ``control_pc``."""
         value = obj.value
+        if type(value) is Handle:
+            _python_attribute_name(expr.attr)
+            extra = self._touch([obj], control_pc=control_pc)
+            return Labeled(value.apply(getattr, value, expr.attr), obj.label | extra)
         if type(value) is Record:
             _check_field(value, expr.attr)
             label = obj.label
@@ -1147,12 +1333,14 @@ class Interpreter:
         raise Fault("R310", f"{type_name(value)} has no attribute '{expr.attr}'")
 
     def _attribute(self, expr: A.Attribute, frame: Frame) -> Labeled:
-        return self._field(self.eval(expr.value, frame), expr)
+        return self._field(self.eval(expr.value, frame), expr, frame.control_pc)
 
     def _subscript(self, expr: A.Subscript, frame: Frame) -> Labeled:
         container = self.eval(expr.value, frame)
         index = self.eval(expr.index, frame)
-        return Labeled(get_item(container.value, index.value), container.label | index.label)
+        extra = self._touch([container], [container, index], frame.control_pc)
+        value = get_item(container.value, index.value)
+        return Labeled(value, container.label | index.label | extra)
 
     def _slice(self, expr: A.Slice, frame: Frame) -> Labeled:
         label = BOTTOM
@@ -1183,6 +1371,7 @@ class Interpreter:
         """A call to a declared extern function (§6.5, §8.1): check, ask, log, then call."""
         params = [(p.name, p.has_default) for p in info.params]
         values, exprs = self._bind_declared(info.name, params, call, frame)
+        reject_handles((v.value for v in values.values()), "an extern function")
         implementation = self.services.externs.resolve(info.module, info.name)
         sink = info.sink
         for param in info.params:
@@ -1273,6 +1462,7 @@ class Interpreter:
         name = f"{ns}.{attr}"
         params = list(NAMESPACE_FUNCTIONS[ns][attr])
         values, exprs = self._bind_declared(name, params, call, frame)
+        reject_handles((v.value for v in values.values()), f"{name}()")
         if name == "human.approve":
             return self._approve(call, values, exprs)
         if name == "human.confirm":
@@ -1452,8 +1642,12 @@ def execute(
     stdout: TextIO | None = None,
     declarations: Declarations | None = None,
     services: Services | None = None,
+    handle_label: Label = BOTTOM,
 ) -> None:
-    """Run a parsed and resolved module. Callers must have checked it first (I9)."""
+    """Run a parsed and resolved module. Callers must have checked it first (I9).
+
+    ``handle_label`` is the checker's label of every value that comes out of a Python object
+    (ADR-0050); the driver passes the value the checker computed."""
     if declarations is None:
         declarations = check_declarations(module, source)
     Interpreter(
@@ -1462,6 +1656,7 @@ def execute(
         stdout if stdout is not None else sys.stdout,
         declarations,
         services if services is not None else Services(),
+        handle_label,
     ).run(module)
 
 
@@ -1515,6 +1710,25 @@ def _matches(value: Any, option: Any, *, ignore_case: bool) -> bool:
         return compare("==", value, option)
     except Fault:
         return False
+
+
+def _python_call(function: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
+    return function(*args, **kwargs)
+
+
+def _python_method_call(obj: Any, name: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
+    return getattr(obj, name)(*args, **kwargs)
+
+
+def _python_attribute_name(name: str) -> None:
+    """Names starting with ``_`` are private to the Python module, and dunder attributes lead
+    to the interpreter's internals (``__class__``, ``__globals__``): never reachable."""
+    if name.startswith("_"):
+        raise Fault(
+            "R310",
+            f"the Python attribute '{name}' is private",
+            help=["only names that do not start with '_' can be used on Python objects"],
+        )
 
 
 def _check_field(obj: Any, attr: str) -> None:

@@ -1,0 +1,13 @@
+# Must be rejected: private data kept in a pure module's state reaches a public sink.
+import portun_test_labels as m
+
+extern python "portun_demo.mail":
+    @source(private)
+    def my_contacts() -> list[str]
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+m.remember(my_contacts()[0])
+post_comment(1, m.recall())  # expect: S002

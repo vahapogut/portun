@@ -18,7 +18,12 @@ Labels follow §6:
 * **control** (§6.3): ``control_pc`` joins every enclosing condition and iterable, through
   calls, and sinks under untrusted control are ``S003`` unless declared otherwise;
 * **declassifiers** (§6.4) and **sink checks** (§6.5): ``S001``, ``S002``, ``S003``,
-  ``S012``, ``S013``.
+  ``S012``, ``S013``;
+* **Python objects** (§8.2, ADR-0050): every operation that may run code of a Python object
+  (a *handle*) adds its inputs and ``control_pc`` to one program-wide *handle label*, and every
+  value that comes out of such an operation carries it. The analysis is repeated until that
+  label is stable (at most three runs: the lattice has height two). The runtime uses the same
+  label as a floor, so both agree on operations that did not run (I8).
 
 ``data_pc`` and ``control_pc`` also carry confidentiality, so private data that steers a
 branch makes the values assigned in it private, and a public sink called under private
@@ -68,7 +73,7 @@ from portun.declarations import (
     type_text,
 )
 from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep
-from portun.labels import TOP, Confidentiality, Integrity, Label, SourceRef
+from portun.labels import BOTTOM, TOP, Confidentiality, Integrity, Label, SourceRef
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS
 from portun.resolver import Resolution, place_root
 from portun.source import Source, Span
@@ -86,6 +91,16 @@ _TOO_COMPLEX_HELP = [
     "define them once, at the top level",
 ]
 _RECURSION_LIMIT = 20_000
+MAX_HANDLE_ROUNDS = 4
+"""Runs of the whole analysis until the handle label is stable; three always suffice."""
+HANDLE_SHAPE = kind_shape("handle")
+"""A Python object, such as an imported module."""
+PY_SHAPE = Shape(
+    kinds=frozenset({"handle", "str", "int", "float", "bool", "none", "list", "tuple", "dict"}),
+    deep=True,
+)
+"""What an operation on a Python object can return: a handle, or plain data copied from
+Python, nested in any way (runtime/python_bridge.py)."""
 _HELP_WIDTH = 34
 
 _STR_TO_STR = frozenset(
@@ -256,9 +271,19 @@ def _starts_with_name(expr: str, name: str) -> bool:
 
 class Checker:
     def __init__(
-        self, module: A.Module, source: Source, resolution: Resolution, decls: Declarations
+        self,
+        module: A.Module,
+        source: Source,
+        resolution: Resolution,
+        decls: Declarations,
+        handle_label: AValue = BOTTOM_VALUE,
     ) -> None:
         self.module = module
+        self.handle_label = handle_label.with_shape(PY_SHAPE)
+        """The assumed label of every value that comes out of a Python object."""
+        self.handle_seen = BOTTOM_VALUE
+        """The join of the inputs and control pcs of every operation on a Python object."""
+        self._python = any(isinstance(stmt, A.Import) for stmt in module.body)
         self.source = source
         self.resolution = resolution
         self.decls = decls
@@ -351,6 +376,41 @@ class Checker:
                 shape=Shape(funcs=frozenset({Target(builtin=name)}), kinds=frozenset({"func"}))
             )
         return BOTTOM_VALUE
+
+    # ------------------------------------------------------------------ Python objects
+
+    def _may_be_handle(self, value: AValue) -> bool:
+        return self._python and (value.shape.top or "handle" in value.shape.kinds)
+
+    def _may_hold_handle(self, value: AValue) -> bool:
+        """A handle at any nesting level (the runtime's ``find_handles``)."""
+        if not self._python:
+            return False
+        node: Shape | None = value.shape
+        while node is not None:
+            if node.top or "handle" in node.kinds:
+                return True
+            node = None if node.deep else node.items
+        return False
+
+    def _python_op(self, inputs: list[AValue], control_pc: AValue, node: A.Node) -> AValue:
+        """An operation that may run code of a Python object (§8.2, ADR-0050).
+
+        The code may store any input in the objects, or change them under ``control_pc``, so
+        all of them flow into the program-wide handle label; the result carries that label.
+        The runtime's ``Interpreter._touch`` is the same rule, per alias group."""
+        contribution = labels_only(inputs).taint(control_pc)
+        if not contribution.label.flows_to(self.handle_seen.label):
+            contribution = contribution.step(self._text(node), node.span.line, "call")
+            self.handle_seen = self.handle_seen.taint(contribution)
+        return self.handle_label
+
+    def _truth(self, value: AValue, state: State, node: A.Node) -> AValue:
+        """Testing a value (``if``, ``while``, ``and``...): for a Python object, a call of its
+        ``__bool__``."""
+        if not self._may_be_handle(value):
+            return value
+        return value.taint(self._python_op([value], state.control_pc, node))
 
     # ------------------------------------------------------------------ diagnostics
 
@@ -483,12 +543,17 @@ class Checker:
                 )
             case A.Assert(test=test, msg=msg):
                 # A failed assert stops the program (denial of service, out of scope §2).
-                outcome = self._eval(test, state)
+                outcome = self._truth(self._eval(test, state), state, test)
                 if msg is not None:
                     # The message is evaluated only when the test fails (ADR-0040).
                     self._eval(msg, state.raised(outcome))
             case A.FunctionDef():
                 self._function_def(stmt, state)
+            case A.Import(module=name, alias=alias):
+                # §8.2: a pure module is a Python object (top level only, E114).
+                bound = alias or name.split(".")[0]
+                module = AValue(shape=HANDLE_SHAPE).taint(state.data_pc)
+                state.env[bound] = module.step(bound, stmt.span.line, "var")
         return Outcome(state)
 
     def _function_def(self, stmt: A.FunctionDef, state: State) -> None:
@@ -521,6 +586,8 @@ class Checker:
             case A.Name(id=name):
                 state.env[name] = value.step(name, line, "var")
             case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
+                if self._may_be_handle(value):  # unpacking a Python object iterates it
+                    value = value | self._python_op([value], state.control_pc, target)
                 element = value.element()
                 for elt in elts:
                     self._assign(elt, element, state, line)
@@ -528,6 +595,10 @@ class Checker:
                 root = place_root(target)
                 if root is not None:
                     keys = self._place_keys(target, state)
+                    if isinstance(target, A.Subscript):
+                        container = self._eval(target.value, state)
+                        if self._may_be_handle(container):  # ``obj[k] = v`` runs Python code
+                            self._python_op([container, keys, value], state.control_pc, target)
                     self._mutate(root.id, value.taint(keys), state, line, value.shape)
 
     def _place_keys(self, target: A.Expr, state: State) -> AValue:
@@ -556,16 +627,25 @@ class Checker:
         line = stmt.span.line
         if isinstance(target, A.Name):
             old = self._lookup(target.id, state)
-            self._assign(target, old | value, state, line)
+            result = old | value
+            if self._may_be_handle(old) or self._may_be_handle(value):
+                result = result | self._python_op([old, value], state.control_pc, stmt)
+            self._assign(target, result, state, line)
             return
         root = place_root(target)
         if root is not None:
             current = self._eval(target, state)
             keys = self._place_keys(target, state)
+            if isinstance(target, A.Subscript):
+                container = self._eval(target.value, state)
+                parts = [container, current, value]
+                if any(self._may_be_handle(part) for part in parts):
+                    extra = self._python_op([*parts, keys], state.control_pc, stmt)
+                    current = current.taint(extra)
             self._mutate(root.id, value.taint(current).taint(keys), state, line, value.shape)
 
     def _if(self, stmt: A.If, state: State) -> Outcome:
-        cond = self._eval(stmt.test, state).step(
+        cond = self._truth(self._eval(stmt.test, state), state, stmt.test).step(
             f"if {self._text(stmt.test)}", stmt.span.line, "cond"
         )
         then_state = state.copy()
@@ -604,7 +684,8 @@ class Checker:
             )
             for name in written & test_state.env.keys():
                 test_state.env[name] = test_state.env[name].taint(iteration)
-            cond = self._eval(stmt.test, test_state).step(text, line, "cond")
+            cond = self._truth(self._eval(stmt.test, test_state), test_state, stmt.test)
+            cond = cond.step(text, line, "cond")
             current = iteration.taint(cond)
             body_env = dict(test_state.env)
             # Values that come from an earlier iteration (or from before the loop) reveal how
@@ -633,6 +714,9 @@ class Checker:
 
     def _for(self, stmt: A.For, state: State) -> Outcome:
         iterable = self._eval(stmt.iter, state)
+        python = self._may_be_handle(iterable)
+        if python:  # iterating a Python object runs its code (§8.2)
+            iterable = iterable | self._python_op([iterable], state.control_pc, stmt.iter)
         element = iterable.element()
         body_written = self._written(stmt.body)
         # Not cached: the cache is keyed by ``id`` of persistent AST lists only.
@@ -651,6 +735,8 @@ class Checker:
             )
             for name in body_written & body_state.env.keys():
                 body_state.env[name] = body_state.env[name].taint(iteration)
+            if python:  # each step of the iterator, under the loop's pcs
+                self._python_op([iteration], body_state.control_pc, stmt.iter)
             self._assign(stmt.target, element.taint(iteration), body_state, line)
             body_out = self._block(stmt.body, body_state)
             return (
@@ -747,9 +833,13 @@ class Checker:
             case A.Name(id=name):
                 return self._lookup(name, state)
             case A.FString(parts=parts):
-                values = [
-                    self._eval(p.value, state) for p in parts if isinstance(p, A.FormattedValue)
-                ]
+                values = []
+                for part in parts:
+                    if isinstance(part, A.FormattedValue):
+                        value = self._eval(part.value, state)
+                        values.append(value)
+                        if self._may_hold_handle(value):  # formatting runs ``__format__``
+                            values.append(self._python_op([value], state.control_pc, part.value))
                 return labels_only(values).with_shape(STR)
             case A.ListExpr(elts=elts) | A.TupleExpr(elts=elts):
                 values = [self._eval(elt, state) for elt in elts]
@@ -762,20 +852,26 @@ class Checker:
                 return labels_only(values).with_shape(shape)
             case A.UnaryOp(op=op, operand=operand):
                 value = self._eval(operand, state)
-                return value.with_shape(BOOL) if op == "not" else value
+                result = value.with_shape(BOOL) if op == "not" else value
+                if self._may_be_handle(value):
+                    extra = self._python_op([value], state.control_pc, expr)
+                    result = result.taint(extra) if op == "not" else result | extra
+                return result
             case A.BinOp(left=left, right=right):
-                return self._eval(left, state) | self._eval(right, state)
+                left_value = self._eval(left, state)
+                right_value = self._eval(right, state)
+                result = left_value | right_value
+                if self._may_be_handle(left_value) or self._may_be_handle(right_value):
+                    result = result | self._python_op(
+                        [left_value, right_value], state.control_pc, expr
+                    )
+                return result
             case A.BoolOp(values=operands):
                 return self._bool_op(operands, state)
-            case A.Compare(left=left, comparators=comparators):
-                # ``a < b < c`` evaluates ``c`` only when ``a < b`` holds, like ``and``.
-                values = [self._eval(left, state)]
-                for index, comparator in enumerate(comparators):
-                    inner = state.raised(labels_only(values)) if index > 0 else state
-                    values.append(self._eval(comparator, inner))
-                return labels_only(values).with_shape(BOOL)
+            case A.Compare():
+                return self._compare(expr, state)
             case A.IfExp(test=test, body=body, orelse=orelse):
-                cond = self._eval(test, state)
+                cond = self._truth(self._eval(test, state), state, test)
                 branch = state.raised(cond)
                 return (self._eval(body, branch) | self._eval(orelse, branch)).taint(cond)
             case A.Call():
@@ -786,8 +882,14 @@ class Checker:
                 container_value = self._eval(value, state)
                 key = self._eval(index, state)
                 if isinstance(index, A.Slice):
-                    return container_value.taint(key)
-                return container_value.element().taint(key)
+                    result = container_value.taint(key)
+                else:
+                    result = container_value.element().taint(key)
+                if self._may_be_handle(container_value):
+                    result = result | self._python_op(
+                        [container_value, key], state.control_pc, expr
+                    )
+                return result
             case A.Slice(lower=lower, upper=upper, step=step):
                 parts = [self._eval(p, state) for p in (lower, upper, step) if p is not None]
                 return labels_only(parts)
@@ -796,15 +898,42 @@ class Checker:
     def _bool_op(self, operands: list[A.Expr], state: State) -> AValue:
         result = BOTTOM_VALUE
         guard = BOTTOM_VALUE
-        for operand in operands:
-            value = self._eval(operand, state.raised(guard) if guard is not BOTTOM_VALUE else state)
+        last = len(operands) - 1
+        for index, operand in enumerate(operands):
+            inner = state.raised(guard) if guard is not BOTTOM_VALUE else state
+            value = self._eval(operand, inner)
+            if index < last:  # the last operand is the result, without a truth test
+                value = self._truth(value, inner, operand)
             result = result | value
             guard = guard.taint(value)
         return result
 
+    def _compare(self, expr: A.Compare, state: State) -> AValue:
+        # ``a < b < c`` evaluates ``c`` only when ``a < b`` holds, like ``and``.
+        left = self._eval(expr.left, state)
+        values = [left]
+        python = False
+        last = len(expr.ops) - 1
+        for index, (op, comparator) in enumerate(zip(expr.ops, expr.comparators, strict=True)):
+            inner = state.raised(labels_only(values)) if index > 0 else state
+            right = self._eval(comparator, inner)
+            values.append(right)
+            if op not in ("is", "is not") and (
+                self._may_be_handle(left) or self._may_be_handle(right)
+            ):
+                # Python decides the result (and may return an object, which is then tested).
+                values.append(self._python_op([left, right], inner.control_pc, expr))
+                if index < last:
+                    values.append(self._python_op(values, inner.control_pc, expr))
+                python = True
+            left = right
+        return labels_only(values).with_shape(BOOL.join(PY_SHAPE) if python else BOOL)
+
     def _attribute(self, expr: A.Attribute, state: State) -> AValue:
         obj = self._eval(expr.value, state)
         value = obj.element()
+        if self._may_be_handle(obj):
+            value = value | self._python_op([obj], state.control_pc, expr)
         records = self._records_of(obj.shape)
         line = expr.span.line
         for record in records:
@@ -1080,8 +1209,14 @@ class Checker:
     def _method_call(self, call: A.Call, func: A.Attribute, state: State) -> AValue:
         receiver = self._eval(func.value, state)
         positional, keywords = self._arguments(call, state)
-        arguments = labels_only([*positional, *keywords.values()])
         attr = func.attr
+        inputs = [receiver, *positional, *keywords.values()]
+        python = BOTTOM_VALUE
+        if any(self._may_hold_handle(v) for v in inputs):
+            # A Python method, or a method of a Portun value that may run code of Python
+            # objects inside it (``items.sort()``, ``items.extend(obj)``).
+            python = self._python_op(inputs, state.control_pc, call)
+        arguments = labels_only([*positional, *keywords.values()]).taint(python)
         extra = BOTTOM_VALUE
         key = _argument(positional, keywords, 0, "key") if attr == "sort" else None
         if key is not None:
@@ -1091,6 +1226,8 @@ class Checker:
             .taint(extra)
             .with_shape(_method_shape(receiver.shape, attr, positional, keywords))
         )
+        if self._may_be_handle(receiver):
+            result = result | python
         if attr in MUTATING_METHODS:
             root = place_root(func.value)
             if root is not None:
@@ -1106,6 +1243,8 @@ class Checker:
             state.env, state.data_pc, state.control_pc.taint(loop), state.iter_pc.taint(loop)
         )
         result = self._call_value(key, [items.element()], {}, call, inner, implicit=True)
+        if self._may_hold_handle(result):  # key results are compared: Python code may run
+            result = result.taint(self._python_op([result], inner.control_pc, call))
         return labels_only([result])
 
     def _call_value(
@@ -1119,6 +1258,10 @@ class Checker:
         implicit: bool = False,
     ) -> AValue:
         arguments = labels_only([*positional, *keywords.values(), callee])
+        if self._may_be_handle(callee):
+            inner = state.raised(callee)
+            python = self._python_op([arguments], inner.control_pc, call)
+            arguments = arguments.taint(python)
         if callee.shape.top:
             return arguments.with_shape(TOP_SHAPE)
         results: list[AValue] = []
@@ -1134,6 +1277,8 @@ class Checker:
                 )
                 if result is not None:
                     results.append(result)
+        if self._may_be_handle(callee):
+            results.append(arguments.with_shape(PY_SHAPE))
         if not results:
             return arguments
         return join_values(results).taint(callee)
@@ -1146,6 +1291,13 @@ class Checker:
         call: A.Call,
         state: State,
     ) -> AValue:
+        given = [*positional, *keywords.values()]
+        if any(self._may_hold_handle(value) for value in given):
+            # A built-in may run code of any Python object in its arguments (``str``, ``len``,
+            # ``sorted``...): the runtime taints every argument with the result.
+            extra = self._python_op(given, state.control_pc, call)
+            positional = [value.taint(extra) for value in positional]
+            keywords = {key: value.taint(extra) for key, value in keywords.items()}
         arguments = labels_only([*positional, *keywords.values()])
         if name == "print":
             return AValue(shape=NONE)  # a local sink: accepts any data under any control (§6.5)
@@ -1508,13 +1660,41 @@ def _method_shape(
     return EMPTY
 
 
+@dataclass(frozen=True, slots=True)
+class LabelAnalysis:
+    diagnostics: list[Diagnostic]
+    handle_label: Label = BOTTOM
+    """The label of every value that comes out of a Python object; the runtime uses it as a
+    floor (ADR-0050)."""
+
+
+def analyze_labels(
+    module: A.Module, source: Source, resolution: Resolution, decls: Declarations
+) -> LabelAnalysis:
+    """Run the label checker on a program without name, type or declaration errors.
+
+    With pure modules, the analysis runs again until the handle label it assumed covers every
+    operation on a Python object it found: a least fixed point. The lattice has height two,
+    so three runs always suffice; ``TOP`` is a fixed point for any program."""
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
+    try:
+        handle = BOTTOM_VALUE
+        for _ in range(MAX_HANDLE_ROUNDS):
+            checker = Checker(module, source, resolution, decls, handle)
+            diagnostics = checker.run()
+            if checker.handle_seen.label.flows_to(handle.label):
+                return LabelAnalysis(diagnostics, handle.label)
+            handle = handle.taint(checker.handle_seen)
+        handle = handle.taint(AValue(TOP))  # pragma: no cover - unreachable, see above
+        checker = Checker(module, source, resolution, decls, handle)  # pragma: no cover
+        return LabelAnalysis(checker.run(), handle.label)  # pragma: no cover
+    finally:
+        sys.setrecursionlimit(limit)
+
+
 def check_labels(
     module: A.Module, source: Source, resolution: Resolution, decls: Declarations
 ) -> list[Diagnostic]:
     """Run the label checker on a program without name, type or declaration errors."""
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
-    try:
-        return Checker(module, source, resolution, decls).run()
-    finally:
-        sys.setrecursionlimit(limit)
+    return analyze_labels(module, source, resolution, decls).diagnostics

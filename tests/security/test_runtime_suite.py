@@ -22,6 +22,8 @@ from portun.runtime.approval import Scripted
 from portun.testing import FakeWorld, ScriptedLLM, run_program
 
 HERE = Path(__file__).parent
+PURE = ("portun_test_labels",)
+PYLIB = HERE.parent / "bridge" / "pylib"
 ACCEPT = sorted((HERE / "accept").glob("*.portun"))
 REJECT = sorted((HERE / "reject").glob("*.portun"))
 
@@ -60,6 +62,8 @@ def test_accepted_programs_run(path: Path):
         llm=llm(),
         approvals=Scripted(lambda request: True),
         path=path.name,
+        pure=PURE,
+        python_path=(PYLIB,),
     )
     assert run.result.executed
     assert [(d.code, d.span.line, d.message) for d in run.result.diagnostics] == []
@@ -141,6 +145,8 @@ def test_rejected_programs_are_stopped_at_run_time(path: Path):
         llm=AttackLLM(),
         approvals=Scripted(lambda request: True),
         path=path.name,
+        pure=PURE,
+        python_path=(PYLIB,),
     )
     error = run.result.error
     assert _attacker_effects(fake) == []

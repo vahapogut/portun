@@ -45,6 +45,48 @@ def test_run_refuses_imports_statically(tmp_path, capsys):
     assert "error[S010]" in captured.err
 
 
+PROJECT_PROGRAM = """\
+import portun_test_cli_pure as p
+
+extern python "portun_test_cli_ext":
+    @sink(local)
+    def save(text: str) -> int
+
+print(p.double(save("x")))
+"""
+
+
+def make_project(tmp_path: Path, pure: str = '["portun_test_cli_pure"]') -> Path:
+    (tmp_path / "portun.toml").write_text(f"[python]\npure = {pure}\n", encoding="utf-8")
+    (tmp_path / "portun_test_cli_pure.py").write_text(
+        "def double(x):\n    return 2 * x\n", encoding="utf-8"
+    )
+    (tmp_path / "portun_test_cli_ext.py").write_text(
+        "def save(text):\n    return 21\n", encoding="utf-8"
+    )
+    return write(tmp_path, PROJECT_PROGRAM, "main.portun")
+
+
+def test_run_uses_extern_and_pure_modules_from_portun_toml(tmp_path, capsys):
+    program = make_project(tmp_path)
+    argv = ["run", "--audit-log", str(tmp_path / "a.jsonl"), str(program)]
+    assert main(argv) == EXIT_OK
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("42\n", "")
+    [entry] = audit_entries(tmp_path / "a.jsonl")
+    assert (entry["event"], entry["function"]) == ("sink", "save")
+
+
+def test_check_and_run_take_pure_modules_from_the_same_config(tmp_path, capsys):
+    program = make_project(tmp_path, pure="[]")
+    assert main(["check", str(program)]) == EXIT_FAILURE
+    assert "error[S010]: Python module 'portun_test_cli_pure' is not declared" in (
+        capsys.readouterr().out
+    )
+    assert main(["run", "--audit-log", str(tmp_path / "a.jsonl"), str(program)]) == EXIT_FAILURE
+    assert "error[S010]" in capsys.readouterr().err
+
+
 def test_run_reports_syntax_errors_with_a_snippet(tmp_path, capsys):
     path = write(tmp_path, "if x > 1\n    pass\n", name="bad.portun")
     assert main(["run", str(path)]) == EXIT_FAILURE

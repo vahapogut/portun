@@ -59,6 +59,10 @@ path = "src/portun/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/portun", "src/portun_demo"]
 
+[tool.hatch.build.targets.wheel.force-include]
+# The starter definitions (SPEC §8.4) ship inside the package (ADR-0003, ADR-0052).
+"defs" = "portun/defs"
+
 [tool.hatch.build.targets.sdist]
 include = [
   "/src",

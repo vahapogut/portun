@@ -13,7 +13,9 @@ never be a flag, environment variable or configuration option that skips the che
 
 ``portun run`` writes every sink call, declassification, approval and LLM call to an audit log
 (I5, SPEC §10.3) and asks a person on the terminal for approvals; without a terminal every
-approval is denied (ADR-0044).
+approval is denied (ADR-0044). Extern modules are imported normally; the pure modules listed in
+``portun.toml`` are imported inside the pure-call window (SPEC §8, invariant I6). Both commands
+take ``[python] pure`` from the same configuration, so the checker and the runtime agree.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from portun.driver import check_source, run_source
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
 from portun.runtime.context import Services
+from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source, display_path
 
 DEFAULT_AUDIT_LOG = "audit.jsonl"
@@ -84,6 +87,12 @@ def _validate_config(program: Path) -> Config:
         return config_for(program)
     except ConfigError as exc:
         raise _UsageError(str(exc)) from exc
+
+
+def _python_paths(program: Path, config: Config) -> list[Path]:
+    """``[python] path``, relative to ``portun.toml`` (or to the program without one)."""
+    base = config.root if config.root is not None else program.parent
+    return [base / entry for entry in config.python.path]
 
 
 def _audit_path(args: argparse.Namespace, program: Path, config: Config) -> Path:
@@ -138,9 +147,10 @@ def _cmd_check(args: argparse.Namespace) -> int:
         files = _check_paths(args.paths)
         checked: list[tuple[Source, list[Diagnostic]]] = []
         for path in files:
-            _validate_config(path)
+            config = _validate_config(path)
             source = _read(path)
-            checked.append((source, check_source(source).diagnostics))
+            result = check_source(source, pure_modules=config.python.pure)
+            checked.append((source, result.diagnostics))
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -166,7 +176,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     audit = AuditLog(_audit_path(args, path, config), content=args.audit_content)
-    services = Services(approvals=_approvals(args.approvals), audit=audit)
+    paths = _python_paths(path, config)
+    services = Services(
+        externs=PythonExterns(paths),
+        approvals=_approvals(args.approvals),
+        audit=audit,
+        pure=PureModules(config.python.pure, paths),
+    )
     try:
         result = run_source(source, stdout=sys.stdout, services=services)
     except KeyboardInterrupt:

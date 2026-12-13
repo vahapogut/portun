@@ -55,6 +55,7 @@ ERROR_CODES: dict[str, str] = {
     "S002": "private value reaches a public sink",
     "S003": "sink called under untrusted control flow",
     "S010": "undeclared Python module",
+    "S011": "blocked operation in a pure Python module",
     "S012": "allowlist options are not trusted",
     "S013": "approval reason is not trusted",
     "S014": "program too complex to check",
@@ -74,6 +75,8 @@ ERROR_CODES: dict[str, str] = {
     "R313": "not supported yet",
     "R314": "approval denied",
     "R315": "cannot write the audit log",
+    "R316": "cannot load a Python module or function",
+    "R317": "error in Python code",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

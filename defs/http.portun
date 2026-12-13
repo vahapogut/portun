@@ -1,0 +1,10 @@
+# HTTP with the standard library (SPEC §8.4).
+# Untrusted data can never choose where a request goes: `url` is a `dest[str]`.
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+    @sink(external)
+    def post(url: dest[str], data: str) -> int

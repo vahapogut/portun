@@ -7,12 +7,13 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: pre-alpha (Phase 3 of 8 done).** The core language runs
+> **Status: pre-alpha (Phase 4 of 8 done).** The core language runs
 > (`portun run examples/basics/fizzbuzz.portun`), the static label checker rejects unsafe
 > agent programs (`portun check examples/invoice_agent/naive.portun`), and the runtime enforces
-> the same rules again, with declassifiers, approvals and an audit log. Agent programs can be
-> checked but not run from the command line yet: the Python bridge and LLM providers are built
-> in the next phases (see the [roadmap](#roadmap)).
+> the same rules again, with declassifiers, approvals and an audit log. Extern Python modules
+> and sandboxed pure modules work ([the Python bridge](docs/python-bridge.md)); programs that
+> call an LLM can be checked but not run yet: providers come in the next phase (see the
+> [roadmap](#roadmap)).
 
 ---
 
@@ -166,7 +167,7 @@ v0.1 is built in eight phases.
 | 1 | Core language: lexer, parser, interpreter | done |
 | 2 | Declarations and the static label checker (`portun check`) | done |
 | 3 | Runtime enforcement, declassifiers, audit log (`portun run`) | done |
-| 4 | Python bridge and pure-call sandbox | planned |
+| 4 | Python bridge and pure-call sandbox | done |
 | 5 | LLM integration, attack suite, flagship examples | planned |
 | 6 | Developer experience: `portun test`, docs, VS Code and LSP | planned |
 | 7 | Hardening, fuzzing, security review, v0.1.0 | planned |

@@ -1,0 +1,24 @@
+# Must be rejected: whether the object was changed depends on untrusted data, even when the
+# change did not happen in this run (an implicit flow only the static handle label sees).
+import portun_test_labels as m
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+box = m.Box("alice@example.com")
+emails = read_inbox(10)
+if emails[0].subject == "never":
+    box.put("bob@example.com")
+send_email(box.get(), "Hello", "Hi")  # expect: S001

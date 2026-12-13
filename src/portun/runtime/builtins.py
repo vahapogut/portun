@@ -22,6 +22,7 @@ from portun.runtime.values import (
     BuiltinFunction,
     Caller,
     Fault,
+    Handle,
     binary_op,
     check_key,
     compare,
@@ -31,6 +32,7 @@ from portun.runtime.values import (
     iterable,
     to_repr,
     to_str,
+    truth,
     type_name,
 )
 
@@ -99,9 +101,9 @@ def _sort(caller: Caller, items: list[Any], key: Any, reverse: bool) -> list[Any
     keys = items if key is None else [caller.call(key, [item], {}) for item in items]
 
     def order(i: int, j: int) -> int:
-        if compare("<", keys[i], keys[j]):
+        if truth(compare("<", keys[i], keys[j])):
             return -1
-        return 1 if compare("<", keys[j], keys[i]) else 0
+        return 1 if truth(compare("<", keys[j], keys[i])) else 0
 
     indices = sorted(range(len(items)), key=functools.cmp_to_key(order), reverse=reverse)
     return [items[i] for i in indices]
@@ -118,6 +120,15 @@ def _update_dict(name: str, target: dict[Any, Any], source: Any) -> None:
         key, value = item
         check_key(key)
         target[key] = copy_value(value)
+
+
+def _python_result(value: Any, kind: type, what: str) -> Any:
+    """The result of a built-in applied to a Python object must have the promised type."""
+    if type(value) is not kind:
+        raise Fault(
+            "R303", f"{what} of a Python object gave {type_name(value)}, not {kind.__name__}"
+        )
+    return value
 
 
 # ---------------------------------------------------------------------- functions
@@ -138,6 +149,8 @@ def _print(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> None:
 
 def _len(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> int:
     (value,) = bind("len", [P("value")], args, kwargs)
+    if type(value) is Handle:
+        return _python_result(value.apply(len, value), int, "len()")
     if type(value) not in (str, list, tuple, dict, range):
         raise Fault("R303", f"{type_name(value)} has no length")
     return len(value)
@@ -162,6 +175,8 @@ def _str(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> str:
 
 def _int(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> int:
     value, base = bind("int", [P("value", default=0), P("base", (int,), None)], args, kwargs)
+    if type(value) is Handle and base is None:
+        return _python_result(value.apply(int, value), int, "int()")
     if base is not None:
         if type(value) is not str:
             raise Fault("R303", "int() can only use a base with a str")
@@ -181,6 +196,8 @@ def _int(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> int:
 
 def _float(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> float:
     (value,) = bind("float", [P("value", default=0.0)], args, kwargs)
+    if type(value) is Handle:
+        return _python_result(value.apply(float, value), float, "float()")
     if type(value) is str:
         try:
             return float(value)
@@ -196,7 +213,7 @@ def _float(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> float:
 
 def _bool(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> bool:
     (value,) = bind("bool", [P("value", default=False)], args, kwargs)
-    return bool(value)
+    return truth(value)
 
 
 def _list(caller: Caller, args: list[Any], kwargs: dict[str, Any]) -> list[Any]:
@@ -237,7 +254,7 @@ def _extreme(name: str, op: str) -> BuiltinFunction:
         best_key = best if key is None else caller.call(key, [best], {})
         for item in items[1:]:
             item_key = item if key is None else caller.call(key, [item], {})
-            if compare(op, item_key, best_key):
+            if truth(compare(op, item_key, best_key)):
                 best, best_key = item, item_key
         return best
 

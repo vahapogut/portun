@@ -1,0 +1,13 @@
+# The demo issue tracker (SPEC §8.4): issues are untrusted, comments are public.
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+extern python "portun_demo.issues":
+    @source(untrusted)
+    def list_issues() -> list[Issue]
+
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None

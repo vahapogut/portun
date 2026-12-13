@@ -40,6 +40,12 @@ class PythonConfig:
     isolation: str = "audit-hook"
 
 
+def declares_pure(declared: tuple[str, ...] | list[str], module: str) -> bool:
+    """Whether ``[python] pure`` allows importing ``module``: it is declared itself, or it is a
+    submodule of a declared package (SPEC §8.2, ADR-0049)."""
+    return any(module == name or module.startswith(name + ".") for name in declared)
+
+
 @dataclass(frozen=True, slots=True)
 class LLMConfig:
     provider: str = "fake"

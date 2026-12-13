@@ -4,6 +4,7 @@
 comment such as ``# expect: S001`` (several codes are separated by commas), and the checker
 must report exactly those codes on exactly those lines. ``l01``-``l13`` are the 13 laundering
 attempts listed in §6.6. ``accept/*.portun`` are useful programs that must pass unchanged.
+``p*`` cases go through Python objects of a pure test module (§8.2).
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ HERE = Path(__file__).parent
 REJECT = sorted((HERE / "reject").glob("*.portun"))
 ACCEPT = sorted((HERE / "accept").glob("*.portun"))
 EXPECT = re.compile(r"#\s*expect:\s*([A-Z0-9, ]+)$")
+PURE = ("portun_test_labels",)
+"""The pure module some programs import (tests/bridge/pylib)."""
 
 
 def expected(source: Source) -> Counter[tuple[str, int]]:
@@ -45,12 +48,12 @@ def test_rejected(path: Path):
     source = Source.from_file(path)
     want = expected(source)
     assert want, "a reject case needs at least one `# expect:` marker"
-    result = check_source(source)
+    result = check_source(source, pure_modules=PURE)
     got = Counter((d.code, d.span.line) for d in result.diagnostics)
     assert got == want, "\n".join(d.message for d in result.diagnostics)
 
 
 @pytest.mark.parametrize("path", ACCEPT, ids=lambda p: p.stem)
 def test_accepted(path: Path):
-    result = check_source(Source.from_file(path))
+    result = check_source(Source.from_file(path), pure_modules=PURE)
     assert [(d.code, d.span.line, d.message) for d in result.diagnostics] == []

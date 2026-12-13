@@ -1,0 +1,27 @@
+# Python objects that only ever hold trusted data keep trusted results, even in a program
+# that also reads untrusted email.
+import portun_test_labels as m
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.http":
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+
+urls = m.Box("https://example.com/digest")
+for email in read_inbox(10):
+    print(email.subject)
+post(urls.get(), "weekly digest")

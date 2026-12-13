@@ -1,8 +1,8 @@
 """The services a running program uses to reach the outside world.
 
 All mutable state of a run lives in the interpreter and in these objects; nothing is global
-(SPEC §10.5). Every default is the safe choice: no extern implementations, no LLM, approvals
-denied, and an audit log kept in memory.
+(SPEC §10.5). Every default is the safe choice: no extern implementations, no pure Python
+modules, no LLM, approvals denied, and an audit log kept in memory.
 """
 
 from __future__ import annotations
@@ -13,11 +13,13 @@ from portun.runtime.approval import ApprovalHandler, DenyAll
 from portun.runtime.audit import AuditSink, MemoryAudit
 from portun.runtime.externs import ExternResolver, NoExterns
 from portun.runtime.llm import LLMProvider, NoLLM
+from portun.runtime.python_bridge import PureModules
 
 
 @dataclass(slots=True)
 class Services:
     externs: ExternResolver = field(default_factory=NoExterns)
+    pure: PureModules = field(default_factory=PureModules)
     llm: LLMProvider = field(default_factory=NoLLM)
     approvals: ApprovalHandler = field(default_factory=DenyAll)
     audit: AuditSink = field(default_factory=MemoryAudit)

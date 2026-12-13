@@ -14,14 +14,19 @@ tests: the CLI never imports this module, and a test makes sure it stays that wa
 from __future__ import annotations
 
 import io
+import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, TextIO
 
+from portun import ast as A
+from portun.checker import analyze_labels
 from portun.declarations import check_declarations
+from portun.diagnostics import Severity
 from portun.driver import STOPPING_ERRORS, CheckResult, RunResult, run_source
 from portun.errors import PortunSecurityError, PortunSyntaxError
 from portun.interpreter import execute
+from portun.labels import BOTTOM, TOP, Label
 from portun.parser import parse
 from portun.resolver import resolve
 from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
@@ -29,6 +34,7 @@ from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import Services
 from portun.runtime.externs import NoExterns
 from portun.runtime.llm import LLMProvider, NoLLM, ScriptedLLM
+from portun.runtime.python_bridge import PureModules
 from portun.runtime.values import Fault
 from portun.source import Source
 
@@ -106,20 +112,37 @@ class ProgramRun:
 
 
 def run_unchecked(
-    source: Source, *, stdout: TextIO | None = None, services: Services | None = None
+    source: Source,
+    *,
+    stdout: TextIO | None = None,
+    services: Services | None = None,
+    handle_label: Label | None = None,
 ) -> RunResult:
     """Run a program **without the label checker** (tests only; never reachable from the CLI).
 
     Name resolution and declarations still run, because the interpreter needs their results;
-    their diagnostics are ignored."""
+    their diagnostics are ignored. The label analysis runs too, but only for the handle label
+    the runtime uses as a floor (ADR-0050); its diagnostics are ignored as well. Passing
+    ``handle_label`` replaces it, to test the runtime's alias groups on their own."""
     try:
         module = parse(source)
     except PortunSyntaxError as error:
         check = CheckResult(source, None, None, [error.diagnostic])
         return RunResult(check, executed=False, diagnostics=check.diagnostics, error=error)
-    resolution = resolve(module, source)
+    services = services if services is not None else Services()
+    resolution = resolve(module, source, services.pure.declared)
     declarations = check_declarations(module, source)
-    check = CheckResult(source, module, resolution, [], declarations)
+    if handle_label is not None:
+        pass
+    elif not any(isinstance(stmt, A.Import) for stmt in module.body):
+        handle_label = BOTTOM
+    else:
+        found = [*resolution.diagnostics, *declarations.diagnostics]
+        if any(d.severity is Severity.ERROR for d in found):
+            handle_label = TOP  # no analysis to rely on: assume the worst
+        else:
+            handle_label = analyze_labels(module, source, resolution, declarations).handle_label
+    check = CheckResult(source, module, resolution, [], declarations, handle_label)
     try:
         execute(
             module,
@@ -128,6 +151,7 @@ def run_unchecked(
             stdout=stdout,
             declarations=declarations,
             services=services,
+            handle_label=handle_label,
         )
     except STOPPING_ERRORS as error:
         return RunResult(check, executed=True, diagnostics=[error.diagnostic], error=error)
@@ -143,8 +167,14 @@ def run_program(
     approvals: Iterable[bool] | ApprovalHandler = (),
     path: str = "main.portun",
     audit_content: bool = False,
+    pure: tuple[str, ...] = (),
+    python_path: Iterable[str | os.PathLike[str]] = (),
+    handle_label: Label | None = None,
 ) -> ProgramRun:
-    """Run ``text`` with fake services and collect what happened."""
+    """Run ``text`` with fake services and collect what happened.
+
+    ``pure`` and ``python_path`` are ``[python] pure`` and ``[python] path``;
+    ``handle_label`` only applies to unchecked runs (:func:`run_unchecked`)."""
     handler: ApprovalHandler = (
         approvals if hasattr(approvals, "decide") else Scripted(approvals)  # type: ignore[arg-type]
     )
@@ -154,12 +184,13 @@ def run_program(
         llm=llm if llm is not None else NoLLM(),
         approvals=handler,
         audit=audit,
+        pure=PureModules(pure, python_path),
     )
     out = io.StringIO()
     source = Source(text, path=path)
     if check:
         result = run_source(source, stdout=out, services=services)
     else:
-        result = run_unchecked(source, stdout=out, services=services)
+        result = run_unchecked(source, stdout=out, services=services, handle_label=handle_label)
     requests = list(getattr(handler, "requests", []))
     return ProgramRun(result, out.getvalue(), requests, audit.entries, world)
