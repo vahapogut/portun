@@ -224,7 +224,7 @@ _SYSTEM_PATHS: Final = (
 def bubblewrap_command(bwrap: str, argv: list[str], roots: Iterable[str]) -> list[str]:
     """The sandbox: every namespace new (so no network), no capabilities, no environment, a
     fresh ``/proc``, ``/dev`` and ``/tmp``, and read-only binds of the system libraries and
-    ``roots``. Nothing is writable; the home directory is not there at all."""
+    ``roots``. Nothing is writable; of the home directory, only what ``roots`` names is there."""
     command = [
         bwrap,
         "--unshare-all",

@@ -362,11 +362,19 @@ except OSError:
 print(json.dumps({
     "env": sorted(os.environ),
     "interfaces": sorted(name for _, name in socket.if_nameindex()),
-    "home": os.path.exists(home),
+    "home": sorted(os.listdir(home)) if os.path.isdir(home) else None,
     "writable": writable,
     "tmp": os.listdir("/tmp"),
 }))
 """
+
+
+def only_ways_to_roots(directory: str, entries: list[str] | None, roots: list[str]) -> list[str]:
+    """Entries of ``directory`` seen in the sandbox that do not lead to a bound root.
+
+    bubblewrap creates the parent directories of every bind, so a project inside the home
+    directory makes an empty skeleton of it appear; anything else would be a leak."""
+    return [e for e in entries or [] if not any(r.startswith(f"{directory}/{e}") for r in roots)]
 
 
 @pytest.mark.skipif(not REQUIRED and not bubblewrap_works(), reason="bubblewrap is not usable here")
@@ -381,9 +389,9 @@ def test_the_sandbox_has_no_network_no_environment_no_home_and_no_writes():
     found = json.loads(subprocess.run(command, check=True, capture_output=True).stdout)
     assert set(found["env"]) <= {"PATH", "LANG", "LC_CTYPE", "PWD"}
     assert found["interfaces"] == ["lo"]
-    assert found["home"] is False
+    assert only_ways_to_roots(str(Path.home()), found["home"], roots) == []
     assert found["writable"] is False
     # /tmp is a fresh, empty tmpfs; only roots that live under /tmp (a venv there) appear.
     tmp = "/tmp"  # noqa: S108 - the path inside the sandbox, not a file we create
-    assert [n for n in found["tmp"] if not any(r.startswith(f"{tmp}/{n}") for r in roots)] == []
+    assert only_ways_to_roots(tmp, found["tmp"], roots) == []
     assert not (PYLIB / "written-by-the-sandbox").exists()

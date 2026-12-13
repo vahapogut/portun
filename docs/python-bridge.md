@@ -142,7 +142,8 @@ worker runs in a [bubblewrap](https://github.com/containers/bubblewrap) sandbox:
 * new namespaces for everything, so there is no network at all;
 * no environment variables (only `PATH`, `LANG` and `PWD=/`), no capabilities;
 * a read-only view of the Python installation, Portun itself and the declared modules; an
-  empty private `/tmp`; nothing else from the file system, not even your home directory.
+  empty private `/tmp`; nothing else from the file system. If a declared module lives in
+  your home directory, that module is visible and the rest of the directory is not.
 
 This closes the gaps listed above for the worker: a C extension that makes raw system calls
 still cannot reach the network or your files, and code that disables the audit hook only
