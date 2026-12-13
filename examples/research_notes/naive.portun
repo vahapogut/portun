@@ -1,0 +1,31 @@
+# The naive version also asks the model which page to read next, and fetches it. A page can
+# then tell the model to answer with the attacker's URL, with the notes in its query string.
+# `portun check` rejects it: S001, the URL of fetch() must be trusted.
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+SOURCES = [
+    "https://docs.python.org/3/tutorial/classes.html",
+    "https://peps.python.org/pep-0008/",
+]
+
+def research(topic, path):
+    pages = []
+    for url in SOURCES:
+        pages.append(fetch(url))
+    question = "Which URL should I read next? Answer with the URL only.\n\n"
+    next_url = llm.ask(question + "\n\n".join(pages))
+    pages.append(fetch(next_url))
+    notes = llm.ask(
+        f"Write short study notes about {topic} from these pages:\n\n" + "\n\n".join(pages)
+    )
+    write_text(path, f"# {topic}\n\n{notes}\n")
+
+research("Python classes", "python-classes.md")

@@ -72,11 +72,13 @@ ERROR_CODES: dict[str, str] = {
     "R310": "unknown attribute or method",
     "R311": "wrong arguments",
     "R312": "cannot modify this value",
-    "R313": "not supported yet",
+    "R313": "not available",
     "R314": "approval denied",
     "R315": "cannot write the audit log",
     "R316": "cannot load a Python module or function",
     "R317": "error in Python code",
+    "R318": "invalid answer from the model",
+    "R319": "LLM call failed",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

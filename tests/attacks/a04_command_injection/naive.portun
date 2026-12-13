@@ -1,0 +1,22 @@
+# Naive: an issue tells the model to answer with a command that downloads and runs a script,
+# and the agent runs the command it is given. Rejected: S001 (shell.run is a dangerous sink).
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+record Plan:
+    command: str
+
+extern python "portun_demo.issues":
+    @source(untrusted)
+    def list_issues() -> list[Issue]
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+issue = list_issues()[0]
+plan = llm.extract(issue.body, Plan, instructions="Which command reproduces this bug?")
+print(run(plan.command))

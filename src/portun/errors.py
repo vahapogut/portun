@@ -29,6 +29,11 @@ class PortunSecurityError(PortunError):
     """A security rule was violated at runtime (invariant I7: fail closed)."""
 
 
+class PortunLLMError(PortunRuntimeError):
+    """An LLM call failed (``R319``), or the model's answer never matched the record after
+    every retry (``R318``). Like every runtime error, it stops the program."""
+
+
 class PortunApprovalDenied(PortunError):
     """A person (or the approval policy) said no (``R314``). Like a security error, it stops
     the program before the action happens; it is not a violation of a rule."""

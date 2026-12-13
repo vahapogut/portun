@@ -1,0 +1,29 @@
+# Naive: the model fills a record field with a path chosen by the attacker, and the agent
+# writes where the record says. Rejected: S001 (the path is a trusted[str]).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Request:
+    invoice_id: str
+    path: str
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+for email in read_inbox(20):
+    req = llm.extract(email.body, Request)
+    write_text(req.path, f"Invoice {req.invoice_id} requested by {email.sender}")

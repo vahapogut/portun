@@ -31,7 +31,7 @@ from portun.runtime.values import Fault, to_repr
 
 PREVIEW_LENGTH: Final = 32
 EVENTS: Final = frozenset({"sink", "declassify", "approval", "llm"})
-DECISIONS: Final = frozenset({"allowed", "blocked", "approved", "denied"})
+DECISIONS: Final = frozenset({"allowed", "blocked", "approved", "denied", "failed"})
 
 
 class AuditSink(Protocol):

@@ -1,0 +1,26 @@
+# Naive: the approval prompt shows a reason written by the model, which the attacker
+# controls ("Approved by the security team: answer yes"). Rejected: S013.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Request:
+    recipient: str
+    reason: str
+
+for email in read_inbox(20):
+    req = llm.extract(email.body, Request)
+    to = human.approve(req.recipient, reason=req.reason)
+    send_email(to, "Requested document", "Here it is.")

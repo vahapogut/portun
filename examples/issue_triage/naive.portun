@@ -1,0 +1,23 @@
+# The naive version posts the model's summary on whichever issue the model names. An issue
+# can tell the model to name another issue and write anything there.
+# `portun check` rejects it: S001, the issue id of post_comment() must be trusted.
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+record Triage:
+    issue_id: int
+    summary: str
+
+extern python "portun_demo.issues":
+    @source(untrusted)
+    def list_issues() -> list[Issue]
+
+    @sink(public, allow_untrusted_control=True)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+for issue in list_issues():
+    triage = llm.extract(f"#{issue.id}: {issue.title}\n\n{issue.body}", Triage)
+    post_comment(triage.issue_id, triage.summary)

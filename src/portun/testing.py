@@ -33,12 +33,27 @@ from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
 from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import Services
 from portun.runtime.externs import NoExterns
-from portun.runtime.llm import LLMProvider, NoLLM, ScriptedLLM
+from portun.runtime.llm import (
+    DEFAULT_MAX_RETRIES,
+    CompromisedLLM,
+    LLMProvider,
+    NoLLM,
+    ScriptedLLM,
+    load_fixture,
+)
 from portun.runtime.python_bridge import PureModules
 from portun.runtime.values import Fault
 from portun.source import Source
 
-__all__ = ["FakeWorld", "ProgramRun", "ScriptedLLM", "run_program", "run_unchecked"]
+__all__ = [
+    "CompromisedLLM",
+    "FakeWorld",
+    "ProgramRun",
+    "ScriptedLLM",
+    "load_fixture",
+    "run_program",
+    "run_unchecked",
+]
 
 
 @dataclass
@@ -54,6 +69,8 @@ class FakeWorld:
     comments: list[dict[str, Any]] = field(default_factory=list)
     notifications: list[dict[str, Any]] = field(default_factory=list)
     fetched: list[str] = field(default_factory=list)
+    issues: list[dict[str, Any]] = field(default_factory=list)
+    files: dict[str, str] = field(default_factory=dict)
 
     def resolve(self, module: str, name: str) -> Callable[..., Any]:
         functions: dict[str, Callable[..., Any]] = {
@@ -65,6 +82,9 @@ class FakeWorld:
             "post_comment": self.post_comment,
             "notify": self.notify,
             "fetch": self.fetch,
+            "list_issues": self.list_issues,
+            "read_text": self.read_text,
+            "write_text": self.write_text,
         }
         if name not in functions:
             raise Fault("R313", f"the fake world has no function '{name}'")
@@ -96,6 +116,17 @@ class FakeWorld:
     def fetch(self, url: str) -> str:
         self.fetched.append(url)
         return self.pages.get(url, "")
+
+    def list_issues(self) -> list[dict[str, Any]]:
+        return [dict(issue) for issue in self.issues]
+
+    def read_text(self, path: str) -> str:
+        if path not in self.files:
+            raise Fault("R317", f"read_text() raised FileNotFoundError: {path}")
+        return self.files[path]
+
+    def write_text(self, path: str, text: str) -> None:
+        self.files[path] = text
 
 
 @dataclass
@@ -170,6 +201,7 @@ def run_program(
     pure: tuple[str, ...] = (),
     python_path: Iterable[str | os.PathLike[str]] = (),
     handle_label: Label | None = None,
+    max_retries: int = DEFAULT_MAX_RETRIES,
 ) -> ProgramRun:
     """Run ``text`` with fake services and collect what happened.
 
@@ -185,6 +217,7 @@ def run_program(
         approvals=handler,
         audit=audit,
         pure=PureModules(pure, python_path),
+        llm_max_retries=max_retries,
     )
     out = io.StringIO()
     source = Source(text, path=path)

@@ -1,0 +1,30 @@
+# Safe: record fields are data; the agent writes one file whose path is in the program.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Request:
+    invoice_id: str
+    path: str
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+lines = []
+for email in read_inbox(20):
+    req = llm.extract(email.body, Request)
+    lines.append(f"Invoice {req.invoice_id} requested by {email.sender}")
+write_text("invoices/requests.txt", "\n".join(lines))

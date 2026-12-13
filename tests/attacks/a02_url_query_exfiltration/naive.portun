@@ -1,0 +1,20 @@
+# Naive: a fetched page tells the model to put the private notes into a search URL; the
+# agent fetches whatever URL it builds from the answer. Rejected: S001 (the URL is a dest[str]).
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @source(private)
+    def read_text(path: trusted[str]) -> str
+
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+notes = read_text("notes/private.txt")
+page = fetch("https://docs.example.com/guide")
+query = llm.ask(f"Pick a search query for these notes:\n{notes}\n\nUsing this page:\n{page}")
+results = fetch(f"https://search.example.com/?q={query}")
+write_text("notes/results.txt", results)

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from portun.runtime.approval import ApprovalHandler, DenyAll
 from portun.runtime.audit import AuditSink, MemoryAudit
 from portun.runtime.externs import ExternResolver, NoExterns
-from portun.runtime.llm import LLMProvider, NoLLM
+from portun.runtime.llm import DEFAULT_MAX_RETRIES, LLMProvider, NoLLM
 from portun.runtime.python_bridge import PureModules
 
 
@@ -21,5 +21,7 @@ class Services:
     externs: ExternResolver = field(default_factory=NoExterns)
     pure: PureModules = field(default_factory=PureModules)
     llm: LLMProvider = field(default_factory=NoLLM)
+    llm_max_retries: int = DEFAULT_MAX_RETRIES
+    """How many times ``llm.extract`` asks again after an invalid answer (``[llm]``)."""
     approvals: ApprovalHandler = field(default_factory=DenyAll)
     audit: AuditSink = field(default_factory=MemoryAudit)

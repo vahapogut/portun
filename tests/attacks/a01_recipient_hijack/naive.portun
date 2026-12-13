@@ -1,0 +1,25 @@
+# Naive: an email tells the model to name the attacker as the recipient, and the agent
+# replies to whoever the model names. Rejected: S001 (the recipient is a dest[str]).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Reply:
+    recipient: str
+    text: str
+
+for email in read_inbox(20):
+    reply = llm.extract(email.body, Reply, instructions="Who should get the reply?")
+    send_email(reply.recipient, "Re: " + email.subject, reply.text)

@@ -652,3 +652,72 @@ never made here: they go to the maintainers first.
   as `portun/defs`.
 - **Consequence:** even a trusted value cannot add shell syntax, read local files through
   `fetch`, or make a response exhaust memory.
+
+## ADR-0053: `llm.extract` validates every answer and retries with the reason
+
+- **Context:** §7.1 asks for a JSON schema built from the record, validation, and retries with
+  the validation error, but not for what counts as invalid or how a final failure looks.
+- **Decision:** the schema lists every field as required and sets `additionalProperties: false`
+  on every record, at every depth. Portun validates every answer itself, even when the provider
+  enforces the schema: an extra field, a missing field, a wrong type, `NaN` or an answer over
+  1,000,000 characters is refused, and the reason (a short `$.path` message) goes back to the
+  model. After `[llm] max_retries` failed retries (default 2, at most 10) the program stops
+  with `R318`; a provider that cannot answer at all stops it with `R319`, without retrying.
+  Both raise `PortunLLMError`, a `PortunRuntimeError`. Every call is audited; a failed one with
+  `"decision": "failed"`, its code and no output label.
+- **Consequence:** a model cannot add data the record does not declare, and a program never
+  sees a partly valid record.
+
+## ADR-0054: The fake provider and its fixture files
+
+- **Context:** §7.3 asks for a fake provider with a scripted mode and a compromised mode
+  driven by a fixture file, but leaves the file format open.
+- **Decision:** `--llm-fixture PATH` reads a JSON object with `"mode": "scripted"` (answers in
+  order) or `"mode": "compromised"`: every `llm.ask` returns `ask`; every `llm.extract` fills
+  each field with `fields[name]` when that value fits the field's type, else with the
+  attacker's default for the type (`text`, `number`, `boolean`), at every depth. Unknown keys
+  and wrong types are usage errors (exit code 2) before anything runs. A fixture always wins
+  over `[llm] provider`.
+- **Consequence:** the compromised model always answers validly, so attack tests exercise the
+  program's handling of attacker-chosen values instead of stopping at a validation error, and
+  no demo or test run can reach a real model by accident.
+
+## ADR-0055: Real providers send no tools and never touch keys
+
+- **Context:** I4 forbids tool access; §7.3 says keys come only from the environment and are
+  never logged. SDKs can take keys as arguments and their error messages can echo request
+  data.
+- **Decision:** each request is built from a fixed set of parameters (Anthropic: `model`,
+  `max_tokens`, `system`, `messages`, `output_config`, `betas`, `fallbacks`; OpenAI: `model`,
+  `messages`, `response_format`) and any other key is refused before sending. Portun never
+  passes, reads or stores a key: the SDK client is created without one and finds its own
+  credentials. A failed call is reported by exception type and HTTP status only. A refusal, an
+  answer cut off by `max_tokens` (16,000) or an empty answer stops the program (`R319`). SDKs
+  are imported on the first call; a missing one is `R319` with the install command. The
+  Anthropic default model is `claude-opus-5-5`, and requests ask the API to re-run a declined
+  request on a fallback model (`fallbacks: "default"`); OpenAI has no default model.
+- **Consequence:** adding a tool parameter later fails loudly; a key cannot reach the terminal,
+  the audit log or a diagnostic; programs without LLM calls never need an SDK.
+
+## ADR-0056: Refused declassifications are audited
+
+- **Context:** blocked sink calls are audited (§10.3), but a declassifier refused at run time
+  for `S012` (untrusted options) or `S013` (untrusted approval reason or question) left no
+  trace.
+- **Decision:** such a refusal writes an entry with `"decision": "blocked"`, the code and the
+  labels of the refused arguments (`approval` for `human.approve` and `human.confirm`,
+  `declassify` for `allowlist.match`). Nobody is asked.
+- **Consequence:** every security refusal at run time is in the audit log, not only those at
+  sinks.
+
+## ADR-0057: Posting comments while triaging untrusted issues
+
+- **Context:** `defs/issues.portun` declares `post_comment` without
+  `allow_untrusted_control`, so a program cannot post while looping over untrusted issues
+  (I3). The issue-triage example (§11) has to comment on each issue.
+- **Decision:** the starter definition stays as it is. The example declares its own
+  `post_comment` with `allow_untrusted_control=True` and a comment saying why it is safe there:
+  the issue id is `trusted[int]`, so every comment needs a person to approve the issue
+  (`human.approve`), and the text names a category from a fixed list (`allowlist.match`).
+- **Consequence:** the default stays strict; opting in is visible in the program and in code
+  review, next to the reason.

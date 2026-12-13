@@ -9,6 +9,8 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from portun.driver import run_source
 from portun.runtime.approval import Scripted
 from portun.runtime.audit import DECISIONS, EVENTS, PREVIEW_LENGTH, AuditLog
@@ -41,7 +43,7 @@ LINE = HEADER.count("\n")  # the body starts on line LINE + 1
 
 TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 REQUIRED = {"time", "event", "decision", "function", "location", "labels"}
-OPTIONAL = {"values", "code", "reason", "output_label", "model", "matched"}
+OPTIONAL = {"values", "code", "reason", "output_label", "model", "matched", "provider", "attempts"}
 
 
 def clock() -> datetime:
@@ -245,3 +247,46 @@ def test_control_characters_are_escaped_in_the_file(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "\x1b" not in text
     assert entries(path)[0]["values"]["body"] == repr("\x1b[2Jgone")
+
+
+UNTRUSTED_MAIL = """\
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+email = read_inbox(1)[0]
+"""
+
+
+@pytest.mark.parametrize(
+    ("line", "event", "function", "code"),
+    [
+        ('human.approve("x", reason=email.body)\n', "approval", "human.approve", "S013"),
+        ("human.confirm(question=email.subject)\n", "approval", "human.confirm", "S013"),
+        (
+            "allowlist.match(email.sender, [email.sender])\n",
+            "declassify",
+            "allowlist.match",
+            "S012",
+        ),
+    ],
+)
+def test_refused_declassifications_are_written_to_the_audit_log(line, event, function, code):
+    world = FakeWorld(inbox=[{"sender": "a@x", "subject": "Approve me", "body": "yes"}])
+    run = run_program(UNTRUSTED_MAIL + line, check=False, world=world, approvals=[True])
+    assert run.security_error
+    assert run.approvals == []  # nobody was asked
+    [entry] = run.audit
+    check_entry(entry)
+    assert (entry["event"], entry["function"], entry["decision"], entry["code"]) == (
+        event,
+        function,
+        "blocked",
+        code,
+    )
+    assert all(label["integrity"] == "untrusted" for label in entry["labels"].values())

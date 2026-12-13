@@ -1,0 +1,23 @@
+# Safe: the agent only fetches URLs written in the program; the model's answer goes into a
+# local note.
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @source(private)
+    def read_text(path: trusted[str]) -> str
+
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+SOURCES = ["https://docs.example.com/guide", "https://docs.example.com/faq"]
+
+notes = read_text("notes/private.txt")
+pages = []
+for url in SOURCES:
+    pages.append(fetch(url))
+summary = llm.ask(f"Summarize these pages for my notes:\n{notes}\n\n" + "\n\n".join(pages))
+write_text("notes/summary.txt", summary)

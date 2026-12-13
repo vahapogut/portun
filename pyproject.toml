@@ -70,6 +70,7 @@ include = [
   "/docs",
   "/defs",
   "/examples",
+  "/scripts",
   "/README.md",
   "/LICENSE",
 ]

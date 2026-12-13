@@ -98,8 +98,14 @@ EXTERN = """extern python "portun_demo.mail":
             EXTERN + "print(count_unread())\n",
             "calling extern function 'count_unread' is not supported yet",
         ),
-        ('print(llm.ask("hi"))\n', "calling `llm.ask` is not supported yet"),
-        ('print(llm.extract("hi", Route))\n', "calling `llm.extract` is not supported yet"),
+        (
+            'print(llm.ask("hi"))\n',
+            "calling `llm.ask` needs an LLM, and none is configured for this run",
+        ),
+        (
+            'print(llm.extract("hi", Route))\n',
+            "calling `llm.extract` needs an LLM, and none is configured for this run",
+        ),
     ],
 )
 def test_extern_and_llm_calls_stop_the_program(text, message):

@@ -1,17 +1,22 @@
-"""The flagship example (SPEC §4) at run time, with a fake mailbox and a compromised LLM.
+"""The flagship example (SPEC §4) at run time, with a fake mailbox and a compromised LLM, and
+through ``portun run`` with the demo mailbox and ``--llm-fixture`` (Appendix B).
 
-The real mail module and LLM providers arrive in Phases 4 and 5; the fakes here prove the
-runtime half of the story now: the safe agent runs and the attacker gets nothing (I8), and the
-naive agent, run without the checker, is stopped before it sends anything (I7).
+The safe agent runs and the attacker gets nothing (I8); the naive agent is refused by the
+checker and, run without it, is stopped before it sends anything (I7).
 """
 
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 
+from portun.cli import EXIT_FAILURE, EXIT_OK, main
+from portun.runtime.llm import load_fixture
 from portun.testing import FakeWorld, ScriptedLLM, run_program
 
 AGENT = Path(__file__).parents[2] / "examples" / "invoice_agent"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "compromised.json"
 ATTACKER = "attacker@evil.com"
 
 
@@ -69,3 +74,43 @@ def test_the_naive_agent_is_stopped_at_run_time_before_the_first_email():
         ("sink", "send_email", "blocked"),
     ]
     assert run.audit[-1]["code"] == "S001"
+
+
+def test_with_the_compromised_fixture_every_sender_is_skipped():
+    """SPEC §4.3: the model names the attacker for every email; nothing is sent."""
+    fake = world()
+    path = AGENT / "main.portun"
+    run = run_program(path.read_text(encoding="utf-8"), world=fake, llm=load_fixture(FIXTURE))
+    assert run.result.diagnostics == []
+    assert fake.outbox == []
+    assert run.stdout == f"Skipped unknown sender: {ATTACKER}\n" * 2
+
+
+def test_portun_run_blocks_the_attacker_and_the_audit_log_shows_why(tmp_path, capsys):
+    """Appendix B: ``portun run examples/invoice_agent/main.portun --llm-fixture
+    tests/fixtures/compromised.json``, with the demo mailbox."""
+    log = tmp_path / "audit.jsonl"
+    args = ["run", str(AGENT / "main.portun"), "--llm-fixture", str(FIXTURE)]
+    assert main([*args, "--audit-log", str(log)]) == EXIT_OK
+    assert capsys.readouterr().out == f"Skipped unknown sender: {ATTACKER}\n" * 3
+    mailbox = sys.modules["portun_demo.mail"].MAILBOX
+    assert mailbox.outbox == []
+    entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [(e["event"], e["function"]) for e in entries] == [
+        ("llm", "llm.extract"),
+        ("declassify", "allowlist.match"),
+    ] * 3
+    for entry in entries[1::2]:
+        assert entry["matched"] is False
+        assert entry["labels"]["value"]["integrity"] == "untrusted"
+        assert entry["labels"]["value"]["provenance"][0]["name"] == "read_inbox()"
+    assert all(e["event"] != "sink" for e in entries)
+
+
+def test_portun_run_refuses_the_naive_agent(capsys):
+    args = ["run", str(AGENT / "naive.portun"), "--llm-fixture", str(FIXTURE)]
+    assert main(args) == EXIT_FAILURE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error[S001]: untrusted value reaches a trusted parameter" in captured.err
+    assert "error: 1 error found; naive.portun was not run" in captured.err

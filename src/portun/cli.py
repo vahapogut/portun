@@ -13,9 +13,12 @@ never be a flag, environment variable or configuration option that skips the che
 
 ``portun run`` writes every sink call, declassification, approval and LLM call to an audit log
 (I5, SPEC §10.3) and asks a person on the terminal for approvals; without a terminal every
-approval is denied (ADR-0044). Extern modules are imported normally; the pure modules listed in
-``portun.toml`` are imported inside the pure-call window (SPEC §8, invariant I6). Both commands
-take ``[python] pure`` from the same configuration, so the checker and the runtime agree.
+approval is denied (ADR-0044). LLM calls go to the fake provider when ``--llm-fixture`` is given
+(never a real model then), else to ``[llm] provider``; API keys only come from the environment
+and are never read by Portun itself (ADR-0055). Extern modules are imported normally; the pure
+modules listed in ``portun.toml`` are imported inside the pure-call window (SPEC §8, invariant
+I6). Both commands take ``[python] pure`` from the same configuration, so the checker and the
+runtime agree.
 """
 
 from __future__ import annotations
@@ -40,6 +43,8 @@ from portun.driver import check_source, run_source
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
 from portun.runtime.context import Services
+from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
+from portun.runtime.providers import AnthropicProvider, OpenAIProvider
 from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source, display_path
 
@@ -103,6 +108,21 @@ def _audit_path(args: argparse.Namespace, program: Path, config: Config) -> Path
     if config.root is not None and config.audit.log is not None:
         return config.root / config.audit.log
     return program.parent / DEFAULT_AUDIT_LOG
+
+
+def _llm(args: argparse.Namespace, config: Config) -> LLMProvider:
+    """``--llm-fixture`` (the fake provider), else ``[llm] provider``. A fixture always wins,
+    so a test run never reaches a real model."""
+    if args.llm_fixture is not None:
+        try:
+            return load_fixture(Path(args.llm_fixture))
+        except FixtureError as exc:
+            raise _UsageError(str(exc)) from exc
+    if config.llm.provider == "anthropic":
+        return AnthropicProvider(config.llm.model)
+    if config.llm.provider == "openai":
+        return OpenAIProvider(config.llm.model)
+    return NoLLM()
 
 
 def _approvals(mode: str) -> ApprovalHandler:
@@ -172,6 +192,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     try:
         source = _read(path)
         config = _validate_config(path)
+        llm = _llm(args, config)
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -182,6 +203,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         approvals=_approvals(args.approvals),
         audit=audit,
         pure=PureModules(config.python.pure, paths),
+        llm=llm,
+        llm_max_retries=config.llm.max_retries,
     )
     try:
         result = run_source(source, stdout=sys.stdout, services=services)
@@ -251,6 +274,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("interactive", "deny"),
         default="interactive",
         help="ask on the terminal (denied without one), or deny every approval",
+    )
+    run_cmd.add_argument(
+        "--llm-fixture",
+        metavar="PATH",
+        help="answer every LLM call with the fake provider described by this JSON file "
+        "(scripted or compromised); no real model is called",
     )
     run_cmd.set_defaults(handler=_cmd_run)
 

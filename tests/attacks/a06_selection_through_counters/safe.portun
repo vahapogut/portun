@@ -1,0 +1,26 @@
+# Safe: the count only appears in the body of a report to a fixed address.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Flag:
+    urgent: bool
+
+n = 0
+for email in read_inbox(20):
+    flag = llm.extract(email.body, Flag)
+    if flag.urgent:
+        n = n + 1
+send_email("me@example.com", "Urgent mail", f"{n} urgent emails today.")

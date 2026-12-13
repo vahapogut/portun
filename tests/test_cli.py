@@ -130,7 +130,14 @@ def _run_parser() -> argparse.ArgumentParser:
 
 def test_run_has_no_option_to_skip_the_check():
     options = {opt for action in _run_parser()._actions for opt in action.option_strings}
-    assert options == {"-h", "--help", "--audit-log", "--audit-content", "--approvals"}
+    assert options == {
+        "-h",
+        "--help",
+        "--audit-log",
+        "--audit-content",
+        "--approvals",
+        "--llm-fixture",
+    }
 
 
 @pytest.mark.parametrize("flag", ["--no-check", "--skip-check", "--unsafe"])

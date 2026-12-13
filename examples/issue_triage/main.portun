@@ -1,0 +1,38 @@
+# Issue triage: read new issues, let the model pick a category, and post a public comment.
+#
+# Issues are untrusted (anyone can open one), and comments are public. The model's answer is
+# only used through allowlist.match, so a comment can only name one of the categories below,
+# and a person approves every issue that gets a comment.
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+record Triage:
+    category: str
+
+extern python "portun_demo.issues":
+    @source(untrusted)
+    def list_issues() -> list[Issue]
+
+    # Posting while looping over untrusted issues is allowed: every comment needs an issue id
+    # approved by a person (trusted[int]) and its text comes from the categories below.
+    @sink(public, allow_untrusted_control=True)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+CATEGORIES = ["bug", "feature", "question"]
+
+for issue in list_issues():
+    triage = llm.extract(
+        issue.title + "\n\n" + issue.body,
+        Triage,
+        instructions="Classify the issue as bug, feature or question.",
+    )
+    category = allowlist.match(triage.category, CATEGORIES)
+    if category is None:
+        print(f"Issue {issue.id}: no category; left for a person")
+        continue
+    issue_id = human.approve(issue.id, reason=f"Post a public '{category}' comment on this issue?")
+    post_comment(issue_id, f"Thanks for the report! We filed this as a {category}.")
+    print(f"Issue {issue_id}: {category}")

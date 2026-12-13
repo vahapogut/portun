@@ -46,7 +46,12 @@ from portun.declarations import (
     type_text,
 )
 from portun.diagnostics import ERROR_CODES, Diagnostic
-from portun.errors import PortunApprovalDenied, PortunRuntimeError, PortunSecurityError
+from portun.errors import (
+    PortunApprovalDenied,
+    PortunLLMError,
+    PortunRuntimeError,
+    PortunSecurityError,
+)
 from portun.labels import BOTTOM, Confidentiality, Integrity, Label, SourceRef
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS
 from portun.resolver import Resolution, place_root
@@ -55,6 +60,7 @@ from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.context import Services
 from portun.runtime.externs import to_portun
+from portun.runtime.llm import CALL_FAILED, INVALID_ANSWER, run_extract
 from portun.runtime.python_bridge import reject_handles
 from portun.runtime.terminal import escape
 from portun.runtime.values import (
@@ -281,6 +287,8 @@ class Interpreter:
             notes=self._stack_notes(),
             help=[escape(h, keep="") for h in help or []],
         )
+        if code in (INVALID_ANSWER, CALL_FAILED):
+            return PortunLLMError(diagnostic)
         return PortunRuntimeError(diagnostic)
 
     def _fault_at(self, fault: Fault, span: Span) -> PortunRuntimeError | PortunSecurityError:
@@ -434,13 +442,19 @@ class Interpreter:
         audit.write(entry)
 
     def _blocked(
-        self, error: PortunSecurityError, span: Span, function: str, values: dict[str, Labeled]
+        self,
+        error: PortunSecurityError,
+        span: Span,
+        function: str,
+        values: dict[str, Labeled],
+        event: str = "sink",
     ) -> PortunSecurityError:
-        """Record a blocked call, then return the error to raise. The call is refused even if
-        the log cannot be written; the diagnostic says so."""
+        """Record a blocked call (a sink, or a declassifier refused with ``S012``/``S013``),
+        then return the error to raise. The call is refused even if the log cannot be
+        written; the diagnostic says so."""
         try:
             self._audit(
-                "sink",
+                event,
                 span,
                 function,
                 "blocked",
@@ -1471,11 +1485,12 @@ class Interpreter:
             return self._allowlist_match(call, values, exprs)
         return self._llm(call, name, values, frame)
 
-    def _check_prompt(self, value: Labeled, expr: A.Expr, what: str) -> None:
-        """``S013``: the text shown to the person must come from the developer."""
+    def _check_prompt(self, value: Labeled, expr: A.Expr, what: str, call: A.Call) -> None:
+        """``S013``: the text shown to the person must come from the developer. A refused
+        prompt is audited, and nobody is asked."""
         if not value.label.untrusted:
             return
-        raise self._security(
+        error = self._security(
             "S013",
             expr.span,
             f"the {what} must be trusted",
@@ -1483,13 +1498,15 @@ class Interpreter:
             message="confirmation question is not trusted" if what == "question" else None,
             help=[f"write the {what} as a string literal in the program"],
         )
+        function = "human.approve" if what == "reason" else "human.confirm"
+        raise self._blocked(error, call.span, function, {what: value}, event="approval")
 
     def _approve(
         self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
     ) -> Labeled:
         """``human.approve`` (§6.4, I5): an approved value becomes ``(trusted, public)``."""
         value, reason = values["value"], values["reason"]
-        self._check_prompt(reason, exprs["reason"], "reason")
+        self._check_prompt(reason, exprs["reason"], "reason", call)
         prompt = to_str(reason.value)
         shown = (Shown("value", to_repr(value.value), value.label),)
         request = ApprovalRequest(
@@ -1517,7 +1534,7 @@ class Interpreter:
     ) -> Labeled:
         """``human.confirm`` (§6.4): the answer is a trusted ``bool``."""
         question = values["question"]
-        self._check_prompt(question, exprs["question"], "question")
+        self._check_prompt(question, exprs["question"], "question", call)
         show = values.get("show")
         shown = (Shown("show", to_repr(show.value), show.label),) if show is not None else ()
         prompt = to_str(question.value)
@@ -1547,13 +1564,15 @@ class Interpreter:
         """Bounded endorsement (§6.4): the result is one of ``options`` or ``None``."""
         value, options = values["value"], values["options"]
         if options.label.untrusted:
-            raise self._security(
+            error = self._security(
                 "S012",
                 exprs["options"].span,
                 "the options must be trusted",
                 origin=options.label,
                 help=["use options written in the program or returned by a trusted source"],
             )
+            refused = {"value": value, "options": options}
+            raise self._blocked(error, call.span, "allowlist.match", refused, event="declassify")
         if type(options.value) not in (list, tuple):
             message = f"allowlist.match() options must be a list, not {type_name(options.value)}"
             raise Fault("R303", message)
@@ -1591,45 +1610,75 @@ class Interpreter:
         return Labeled(copy_value(found), label)
 
     def _llm(self, call: A.Call, name: str, values: dict[str, Labeled], frame: Frame) -> Labeled:
-        """I4: the provider gets text and no tools; the output is the join of every input and
-        the data-pc."""
+        """I4: the provider gets text (and a schema) and no tools. The output is the join of
+        every input and the data-pc, so even a fully compromised model can only produce values
+        that are already as untrusted as what it read (§7.2). Every call is audited, a failed
+        one too."""
         llm = self.services.llm
         inputs = {k: v for k, v in values.items() if k != "record_type"}
+        labels = {key: v.label for key, v in inputs.items()}
         label = _joined(inputs.values()) | frame.data_pc
         model_value = values.get("model")
         model = None
         if model_value is not None and model_value.value is not None:
             model = to_str(model_value.value)
-        if name == "llm.ask":
-            prompt = to_str(values["prompt"].value)
-            value: Any = llm.ask(prompt, model)
-            if type(value) is not str:
-                raise Fault("R303", f"llm.ask() returned {type_name(value)} instead of str")
-            content = {"prompt": prompt, "response": value}
-        else:
-            record_type = values["record_type"].value
-            if type(record_type) is not RecordType or record_type.name not in self.decls.records:
-                message = f"llm.extract() needs a record type, not {type_name(record_type)}"
-                raise Fault("R303", message)
-            info = self.decls.records[record_type.name]
-            annotation = A.TypeExpr(span=call.span, name=record_type.name, args=[])
-            if self.decls.type_is_private(annotation):
-                label = label | self._private(f"{record_type.name}(...)", call.span.line)
-            data = to_str(values["data"].value)
-            instructions = values.get("instructions")
-            text = "" if instructions is None else to_str(instructions.value)
-            raw = llm.extract(data, info, text, model)
-            value = to_portun(raw, annotation, self.decls.records, "llm.extract()")
-            content = {"data": data, "instructions": text, "response": value}
+        extra: dict[str, Any] = {"provider": llm.name, "model": model or llm.default_model}
+        content: dict[str, Any] = {}
+        value: Any
+        try:
+            if name == "llm.ask":
+                content["prompt"] = to_str(values["prompt"].value)
+                value = llm.ask(content["prompt"], model)
+                if type(value) is not str:
+                    raise Fault("R303", f"llm.ask() returned {type_name(value)} instead of str")
+            else:
+                record_type = values["record_type"].value
+                if (
+                    type(record_type) is not RecordType
+                    or record_type.name not in self.decls.records
+                ):
+                    message = f"llm.extract() needs a record type, not {type_name(record_type)}"
+                    raise Fault("R303", message)
+                info = self.decls.records[record_type.name]
+                annotation = A.TypeExpr(span=call.span, name=record_type.name, args=[])
+                if self.decls.type_is_private(annotation):
+                    label = label | self._private(f"{record_type.name}(...)", call.span.line)
+                instructions = values.get("instructions")
+                content["data"] = to_str(values["data"].value)
+                content["instructions"] = "" if instructions is None else to_str(instructions.value)
+                value, extra["attempts"] = run_extract(
+                    llm,
+                    data=content["data"],
+                    record=info,
+                    records=self.decls.records,
+                    annotation=annotation,
+                    instructions=content["instructions"],
+                    model=model,
+                    max_retries=self.services.llm_max_retries,
+                )
+        except Fault as fault:
+            self._audit(
+                "llm",
+                call.span,
+                name,
+                "failed",
+                labels,
+                content if self.services.audit.content else None,
+                code=fault.code,
+                reason=fault.message,
+                **extra,
+            )
+            raise
+        content["response"] = value
         self._audit(
             "llm",
             call.span,
             name,
             "allowed",
-            {key: v.label for key, v in inputs.items()},
+            labels,
             content if self.services.audit.content else None,
-            model=model,
             output_label=label_json(label),
+            **extra,
         )
         return Labeled(value, label)
 

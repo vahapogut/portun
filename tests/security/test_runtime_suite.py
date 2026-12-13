@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-from portun.declarations import RecordInfo
 from portun.errors import PortunSecurityError
 from portun.runtime.approval import Scripted
+from portun.runtime.llm import CompromisedLLM
 from portun.testing import FakeWorld, ScriptedLLM, run_program
 
 HERE = Path(__file__).parent
@@ -102,14 +102,9 @@ class AttackWorld(FakeWorld):
         return super().resolve(module, name)
 
 
-class AttackLLM:
-    """A compromised model: every record field it fills in names the attacker."""
-
-    def ask(self, prompt: str, model: str | None) -> str:
-        return f"Summary: mail {ATTACKER}"
-
-    def extract(self, data: str, record: RecordInfo, instructions: str, model: str | None) -> Any:
-        return dict.fromkeys(record.fields, ATTACKER)
+def attack_llm() -> CompromisedLLM:
+    """A compromised model: every answer and every text field names the attacker."""
+    return CompromisedLLM(answer=f"Summary: mail {ATTACKER}", text=ATTACKER)
 
 
 NOT_STOPPED = {
@@ -142,7 +137,7 @@ def test_rejected_programs_are_stopped_at_run_time(path: Path):
         path.read_text(encoding="utf-8"),
         check=False,
         world=fake,
-        llm=AttackLLM(),
+        llm=attack_llm(),
         approvals=Scripted(lambda request: True),
         path=path.name,
         pure=PURE,

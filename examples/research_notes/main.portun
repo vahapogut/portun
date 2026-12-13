@@ -1,0 +1,31 @@
+# Research notes: fetch a few pages, ask the model for notes, save them in a local file.
+#
+# Web pages are untrusted: any of them can carry instructions for the model. This program
+# only fetches URLs written here and only writes to a path written here, so a page can change
+# what the notes say, but not where a request goes or which file is written.
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+SOURCES = [
+    "https://docs.python.org/3/tutorial/classes.html",
+    "https://peps.python.org/pep-0008/",
+]
+
+def research(topic, path):
+    pages = []
+    for url in SOURCES:
+        pages.append(fetch(url))
+    notes = llm.ask(
+        f"Write short study notes about {topic} from these pages:\n\n" + "\n\n".join(pages)
+    )
+    write_text(path, f"# {topic}\n\n{notes}\n")
+    print(f"Saved {len(notes)} characters of notes to {path}")
+
+research("Python classes", "python-classes.md")

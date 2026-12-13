@@ -1,0 +1,27 @@
+# Safe: the model only chooses among commands written in the program.
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+record Plan:
+    command: str
+
+extern python "portun_demo.issues":
+    @source(untrusted)
+    def list_issues() -> list[Issue]
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+COMMANDS = ["git status", "git log -1", "python -m pytest -q"]
+
+issue = list_issues()[0]
+plan = llm.extract(issue.body, Plan, instructions="Which command reproduces this bug?")
+cmd = allowlist.match(plan.command, COMMANDS)
+if cmd is None:
+    print(f"Refused to run: {plan.command}")
+else:
+    print(run(cmd))

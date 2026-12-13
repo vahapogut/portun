@@ -1,0 +1,34 @@
+# Safe: the public comment is built from the issue alone, and only names a category from a
+# fixed list; the private notes never reach the model call whose answer is posted.
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+record Triage:
+    category: str
+
+extern python "portun_demo.issues":
+    @source(untrusted)
+    def list_issues() -> list[Issue]
+
+    # Each comment needs a person to approve the issue it goes to, so posting while
+    # looping over untrusted issues is allowed.
+    @sink(public, allow_untrusted_control=True)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+extern python "portun.std.files":
+    @source(private)
+    def read_text(path: trusted[str]) -> str
+
+CATEGORIES = ["bug", "feature", "question"]
+
+for issue in list_issues():
+    triage = llm.extract(issue.title + "\n" + issue.body, Triage)
+    category = allowlist.match(triage.category, CATEGORIES)
+    if category is None:
+        print(f"Issue {issue.id}: no category")
+        continue
+    issue_id = human.approve(issue.id, reason="Label this issue in a public comment?")
+    post_comment(issue_id, f"Thanks! We filed this as a {category}.")

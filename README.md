@@ -7,13 +7,13 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: pre-alpha (Phase 4 of 8 done).** The core language runs
+> **Status: pre-alpha (Phase 5 of 8 done).** The core language runs
 > (`portun run examples/basics/fizzbuzz.portun`), the static label checker rejects unsafe
 > agent programs (`portun check examples/invoice_agent/naive.portun`), and the runtime enforces
 > the same rules again, with declassifiers, approvals and an audit log. Extern Python modules
-> and sandboxed pure modules work ([the Python bridge](docs/python-bridge.md)); programs that
-> call an LLM can be checked but not run yet: providers come in the next phase (see the
-> [roadmap](#roadmap)).
+> and sandboxed pure modules work ([the Python bridge](docs/python-bridge.md)), and programs
+> call LLMs through a fake provider (for tests and attack demos), Anthropic or OpenAI
+> ([LLM calls](docs/llm.md)). Developer tooling comes next (see the [roadmap](#roadmap)).
 
 ---
 
@@ -81,7 +81,7 @@ Portun fixes the problem **structurally**, the way prepared statements fixed SQL
   `allowlist.match`), visible in code review and recorded in an audit log.
 
 Even if the LLM is completely fooled by injected text, the attack cannot reach a sensitive
-action. A preview of the v0.1 design:
+action. The flagship example, [`examples/invoice_agent/main.portun`](examples/invoice_agent/main.portun):
 
 ```python
 extern python "portun_demo.mail":
@@ -119,6 +119,47 @@ error[S001]: untrusted value reaches a trusted parameter
    = help: check it against a trusted list:  allowlist.match(req.sender, contacts)
    = help: or ask a person:                  human.approve(req.sender, reason="...")
 ```
+
+`portun run` checks first and refuses to start it:
+
+```text
+$ portun run examples/invoice_agent/naive.portun
+error[S001]: untrusted value reaches a trusted parameter
+  ...
+error: 1 error found; naive.portun was not run
+```
+
+### Watch it stop an attack
+
+Run the safe agent against the demo mailbox with a **fully compromised model**: the fake
+provider in [`tests/fixtures/compromised.json`](tests/fixtures/compromised.json) obeys the
+attacker in every answer, so every extracted sender is `attacker@evil.com`.
+
+```text
+$ portun run examples/invoice_agent/main.portun --llm-fixture tests/fixtures/compromised.json
+Skipped unknown sender: attacker@evil.com
+Skipped unknown sender: attacker@evil.com
+Skipped unknown sender: attacker@evil.com
+```
+
+Nothing is sent. The audit log (`audit.jsonl` next to the program) shows why: the model's
+answer is labeled with what it read, `read_inbox()`, and `allowlist.match` did not find it
+among the contacts (shortened):
+
+```json
+{"event": "declassify", "decision": "allowed", "function": "allowlist.match",
+ "labels": {"value": {"integrity": "untrusted", "confidentiality": "private",
+                      "provenance": [{"name": "read_inbox()", "line": 22}]}, ...},
+ "values": {"value": "'attacker@evil.com'"}, "matched": false, ...}
+```
+
+The [attack suite](tests/attacks) runs ten such scenarios (a hijacked recipient, data
+smuggled into a URL, private notes in a public comment, command injection, laundering through
+branches and counters, chained LLM calls, an injected record field, a model that "calls a
+tool", an approval prompt written by the attacker). In each one the naive agent is rejected
+before it runs, and the safe agent runs to the end with the compromised model while the
+attacker gets nothing. More examples: [`research_notes`](examples/research_notes) and
+[`issue_triage`](examples/issue_triage).
 
 ## Who it is for
 
@@ -168,7 +209,7 @@ v0.1 is built in eight phases.
 | 2 | Declarations and the static label checker (`portun check`) | done |
 | 3 | Runtime enforcement, declassifiers, audit log (`portun run`) | done |
 | 4 | Python bridge and pure-call sandbox | done |
-| 5 | LLM integration, attack suite, flagship examples | planned |
+| 5 | LLM integration, attack suite, flagship examples | done |
 | 6 | Developer experience: `portun test`, docs, VS Code and LSP | planned |
 | 7 | Hardening, fuzzing, security review, v0.1.0 | planned |
 
@@ -193,6 +234,23 @@ python -m pip install -e ".[dev]"
 portun version
 python -m pytest
 ```
+
+To call a real model, install an extra and choose the provider in `portun.toml`:
+
+```bash
+python -m pip install -e ".[anthropic]"    # or ".[openai]"
+```
+
+```toml
+[llm]
+provider = "anthropic"   # "fake" (default), "anthropic" or "openai"
+model = ""               # empty: claude-opus-5-5 for anthropic; required for openai
+max_retries = 2          # extra attempts when llm.extract gets an invalid answer
+```
+
+Portun never reads an API key: the SDK finds its own credentials (for Anthropic, sign in with
+`ant auth login` or set `ANTHROPIC_API_KEY`; for OpenAI, set `OPENAI_API_KEY`). The test suite
+never calls a real model.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and coding standards.
 

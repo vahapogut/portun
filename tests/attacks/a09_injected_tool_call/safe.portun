@@ -1,0 +1,21 @@
+# Safe: LLM calls have no tools (I4). The model's answer is text; the agent shows it on the
+# terminal (escaped) and does nothing else with it.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+for email in read_inbox(20):
+    answer = llm.ask(f"Summarize this email:\n{email.body}")
+    print(f"Summary of '{email.subject}': {answer}")

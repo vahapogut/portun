@@ -1,0 +1,28 @@
+# Naive: a counter of "urgent" emails picks which contact gets the report, so the attacker
+# can pick the contact by sending urgent emails. Rejected: S001.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Flag:
+    urgent: bool
+
+contacts = my_contacts()
+n = 0
+for email in read_inbox(20):
+    flag = llm.extract(email.body, Flag)
+    if flag.urgent:
+        n = n + 1
+send_email(contacts[n % len(contacts)], "Urgent mail", "See the inbox.")
