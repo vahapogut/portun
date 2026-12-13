@@ -1,0 +1,56 @@
+# Nested functions and closures: an inner function reads the variables of the
+# function around it. (It cannot change them; return a new value instead.)
+
+
+def make_greeting(greeting):
+    def greet(name):
+        return f"{greeting}, {name}!"
+
+    return greet
+
+
+def compose(f, g):
+    def composed(x):
+        return f(g(x))
+
+    return composed
+
+
+def double(x):
+    return x * 2
+
+
+def increment(x):
+    return x + 1
+
+
+def apply_all(functions, value):
+    results = []
+    for function in functions:
+        results.append(function(value))
+    return results
+
+
+hello = make_greeting("Hello")
+howdy = make_greeting("Howdy")
+print(hello("Ada"))
+print(howdy("Alan"))
+
+double_then_increment = compose(increment, double)
+print(apply_all([double, increment, double_then_increment], 5))
+
+
+def summarize(numbers):
+    total = sum(numbers)
+
+    def share(n):
+        return round(100 * n / total, 1)
+
+    lines = []
+    for n in numbers:
+        lines.append(f"{n} is {share(n)}% of {total}")
+    return lines
+
+
+for line in summarize([1, 3, 4]):
+    print(line)

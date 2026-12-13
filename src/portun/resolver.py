@@ -1,0 +1,273 @@
+"""Scope resolution and static name checks.
+
+Portun follows Python's scoping: a name assigned anywhere in a function body is local to that
+function; other names are looked up in enclosing functions, then at module level, then among
+the built-ins. On top of that, value semantics (ADR-0015) add two rules that keep every
+change to a collection visible at the variable that owns it:
+
+* ``E202``: a function may read, but not modify, a variable of an enclosing scope;
+* ``E203``: a temporary value (for example a call result) cannot be modified in place.
+
+Imports are reported as ``S010`` until pure modules are supported (ADR-0016, invariant I6).
+"""
+
+from __future__ import annotations
+
+import difflib
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+from portun import ast as A
+from portun.diagnostics import Diagnostic
+from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS
+from portun.source import Source, Span
+
+
+@dataclass(slots=True)
+class Resolution:
+    """Scope information for the interpreter and checker, plus any diagnostics."""
+
+    module_names: frozenset[str]
+    function_locals: dict[A.FunctionDef, frozenset[str]]
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+
+
+def bound_names(body: list[A.Stmt]) -> set[str]:
+    """Names bound directly in ``body`` (not inside nested function bodies)."""
+    names: set[str] = set()
+    for stmt in body:
+        match stmt:
+            case A.Assign(targets=targets):
+                for target in targets:
+                    names.update(_target_names(target))
+            case A.AugAssign(target=target):
+                names.update(_target_names(target))
+            case A.For(target=target, body=inner):
+                names.update(_target_names(target))
+                names.update(bound_names(inner))
+            case A.If(body=inner, orelse=orelse):
+                names.update(bound_names(inner))
+                names.update(bound_names(orelse))
+            case A.While(body=inner):
+                names.update(bound_names(inner))
+            case A.FunctionDef(name=name):
+                names.add(name)
+            case A.Import(module=module, alias=alias):
+                names.add(alias or module.split(".")[0])
+    return names
+
+
+def _target_names(target: A.Expr) -> Iterator[str]:
+    if isinstance(target, A.Name):
+        yield target.id
+    elif isinstance(target, A.TupleExpr | A.ListExpr):
+        for elt in target.elts:
+            yield from _target_names(elt)
+
+
+def place_root(expr: A.Expr) -> A.Name | None:
+    """The variable at the root of a place such as ``d["k"].items[0]``, or None."""
+    while isinstance(expr, A.Attribute | A.Subscript):
+        expr = expr.value
+    return expr if isinstance(expr, A.Name) else None
+
+
+@dataclass(slots=True)
+class _Scope:
+    names: frozenset[str]
+    is_function: bool
+
+
+class _Resolver:
+    def __init__(self, source: Source) -> None:
+        self.source = source
+        self.scopes: list[_Scope] = []
+        self.function_locals: dict[A.FunctionDef, frozenset[str]] = {}
+        self.diagnostics: list[Diagnostic] = []
+
+    # ------------------------------------------------------------------ helpers
+
+    def _report(self, code: str, message: str, span: Span, help: list[str] | None = None) -> None:
+        self.diagnostics.append(
+            Diagnostic(
+                code=code, message=message, file=self.source.path, span=span, help=help or []
+            )
+        )
+
+    def _defining_scope(self, name: str) -> _Scope | None:
+        for scope in reversed(self.scopes):
+            if name in scope.names:
+                return scope
+        return None
+
+    def _visible_names(self) -> set[str]:
+        names: set[str] = set(BUILTIN_FUNCTIONS)
+        for scope in self.scopes:
+            names.update(scope.names)
+        return names
+
+    def _check_mutation(self, place: A.Expr, span: Span, what: str) -> None:
+        """Report E202/E203 if modifying ``place`` would break value semantics."""
+        root = place_root(place)
+        if root is None:
+            self._report(
+                "E203",
+                f"cannot modify a temporary value {what}",
+                span,
+                help=["store the value in a variable first"],
+            )
+            return
+        current = self.scopes[-1]
+        if not current.is_function or root.id in current.names:
+            return
+        if self._defining_scope(root.id) is None:
+            return  # reported as an undefined name instead
+        self._report(
+            "E202",
+            f"cannot modify '{root.id}' here: it belongs to an enclosing scope",
+            span,
+            help=["pass it to the function as an argument and return the new value"],
+        )
+
+    # ------------------------------------------------------------------ statements
+
+    def module(self, module: A.Module) -> frozenset[str]:
+        names = frozenset(bound_names(module.body))
+        self.scopes.append(_Scope(names, is_function=False))
+        self.block(module.body)
+        self.scopes.pop()
+        return names
+
+    def block(self, body: list[A.Stmt]) -> None:
+        for stmt in body:
+            self.statement(stmt)
+
+    def statement(self, stmt: A.Stmt) -> None:
+        match stmt:
+            case A.ExprStmt(value=value):
+                self.expr(value)
+            case A.Assign(targets=targets, value=value):
+                self.expr(value)
+                for target in targets:
+                    self.target(target)
+            case A.AugAssign(target=target, value=value):
+                self.expr(value)
+                self.expr(target)
+                if not isinstance(target, A.Name):
+                    self._check_mutation(target, target.span, "with an assignment")
+            case A.If(test=test, body=body, orelse=orelse):
+                self.expr(test)
+                self.block(body)
+                self.block(orelse)
+            case A.While(test=test, body=body):
+                self.expr(test)
+                self.block(body)
+            case A.For(iter=iterable, body=body):
+                self.expr(iterable)
+                self.block(body)
+            case A.Return(value=value):
+                if value is not None:
+                    self.expr(value)
+            case A.Assert(test=test, msg=msg):
+                self.expr(test)
+                if msg is not None:
+                    self.expr(msg)
+            case A.FunctionDef():
+                self.function(stmt)
+            case A.Import(module=module):
+                self._report(
+                    "S010",
+                    f"Python module '{module}' is not declared as a pure module",
+                    stmt.span,
+                    help=["only pure modules declared in portun.toml may be imported"],
+                )
+            case A.Break() | A.Continue() | A.Pass():
+                pass
+
+    def target(self, target: A.Expr) -> None:
+        match target:
+            case A.Name():
+                pass
+            case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
+                for elt in elts:
+                    self.target(elt)
+            case A.Subscript(value=value, index=index):
+                self.expr(value)
+                self.expr(index)
+                self._check_mutation(target, target.span, "with an assignment")
+            case A.Attribute(value=value):
+                self.expr(value)
+                self._check_mutation(target, target.span, "with an assignment")
+
+    def function(self, fn: A.FunctionDef) -> None:
+        for param in fn.params:
+            if param.default is not None:
+                self.expr(param.default)
+        local = frozenset({p.name for p in fn.params} | bound_names(fn.body))
+        self.function_locals[fn] = local
+        self.scopes.append(_Scope(local, is_function=True))
+        self.block(fn.body)
+        self.scopes.pop()
+
+    # ------------------------------------------------------------------ expressions
+
+    def expr(self, expr: A.Expr) -> None:
+        match expr:
+            case A.Name(id=name):
+                if self._defining_scope(name) is None and name not in BUILTIN_FUNCTIONS:
+                    close = difflib.get_close_matches(name, sorted(self._visible_names()), n=1)
+                    hint = [f"did you mean `{close[0]}`?"] if close else []
+                    self._report("E201", f"name '{name}' is not defined", expr.span, hint)
+            case A.Call(func=func, args=args, keywords=keywords):
+                if isinstance(func, A.Attribute) and func.attr in MUTATING_METHODS:
+                    self._check_mutation(func.value, expr.span, f"with '.{func.attr}()'")
+                self.expr(func)
+                for arg in args:
+                    self.expr(arg)
+                for kw in keywords:
+                    self.expr(kw.value)
+            case A.Attribute(value=value):
+                self.expr(value)
+            case A.Subscript(value=value, index=index):
+                self.expr(value)
+                self.expr(index)
+            case A.Slice(lower=lower, upper=upper, step=step):
+                for part in (lower, upper, step):
+                    if part is not None:
+                        self.expr(part)
+            case A.BinOp(left=left, right=right):
+                self.expr(left)
+                self.expr(right)
+            case A.UnaryOp(operand=operand):
+                self.expr(operand)
+            case A.BoolOp(values=values):
+                for value in values:
+                    self.expr(value)
+            case A.Compare(left=left, comparators=comparators):
+                self.expr(left)
+                for comparator in comparators:
+                    self.expr(comparator)
+            case A.IfExp(test=test, body=body, orelse=orelse):
+                self.expr(test)
+                self.expr(body)
+                self.expr(orelse)
+            case A.ListExpr(elts=elts) | A.TupleExpr(elts=elts):
+                for elt in elts:
+                    self.expr(elt)
+            case A.DictExpr(keys=keys, values=values):
+                for item in (*keys, *values):
+                    self.expr(item)
+            case A.FString(parts=parts):
+                for part in parts:
+                    if isinstance(part, A.FormattedValue):
+                        self.expr(part.value)
+            case A.Constant():
+                pass
+
+
+def resolve(module: A.Module, source: Source) -> Resolution:
+    """Resolve scopes and report undefined names, illegal mutations and imports."""
+    resolver = _Resolver(source)
+    module_names = resolver.module(module)
+    diagnostics = sorted(resolver.diagnostics, key=lambda d: (d.span.line, d.span.col))
+    return Resolution(module_names, resolver.function_locals, diagnostics)

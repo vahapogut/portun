@@ -1,0 +1,21 @@
+# Recursive Fibonacci, checked against an iterative version.
+
+
+def fib(n):
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+
+def fib_iter(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+
+
+for n in range(0, 16, 3):
+    print(f"fib({n}) = {fib(n)}")
+
+assert fib(15) == fib_iter(15), "the two versions disagree"
+print(f"fib_iter(90) = {fib_iter(90)}")

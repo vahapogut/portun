@@ -7,9 +7,11 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: pre-alpha (Phase 0 of 8).** The project skeleton exists; the language itself is
-> being built phase by phase (see the [roadmap](#roadmap)). Code samples below show the
-> design target for v0.1, not something you can run yet.
+> **Status: pre-alpha (Phase 1 of 8 done).** The core language runs
+> (`portun run examples/basics/fizzbuzz.portun`), but the security features (labels, the
+> checker and runtime enforcement) are built in the next phases (see the
+> [roadmap](#roadmap)). Agent code samples below show the design target for v0.1, not
+> something you can run yet.
 
 ---
 
@@ -160,7 +162,7 @@ v0.1 is built in eight phases.
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Project skeleton, CI, community files | done |
-| 1 | Core language: lexer, parser, interpreter | planned |
+| 1 | Core language: lexer, parser, interpreter | done |
 | 2 | Declarations and the static label checker (`portun check`) | planned |
 | 3 | Runtime enforcement, declassifiers, audit log (`portun run`) | planned |
 | 4 | Python bridge and pure-call sandbox | planned |

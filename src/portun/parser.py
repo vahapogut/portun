@@ -1,0 +1,912 @@
+"""Hand-written recursive-descent parser: tokens -> :mod:`portun.ast`.
+
+The parser is hand-written (SPEC §10.5) so that every error can say exactly what is wrong and
+how to fix it ("expected ':' after if condition"). It stops at the first syntax error.
+Tokens are pulled lazily from the lexer, so errors are reported in source order.
+
+Grammar: SPEC Appendix A plus the Python-compatible additions recorded in ADR-0014.
+Expression precedence, lowest first: conditional expression, ``or``, ``and``, ``not``,
+comparisons (``< > == >= <= != in not in is is not``), ``+ -``, ``* / // %``, unary ``- +``,
+``**``, then calls, subscripts and attribute access.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from portun import ast as A
+from portun.diagnostics import Diagnostic
+from portun.errors import PortunSyntaxError
+from portun.lexer import KEYWORDS, FStringField, FStringText, Lexer, Token, TokenKind
+from portun.source import Source, Span
+
+T = TokenKind
+
+_COMPARE_OPS = frozenset({"<", ">", "==", ">=", "<=", "!="})
+_AUG_OPS = {"+=": "+", "-=": "-", "*=": "*", "/=": "/"}
+_UNSUPPORTED_AUG = frozenset({"//=", "%=", "**=", "&=", "|=", "^=", ">>=", "<<="})
+_UNSUPPORTED_BINARY = frozenset({"&", "|", "^", "<<", ">>", "@"})
+_LAYOUT = frozenset({T.NEWLINE, T.INDENT, T.DEDENT, T.EOF})
+_CONSTANT_KEYWORDS: dict[str, A.ConstantValue] = {"True": True, "False": False, "None": None}
+_EXPRESSION_KEYWORDS = frozenset({"True", "False", "None", "not", "lambda", "await", "yield"})
+
+_TRY_HELP = "errors stop the program; check values before using them"
+_SCOPE_HELP = "pass values as arguments and return the results"
+_UNSUPPORTED_KEYWORDS: dict[str, tuple[str, str | None]] = {
+    "class": ("classes are not supported in Portun", "use plain functions and dictionaries"),
+    "try": ("`try` is not supported in Portun", _TRY_HELP),
+    "except": ("`try` is not supported in Portun", _TRY_HELP),
+    "finally": ("`try` is not supported in Portun", _TRY_HELP),
+    "raise": (
+        "`raise` is not supported in Portun",
+        'use `assert condition, "message"` to stop with an error',
+    ),
+    "with": ("`with` is not supported in Portun", None),
+    "async": ("`async` and `await` are not supported in Portun", None),
+    "await": ("`async` and `await` are not supported in Portun", None),
+    "lambda": ("`lambda` is not supported in Portun", "define a function with `def` instead"),
+    "yield": ("generators (`yield`) are not supported in Portun", "build and return a list"),
+    "global": ("`global` is not supported in Portun", _SCOPE_HELP),
+    "nonlocal": ("`nonlocal` is not supported in Portun", _SCOPE_HELP),
+    "del": ("`del` is not supported in Portun", "use `.pop()` to remove an item"),
+    "from": ("`from ... import` is not supported in Portun", "use `import module as alias`"),
+}
+_COMPREHENSION = "comprehensions are not supported yet; use a for loop"
+
+
+def describe(tok: Token) -> str:
+    """Describe a token for an error message ("name 'x'", "end of line", "'+'")."""
+    if tok.kind is T.NAME:
+        return f"keyword '{tok.text}'" if tok.text in KEYWORDS else f"name '{tok.text}'"
+    if tok.kind is T.OP:
+        return f"'{tok.text}'"
+    if tok.kind in (T.STRING, T.FSTRING):
+        return "string"
+    return {
+        T.NUMBER: "number",
+        T.NEWLINE: "end of line",
+        T.INDENT: "indentation",
+        T.DEDENT: "end of block",
+        T.EOF: "end of file",
+    }[tok.kind]
+
+
+class Parser:
+    """Parses one module (or one f-string field) from a token stream."""
+
+    def __init__(self, source: Source, tokens: Iterator[Token]) -> None:
+        self.source = source
+        self._tokens = tokens
+        self._buffer: list[Token] = []
+        self._prev: Token | None = None
+        self._last_real: Token | None = None
+        self._loop_depth = 0
+        self._function_depth = 0
+
+    # ------------------------------------------------------------------ token helpers
+
+    def _peek(self, k: int = 0) -> Token:
+        while len(self._buffer) <= k:
+            if self._buffer and self._buffer[-1].kind is T.EOF:
+                return self._buffer[-1]
+            self._buffer.append(next(self._tokens))
+        return self._buffer[k]
+
+    def _advance(self) -> Token:
+        tok = self._peek()
+        if tok.kind is not T.EOF:
+            self._buffer.pop(0)
+        self._prev = tok
+        if tok.kind not in _LAYOUT:
+            self._last_real = tok
+        return tok
+
+    def _at_op(self, text: str, k: int = 0) -> bool:
+        tok = self._peek(k)
+        return tok.kind is T.OP and tok.text == text
+
+    def _at_kw(self, word: str, k: int = 0) -> bool:
+        tok = self._peek(k)
+        return tok.kind is T.NAME and tok.text == word
+
+    def _at_name(self, k: int = 0) -> bool:
+        tok = self._peek(k)
+        return tok.kind is T.NAME and tok.text not in KEYWORDS
+
+    def _end(self) -> Span:
+        """Span of the last real (non-layout) token consumed."""
+        if self._last_real is None:
+            return Span(1, 1, 1, 1)
+        return self._last_real.span
+
+    def _error(
+        self,
+        code: str,
+        message: str,
+        span: Span,
+        *,
+        label: str = "",
+        help: list[str] | None = None,
+    ) -> PortunSyntaxError:
+        diag = Diagnostic(
+            code=code,
+            message=message,
+            file=self.source.path,
+            span=span,
+            label=label,
+            help=help or [],
+        )
+        return PortunSyntaxError(diag)
+
+    def _unsupported(self, tok: Token) -> PortunSyntaxError:
+        message, hint = _UNSUPPORTED_KEYWORDS[tok.text]
+        return self._error("E113", message, tok.span, help=[hint] if hint else None)
+
+    def _expect_name(self, message: str) -> Token:
+        if not self._at_name():
+            raise self._error("E110", message, self._peek().span)
+        return self._advance()
+
+    def _expect_op(self, text: str, message: str) -> Token:
+        if not self._at_op(text):
+            raise self._error("E110", message, self._peek().span)
+        return self._advance()
+
+    def _expect_colon(self, context: str) -> None:
+        tok = self._peek()
+        if tok.kind is T.OP and tok.text == ":":
+            self._advance()
+            return
+        if tok.kind is T.OP and tok.text == "=":
+            raise self._error(
+                "E111",
+                "'=' assigns a value; use '==' to compare",
+                tok.span,
+                help=["write '==' to compare two values"],
+            )
+        raise self._error(
+            "E110",
+            f"expected ':' {context}",
+            self._end().end_point(),
+            label="expected ':'",
+            help=["add ':' at the end of the line"],
+        )
+
+    def _close(self, opener: Token, closer: str, message: str) -> Token:
+        """Consume the bracket that closes ``opener``, with a helpful error otherwise."""
+        tok = self._peek()
+        if tok.kind is T.OP and tok.text == closer:
+            return self._advance()
+        if tok.kind is T.EOF or tok.span.line > self._end().end_line:
+            raise self._error("E106", f"'{opener.text}' was never closed", opener.span)
+        raise self._error("E110", message, tok.span)
+
+    def _starts_expression(self) -> bool:
+        tok = self._peek()
+        if tok.kind in (T.NUMBER, T.STRING, T.FSTRING):
+            return True
+        if tok.kind is T.NAME:
+            return tok.text not in KEYWORDS or tok.text in _EXPRESSION_KEYWORDS
+        return tok.kind is T.OP and tok.text in ("(", "[", "{", "-", "+", "~", "...", "*")
+
+    # ------------------------------------------------------------------ module and statements
+
+    def parse_module(self) -> A.Module:
+        body: list[A.Stmt] = []
+        while self._peek().kind is not T.EOF:
+            body.extend(self._statement())
+        end = self._peek().span
+        return A.Module(span=Span(1, 1, end.end_line, end.end_col), body=body)
+
+    def _statement(self) -> list[A.Stmt]:
+        tok = self._peek()
+        if tok.kind is T.INDENT:
+            raise self._error("E105", "unexpected indent", tok.span)
+        if tok.kind is T.NAME:
+            word = tok.text
+            if word == "if":
+                return [self._if_statement("if")]
+            if word == "while":
+                return [self._while_statement()]
+            if word == "for":
+                return [self._for_statement()]
+            if word == "def":
+                return [self._function_def()]
+        if tok.kind is T.OP and tok.text == "@":
+            raise self._error(
+                "E113", "decorators are only allowed inside `extern` blocks", tok.span
+            )
+        return self._simple_line()
+
+    def _simple_line(self) -> list[A.Stmt]:
+        statements = [self._small_statement()]
+        while self._at_op(";"):
+            self._advance()
+            if self._peek().kind in (T.NEWLINE, T.EOF):
+                break
+            statements.append(self._small_statement())
+        tok = self._peek()
+        if tok.kind is T.NEWLINE:
+            self._advance()
+        elif tok.kind is not T.EOF:
+            self._reject_unsupported_operator()
+            raise self._error("E111", f"expected end of line, found {describe(tok)}", tok.span)
+        return statements
+
+    def _small_statement(self) -> A.Stmt:
+        tok = self._peek()
+        if tok.kind is T.NAME:
+            word = tok.text
+            if word == "pass":
+                self._advance()
+                return A.Pass(span=tok.span)
+            if word in ("break", "continue"):
+                self._advance()
+                if self._loop_depth == 0:
+                    raise self._error("E114", f"'{word}' outside loop", tok.span)
+                return A.Break(span=tok.span) if word == "break" else A.Continue(span=tok.span)
+            if word == "return":
+                return self._return_statement()
+            if word == "assert":
+                self._advance()
+                test = self._test()
+                msg = None
+                if self._at_op(","):
+                    self._advance()
+                    msg = self._test()
+                return A.Assert(span=tok.span.to(self._end()), test=test, msg=msg)
+            if word == "import":
+                return self._import_statement()
+            if word in _UNSUPPORTED_KEYWORDS:
+                raise self._unsupported(tok)
+            if word in ("else", "elif"):
+                raise self._error("E111", f"'{word}' without a matching 'if'", tok.span)
+            if word in ("if", "while", "for", "def"):
+                raise self._error("E111", f"'{word}' must start a new line", tok.span)
+        return self._expression_statement()
+
+    def _return_statement(self) -> A.Return:
+        tok = self._advance()
+        if self._function_depth == 0:
+            raise self._error("E114", "'return' outside function", tok.span)
+        value = None
+        if self._starts_expression():
+            value = self._testlist()
+        return A.Return(span=tok.span.to(self._end()), value=value)
+
+    def _import_statement(self) -> A.Import:
+        tok = self._advance()
+        parts = [self._expect_name("expected module name after 'import'").text]
+        while self._at_op("."):
+            self._advance()
+            parts.append(self._expect_name("expected a name after '.'").text)
+        alias = None
+        if self._at_kw("as"):
+            self._advance()
+            alias = self._expect_name("expected a name after 'as'").text
+        if self._at_op(","):
+            raise self._error("E113", "import one module per statement", self._peek().span)
+        return A.Import(span=tok.span.to(self._end()), module=".".join(parts), alias=alias)
+
+    def _expression_statement(self) -> A.Stmt:
+        first = self._testlist()
+        if self._at_op("="):
+            items = [first]
+            while self._at_op("="):
+                self._advance()
+                items.append(self._testlist())
+            value = items.pop()
+            for target in items:
+                self._check_target(target)
+            return A.Assign(span=first.span.to(self._end()), targets=items, value=value)
+        tok = self._peek()
+        if tok.kind is T.OP and tok.text in _AUG_OPS:
+            self._check_aug_target(first)
+            self._advance()
+            value = self._testlist()
+            return A.AugAssign(
+                span=first.span.to(self._end()), target=first, op=_AUG_OPS[tok.text], value=value
+            )
+        if tok.kind is T.OP and tok.text in _UNSUPPORTED_AUG:
+            op = tok.text[:-1]
+            raise self._error(
+                "E113",
+                f"augmented assignment '{tok.text}' is not supported",
+                tok.span,
+                help=[f"write `x = x {op} value` instead"],
+            )
+        return A.ExprStmt(span=first.span, value=first)
+
+    def _check_target(self, target: A.Expr) -> None:
+        match target:
+            case A.Name() | A.Attribute():
+                return
+            case A.Subscript(index=A.Slice()):
+                raise self._error("E112", "cannot assign to a slice", target.span)
+            case A.Subscript():
+                return
+            case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
+                for elt in elts:
+                    self._check_target(elt)
+                return
+        raise self._error("E112", self._target_message(target), target.span)
+
+    @staticmethod
+    def _target_message(target: A.Expr) -> str:
+        match target:
+            case A.Call():
+                return "cannot assign to a function call"
+            case A.Constant(value=value) if value is None or isinstance(value, bool):
+                return f"cannot assign to {value}"
+            case A.Constant() | A.FString():
+                return "cannot assign to a literal"
+            case A.Compare():
+                return "cannot assign to a comparison"
+            case A.IfExp():
+                return "cannot assign to a conditional expression"
+            case A.DictExpr():
+                return "cannot assign to a dict literal"
+        return "cannot assign to an expression"
+
+    def _check_aug_target(self, target: A.Expr) -> None:
+        match target:
+            case A.Subscript(index=A.Slice()):
+                pass
+            case A.Name() | A.Attribute() | A.Subscript():
+                return
+        raise self._error(
+            "E112", "augmented assignment needs a name, an attribute or an index", target.span
+        )
+
+    # ------------------------------------------------------------------ compound statements
+
+    def _suite(self, what: str, opener: Token) -> list[A.Stmt]:
+        if self._peek().kind is not T.NEWLINE:
+            return self._simple_line()
+        self._advance()
+        tok = self._peek()
+        if tok.kind is not T.INDENT:
+            raise self._error(
+                "E105",
+                f"expected an indented block after {what} on line {opener.span.line}",
+                tok.span,
+            )
+        self._advance()
+        body: list[A.Stmt] = []
+        while self._peek().kind not in (T.DEDENT, T.EOF):
+            body.extend(self._statement())
+        if self._peek().kind is T.DEDENT:
+            self._advance()
+        return body
+
+    def _if_statement(self, keyword: str) -> A.If:
+        kw = self._advance()
+        test = self._test()
+        self._expect_colon(f"after {keyword} condition")
+        body = self._suite(f"'{keyword}' statement", kw)
+        orelse: list[A.Stmt] = []
+        if self._at_kw("elif"):
+            orelse = [self._if_statement("elif")]
+        elif self._at_kw("else"):
+            else_tok = self._advance()
+            self._expect_colon("after 'else'")
+            orelse = self._suite("'else' statement", else_tok)
+        return A.If(span=kw.span.to(self._end()), test=test, body=body, orelse=orelse)
+
+    def _loop_body(self, what: str, opener: Token) -> list[A.Stmt]:
+        self._loop_depth += 1
+        try:
+            body = self._suite(what, opener)
+        finally:
+            self._loop_depth -= 1
+        if self._at_kw("else"):
+            raise self._error(
+                "E113", "'else' after a loop is not supported in Portun", self._peek().span
+            )
+        return body
+
+    def _while_statement(self) -> A.While:
+        kw = self._advance()
+        test = self._test()
+        self._expect_colon("after while condition")
+        body = self._loop_body("'while' statement", kw)
+        return A.While(span=kw.span.to(self._end()), test=test, body=body)
+
+    def _for_statement(self) -> A.For:
+        kw = self._advance()
+        target = self._for_target()
+        if not self._at_kw("in"):
+            raise self._error("E110", "expected 'in' after for loop variable", self._peek().span)
+        self._advance()
+        iterable = self._testlist()
+        self._expect_colon("after for loop header")
+        body = self._loop_body("'for' statement", kw)
+        return A.For(span=kw.span.to(self._end()), target=target, iter=iterable, body=body)
+
+    def _for_target(self) -> A.Expr:
+        first = self._arith()
+        elts = [first]
+        tuple_target = False
+        while self._at_op(","):
+            tuple_target = True
+            self._advance()
+            if self._at_kw("in"):
+                break
+            elts.append(self._arith())
+        target = A.TupleExpr(span=first.span.to(self._end()), elts=elts) if tuple_target else first
+        self._check_for_target(target)
+        return target
+
+    def _check_for_target(self, target: A.Expr) -> None:
+        if isinstance(target, A.Name):
+            return
+        if isinstance(target, A.TupleExpr) and target.elts:
+            for elt in target.elts:
+                self._check_for_target(elt)
+            return
+        raise self._error(
+            "E112", "a for loop variable must be a name or a tuple of names", target.span
+        )
+
+    def _function_def(self) -> A.FunctionDef:
+        kw = self._advance()
+        if not self._at_name():
+            raise self._error("E110", "expected function name after 'def'", self._peek().span)
+        name_tok = self._advance()
+        opener = self._expect_op("(", "expected '(' after function name")
+        params = self._parameters(opener)
+        returns = None
+        if self._at_op("->"):
+            self._advance()
+            returns = self._type()
+        self._expect_colon("after function signature")
+        saved_loop_depth = self._loop_depth
+        self._loop_depth = 0
+        self._function_depth += 1
+        try:
+            body = self._suite("function definition", kw)
+        finally:
+            self._function_depth -= 1
+            self._loop_depth = saved_loop_depth
+        return A.FunctionDef(
+            span=kw.span.to(self._end()),
+            name=name_tok.text,
+            name_span=name_tok.span,
+            params=params,
+            returns=returns,
+            body=body,
+        )
+
+    def _parameters(self, opener: Token) -> list[A.Param]:
+        params: list[A.Param] = []
+        seen_default = False
+        while not self._at_op(")"):
+            tok = self._peek()
+            if tok.kind is T.OP and tok.text in ("*", "**", "/"):
+                raise self._error(
+                    "E113",
+                    "`*args`, `**kwargs` and `/` parameters are not supported in Portun",
+                    tok.span,
+                )
+            if not self._at_name():
+                if tok.kind is T.EOF or tok.span.line > self._end().end_line:
+                    raise self._error("E106", f"'{opener.text}' was never closed", opener.span)
+                raise self._error("E110", "expected a parameter name", tok.span)
+            name_tok = self._advance()
+            if any(p.name == name_tok.text for p in params):
+                raise self._error("E117", f"duplicate parameter '{name_tok.text}'", name_tok.span)
+            annotation = None
+            if self._at_op(":"):
+                self._advance()
+                annotation = self._type()
+            default = None
+            if self._at_op("="):
+                self._advance()
+                default = self._test()
+            if default is None and seen_default:
+                raise self._error(
+                    "E117",
+                    "parameter without a default follows a parameter with a default",
+                    name_tok.span,
+                )
+            seen_default = seen_default or default is not None
+            params.append(
+                A.Param(
+                    span=name_tok.span.to(self._end()),
+                    name=name_tok.text,
+                    annotation=annotation,
+                    default=default,
+                )
+            )
+            if not self._at_op(","):
+                break
+            self._advance()
+        self._close(opener, ")", "expected ',' or ')' in parameter list")
+        return params
+
+    def _type(self) -> A.TypeExpr:
+        tok = self._peek()
+        if tok.kind is not T.NAME or (tok.text in KEYWORDS and tok.text != "None"):
+            raise self._error("E110", "expected a type name", tok.span)
+        self._advance()
+        args: list[A.TypeExpr] = []
+        if self._at_op("["):
+            opener = self._advance()
+            args.append(self._type())
+            while self._at_op(","):
+                self._advance()
+                args.append(self._type())
+            self._close(opener, "]", "expected ',' or ']' in type arguments")
+        if self._at_op("|"):
+            raise self._error(
+                "E113", "union types (`A | B`) are not supported in Portun", self._peek().span
+            )
+        return A.TypeExpr(span=tok.span.to(self._end()), name=tok.text, args=args)
+
+    # ------------------------------------------------------------------ expressions
+
+    def _testlist(self) -> A.Expr:
+        first = self._test()
+        if not self._at_op(","):
+            return first
+        elts = [first]
+        while self._at_op(","):
+            self._advance()
+            if not self._starts_expression():
+                break
+            elts.append(self._test())
+        return A.TupleExpr(span=first.span.to(self._end()), elts=elts)
+
+    def _test(self) -> A.Expr:
+        body = self._or_test()
+        if self._at_kw("if"):
+            self._advance()
+            test = self._or_test()
+            if not self._at_kw("else"):
+                raise self._error(
+                    "E110", "expected 'else' in conditional expression", self._peek().span
+                )
+            self._advance()
+            orelse = self._test()
+            return A.IfExp(span=body.span.to(orelse.span), test=test, body=body, orelse=orelse)
+        if self._at_op(":="):
+            raise self._error(
+                "E113", "the ':=' operator is not supported in Portun", self._peek().span
+            )
+        return body
+
+    def _or_test(self) -> A.Expr:
+        values = [self._and_test()]
+        while self._at_kw("or"):
+            self._advance()
+            values.append(self._and_test())
+        if len(values) == 1:
+            return values[0]
+        return A.BoolOp(span=values[0].span.to(values[-1].span), op="or", values=values)
+
+    def _and_test(self) -> A.Expr:
+        values = [self._not_test()]
+        while self._at_kw("and"):
+            self._advance()
+            values.append(self._not_test())
+        if len(values) == 1:
+            return values[0]
+        return A.BoolOp(span=values[0].span.to(values[-1].span), op="and", values=values)
+
+    def _not_test(self) -> A.Expr:
+        if self._at_kw("not"):
+            tok = self._advance()
+            operand = self._not_test()
+            return A.UnaryOp(span=tok.span.to(operand.span), op="not", operand=operand)
+        return self._comparison()
+
+    def _comparison(self) -> A.Expr:
+        left = self._arith()
+        ops: list[str] = []
+        comparators: list[A.Expr] = []
+        while True:
+            tok = self._peek()
+            if tok.kind is T.OP and tok.text in _COMPARE_OPS:
+                self._advance()
+                op = tok.text
+            elif self._at_kw("in"):
+                self._advance()
+                op = "in"
+            elif self._at_kw("not") and self._at_kw("in", 1):
+                self._advance()
+                self._advance()
+                op = "not in"
+            elif self._at_kw("is"):
+                self._advance()
+                op = "is"
+                if self._at_kw("not"):
+                    self._advance()
+                    op = "is not"
+            else:
+                break
+            ops.append(op)
+            comparators.append(self._arith())
+        self._reject_unsupported_operator()
+        if not ops:
+            return left
+        return A.Compare(
+            span=left.span.to(comparators[-1].span), left=left, ops=ops, comparators=comparators
+        )
+
+    def _reject_unsupported_operator(self) -> None:
+        tok = self._peek()
+        if tok.kind is T.OP and tok.text in _UNSUPPORTED_BINARY:
+            raise self._error(
+                "E113", f"the '{tok.text}' operator is not supported in Portun", tok.span
+            )
+
+    def _arith(self) -> A.Expr:
+        left = self._term()
+        while self._peek().kind is T.OP and self._peek().text in ("+", "-"):
+            op = self._advance().text
+            right = self._term()
+            left = A.BinOp(span=left.span.to(right.span), left=left, op=op, right=right)
+        return left
+
+    def _term(self) -> A.Expr:
+        left = self._factor()
+        while self._peek().kind is T.OP and self._peek().text in ("*", "/", "//", "%"):
+            op = self._advance().text
+            right = self._factor()
+            left = A.BinOp(span=left.span.to(right.span), left=left, op=op, right=right)
+        return left
+
+    def _factor(self) -> A.Expr:
+        tok = self._peek()
+        if tok.kind is T.OP and tok.text in ("-", "+"):
+            self._advance()
+            operand = self._factor()
+            return A.UnaryOp(span=tok.span.to(operand.span), op=tok.text, operand=operand)
+        if tok.kind is T.OP and tok.text == "~":
+            raise self._error("E113", "the '~' operator is not supported in Portun", tok.span)
+        return self._power()
+
+    def _power(self) -> A.Expr:
+        base = self._postfix()
+        if self._at_op("**"):
+            self._advance()
+            exponent = self._factor()
+            return A.BinOp(span=base.span.to(exponent.span), left=base, op="**", right=exponent)
+        return base
+
+    def _postfix(self) -> A.Expr:
+        expr = self._atom()
+        while True:
+            if self._at_op("("):
+                expr = self._call(expr)
+            elif self._at_op("["):
+                expr = self._subscript(expr)
+            elif self._at_op("."):
+                self._advance()
+                name = self._expect_name("expected an attribute name after '.'")
+                expr = A.Attribute(
+                    span=expr.span.to(name.span), value=expr, attr=name.text, attr_span=name.span
+                )
+            else:
+                return expr
+
+    def _call(self, func: A.Expr) -> A.Call:
+        opener = self._advance()
+        args: list[A.Expr] = []
+        keywords: list[A.Keyword] = []
+        while not self._at_op(")"):
+            tok = self._peek()
+            if tok.kind is T.OP and tok.text in ("*", "**"):
+                raise self._error(
+                    "E113", "argument unpacking with `*` and `**` is not supported", tok.span
+                )
+            if self._at_name() and self._at_op("=", 1):
+                name_tok = self._advance()
+                self._advance()
+                if any(k.name == name_tok.text for k in keywords):
+                    raise self._error(
+                        "E116", f"keyword argument repeated: '{name_tok.text}'", name_tok.span
+                    )
+                value = self._test()
+                keywords.append(
+                    A.Keyword(span=name_tok.span.to(value.span), name=name_tok.text, value=value)
+                )
+            else:
+                arg = self._test()
+                if self._at_kw("for"):
+                    raise self._error("E113", _COMPREHENSION, self._peek().span)
+                if keywords:
+                    raise self._error(
+                        "E116", "positional argument follows keyword argument", arg.span
+                    )
+                args.append(arg)
+            if not self._at_op(","):
+                break
+            self._advance()
+        closer = self._close(opener, ")", "expected ',' or ')' in argument list")
+        return A.Call(span=func.span.to(closer.span), func=func, args=args, keywords=keywords)
+
+    def _subscript(self, value: A.Expr) -> A.Subscript:
+        opener = self._advance()
+        index = self._subscript_index()
+        closer = self._close(opener, "]", "expected ']' after index")
+        return A.Subscript(span=value.span.to(closer.span), value=value, index=index)
+
+    def _subscript_index(self) -> A.Expr:
+        start = self._peek().span
+        lower = None
+        if not self._at_op(":"):
+            lower = self._test()
+            if self._at_op(","):
+                elts = [lower]
+                while self._at_op(","):
+                    self._advance()
+                    if self._at_op("]"):
+                        break
+                    elts.append(self._test())
+                return A.TupleExpr(span=lower.span.to(self._end()), elts=elts)
+            if not self._at_op(":"):
+                return lower
+        self._advance()
+        upper = None if self._at_op("]") or self._at_op(":") else self._test()
+        step = None
+        if self._at_op(":"):
+            self._advance()
+            step = None if self._at_op("]") else self._test()
+        return A.Slice(span=start.to(self._end()), lower=lower, upper=upper, step=step)
+
+    def _atom(self) -> A.Expr:
+        tok = self._peek()
+        if tok.kind is T.NUMBER:
+            self._advance()
+            return A.Constant(span=tok.span, value=tok.value)  # type: ignore[arg-type]
+        if tok.kind in (T.STRING, T.FSTRING):
+            return self._strings()
+        if tok.kind is T.NAME:
+            if tok.text in _CONSTANT_KEYWORDS:
+                self._advance()
+                return A.Constant(span=tok.span, value=_CONSTANT_KEYWORDS[tok.text])
+            if tok.text in _UNSUPPORTED_KEYWORDS:
+                raise self._unsupported(tok)
+            if tok.text not in KEYWORDS:
+                self._advance()
+                return A.Name(span=tok.span, id=tok.text)
+        if tok.kind is T.OP:
+            if tok.text == "(":
+                return self._parenthesized()
+            if tok.text == "[":
+                return self._list_display()
+            if tok.text == "{":
+                return self._dict_display()
+            if tok.text == "...":
+                self._advance()
+                return A.Constant(span=tok.span, value=...)
+            if tok.text in ("*", "**"):
+                raise self._error("E113", "unpacking with `*` is not supported", tok.span)
+        raise self._expected_expression(tok)
+
+    def _expected_expression(self, tok: Token) -> PortunSyntaxError:
+        prev = self._prev
+        after_operator = prev is not None and prev.kind is T.OP and prev.text not in ")]}"
+        after_keyword = prev is not None and prev.kind is T.NAME and prev.text in KEYWORDS
+        if prev is not None and (after_operator or after_keyword):
+            message = f"expected an expression after '{prev.text}'"
+        else:
+            message = f"expected an expression, found {describe(tok)}"
+        return self._error("E111", message, tok.span)
+
+    def _strings(self) -> A.Expr:
+        first = self._peek()
+        parts: list[str | A.FormattedValue] = []
+        is_fstring = False
+        while self._peek().kind in (T.STRING, T.FSTRING):
+            tok = self._advance()
+            if tok.kind is T.STRING:
+                parts.append(str(tok.value))
+                continue
+            is_fstring = True
+            for part in tok.value:  # type: ignore[attr-defined]
+                if isinstance(part, FStringText):
+                    parts.append(part.text)
+                else:
+                    parts.append(self._fstring_field(part))
+        span = first.span.to(self._end())
+        if not is_fstring:
+            return A.Constant(span=span, value="".join(str(p) for p in parts))
+        merged: list[str | A.FormattedValue] = []
+        for part in parts:
+            if isinstance(part, str) and merged and isinstance(merged[-1], str):
+                merged[-1] += part
+            else:
+                merged.append(part)
+        return A.FString(span=span, parts=merged)
+
+    def _fstring_field(self, field: FStringField) -> A.FormattedValue:
+        lexer = Lexer(
+            self.source,
+            text=field.source,
+            base_line=field.line,
+            base_col=field.col,
+            expression_mode=True,
+        )
+        sub = Parser(self.source, lexer.tokens())
+        value = sub._testlist()
+        tok = sub._peek()
+        if tok.kind is not T.EOF:
+            raise self._error(
+                "E115", f"f-string: unexpected {describe(tok)} in expression", tok.span
+            )
+        return A.FormattedValue(
+            span=field.span, value=value, conversion=field.conversion, spec=field.spec
+        )
+
+    def _parenthesized(self) -> A.Expr:
+        opener = self._advance()
+        if self._at_op(")"):
+            closer = self._advance()
+            return A.TupleExpr(span=opener.span.to(closer.span), elts=[])
+        first = self._test()
+        if self._at_kw("for"):
+            raise self._error("E113", _COMPREHENSION, self._peek().span)
+        if not self._at_op(","):
+            closer = self._close(opener, ")", "expected ')'")
+            first.span = opener.span.to(closer.span)  # carets include the parentheses
+            return first
+        elts = [first]
+        while self._at_op(","):
+            self._advance()
+            if self._at_op(")"):
+                break
+            elts.append(self._test())
+        closer = self._close(opener, ")", "expected ',' or ')' in tuple")
+        return A.TupleExpr(span=opener.span.to(closer.span), elts=elts)
+
+    def _list_display(self) -> A.ListExpr:
+        opener = self._advance()
+        elts: list[A.Expr] = []
+        while not self._at_op("]"):
+            elt = self._test()
+            if self._at_kw("for"):
+                raise self._error("E113", _COMPREHENSION, self._peek().span)
+            elts.append(elt)
+            if not self._at_op(","):
+                break
+            self._advance()
+        closer = self._close(opener, "]", "expected ',' or ']' in list")
+        return A.ListExpr(span=opener.span.to(closer.span), elts=elts)
+
+    def _dict_display(self) -> A.DictExpr:
+        opener = self._advance()
+        keys: list[A.Expr] = []
+        values: list[A.Expr] = []
+        while not self._at_op("}"):
+            if self._at_op("**"):
+                raise self._error(
+                    "E113", "dict unpacking with `**` is not supported", self._peek().span
+                )
+            key = self._test()
+            if not self._at_op(":"):
+                if self._at_kw("for"):
+                    raise self._error("E113", _COMPREHENSION, self._peek().span)
+                raise self._error(
+                    "E113",
+                    "set literals are not supported in Portun",
+                    opener.span,
+                    help=["use a list, or a dict with values"],
+                )
+            self._advance()
+            value = self._test()
+            if self._at_kw("for"):
+                raise self._error("E113", _COMPREHENSION, self._peek().span)
+            keys.append(key)
+            values.append(value)
+            if not self._at_op(","):
+                break
+            self._advance()
+        closer = self._close(opener, "}", "expected ',' or '}' in dictionary")
+        return A.DictExpr(span=opener.span.to(closer.span), keys=keys, values=values)
+
+
+def parse(source: Source) -> A.Module:
+    """Parse a whole source file into a module (raises :class:`PortunSyntaxError`)."""
+    return Parser(source, Lexer(source).tokens()).parse_module()

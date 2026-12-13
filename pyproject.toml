@@ -101,6 +101,7 @@ ignore = [
   "ANN",  # test functions need no annotations
   "S101", # pytest uses assert
   "S603", # tests launch the CLI in a subprocess with fixed arguments
+  "E501", # test tables keep one case per line for readability
 ]
 
 [tool.ruff.lint.isort]

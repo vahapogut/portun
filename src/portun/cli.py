@@ -1,11 +1,11 @@
 """Command-line interface for Portun.
 
 Only implemented commands are registered; each later phase adds its own sub-command
-(``check``, ``run``, ``test``, ``explain``, ``init``, ``lsp``).
+(``check``, ``test``, ``explain``, ``init``, ``lsp``).
 
-Security note for future phases (invariant I9): ``portun run`` must always run the static
-checker first and refuse to execute a program with security errors. There must never be a
-flag, environment variable or configuration option that skips the check.
+Security (invariant I9): ``portun run`` always runs the checker first, through
+:func:`portun.driver.run_source`, and refuses to execute a program with errors. There must
+never be a flag, environment variable or configuration option that skips the check.
 """
 
 from __future__ import annotations
@@ -13,8 +13,12 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
-from portun import LANGUAGE_NAME, __version__
+from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__
+from portun.diagnostics import render_all
+from portun.driver import run_source
+from portun.source import Source, display_path
 
 EXIT_OK = 0
 """The command succeeded."""
@@ -38,6 +42,32 @@ def _cmd_version(_args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_run(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    shown = display_path(path)
+    try:
+        source = Source.from_file(path)
+    except OSError as exc:
+        print(f"error: cannot read '{shown}': {exc.strerror or exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except UnicodeDecodeError:
+        print(f"error: '{shown}' is not valid UTF-8", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        result = run_source(source, stdout=sys.stdout)
+    except KeyboardInterrupt:
+        print("error: interrupted", file=sys.stderr)
+        return EXIT_FAILURE
+    sys.stdout.flush()
+    if result.diagnostics:
+        sys.stderr.write(render_all(result.diagnostics, source))
+    if not result.executed:
+        count = len(result.check.errors)
+        noun = "error" if count == 1 else "errors"
+        print(f"error: {count} {noun} found; {path.name} was not run", file=sys.stderr)
+    return EXIT_OK if result.ok else EXIT_FAILURE
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser with every implemented sub-command."""
     parser = argparse.ArgumentParser(
@@ -52,6 +82,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     version_cmd = commands.add_parser("version", help="print the version and exit")
     version_cmd.set_defaults(handler=_cmd_version)
+
+    run_cmd = commands.add_parser(
+        "run",
+        help="check a program, then run it if the check found no errors",
+        description="Check a program, then run it. A program with errors is never run.",
+    )
+    run_cmd.add_argument("file", help=f"the {FILE_EXTENSION} file to run")
+    run_cmd.set_defaults(handler=_cmd_run)
 
     return parser
 

@@ -1,0 +1,42 @@
+# String processing: methods, slicing and f-strings.
+
+
+def is_palindrome(text):
+    letters = ""
+    for ch in text.lower():
+        if ch.isalpha():
+            letters += ch
+    return letters == letters[::-1]
+
+
+def initials(name):
+    parts = []
+    for part in name.split():
+        parts.append(part[0].upper() + ".")
+    return "".join(parts)
+
+
+def censor(text, word):
+    return text.replace(word, "*" * len(word))
+
+
+phrases = ["A man, a plan, a canal: Panama", "Portun", "Was it a car or a cat I saw?"]
+for phrase in phrases:
+    verdict = "yes" if is_palindrome(phrase) else "no"
+    print(f"{phrase!r:<34} palindrome: {verdict}")
+
+print(initials("ada lovelace"), initials("grace brewster murray hopper"))
+print(censor("the password is hunter2", "hunter2"))
+
+csv = "name,age,city\nAda,36,London\nAlan,41,Wilmslow"
+rows = csv.splitlines()
+header = rows[0].split(",")
+for line in rows[1:]:
+    pairs = []
+    for key, value in zip(header, line.split(",")):
+        pairs.append(f"{key}={value}")
+    print(" | ".join(pairs))
+
+sentence = "  Portun keeps untrusted text away from dangerous sinks.  "
+clean = sentence.strip()
+print(clean.upper()[:6], clean.count("t"), clean.find("text"), clean.endswith("sinks."))

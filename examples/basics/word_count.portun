@@ -1,0 +1,41 @@
+# Word counting with dictionaries.
+
+text = """The quick brown fox jumps over the lazy dog.
+The dog sleeps; the fox runs away. A quick end!"""
+
+
+def words(text):
+    result = []
+    for raw in text.lower().split():
+        word = raw.strip(".,;!?")
+        if word != "":
+            result.append(word)
+    return result
+
+
+def count(items):
+    counts = {}
+    for item in items:
+        counts[item] = counts.get(item, 0) + 1
+    return counts
+
+
+def frequency(pair):
+    return pair[1]
+
+
+all_words = words(text)
+counts = count(all_words)
+print(f"{len(all_words)} words, {len(counts)} distinct")
+
+ranked = sorted(counts.items(), key=frequency, reverse=True)
+for word, n in ranked[:5]:
+    print(f"{word:>6} {n}")
+
+print("longest:", max(counts.keys(), key=len))
+
+once = []
+for word in counts:
+    if counts[word] == 1:
+        once.append(word)
+print("used once:", ", ".join(sorted(once)))

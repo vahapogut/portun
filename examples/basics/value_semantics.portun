@@ -1,0 +1,27 @@
+# Value semantics: assigning or passing a list makes an independent copy.
+# In Python, `copy = original` would make both names point at the same list;
+# in Portun every variable owns its own value. See docs/value-semantics.md.
+
+original = ["draft"]
+copy = original
+copy.append("final")
+print(original, copy)
+
+
+def add_signature(lines):
+    lines.append("-- sent by Portun")
+    return lines
+
+
+body = ["Hello"]
+signed = add_signature(body)
+print(body, signed)
+
+rows = [[1], [2]]
+for row in rows:
+    row.append(0)
+print(rows)
+
+grid = [[0] * 2] * 2
+grid[0][0] = 1
+print(grid)

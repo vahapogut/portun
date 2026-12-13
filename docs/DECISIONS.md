@@ -121,3 +121,129 @@ never made here: they go to the maintainers first.
   observed in-the-wild injections were unsophisticated, and mark the two partially verified
   sources in `docs/why.md`.
 - **Consequence:** Re-check those two links in a browser before the repository is made public.
+
+## ADR-0014: Python-compatible syntax beyond the §4.1 list
+
+- **Context:** §4.1 lists the v0.1 core, but code written by people and LLMs routinely uses a
+  few more Python constructs: `for i, x in enumerate(xs)`, `for k, v in d.items()`,
+  `return a, b`, `x if c else y`, `a < b < c`, `a = b = 0`, `if c: continue` on one line,
+  `;` between statements, triple-quoted and raw strings, and methods such as `str.rstrip`.
+- **Decision:** Support tuples (displays and unpacking in assignments and `for` targets),
+  conditional expressions, chained comparisons, chained assignment, single-line suites,
+  semicolons, triple-quoted/raw strings, `...`, and a few extra **pure** methods
+  (`str.lstrip/rstrip/count/isdigit/isalpha/title/splitlines`, `list.insert/remove/count/
+  reverse/sort`, `dict.pop/update`). Everything else outside §4.1 is rejected with `E113`
+  and a suggestion (classes, `try`, `with`, `lambda`, comprehensions, bitwise operators, ...).
+- **Consequence:** None of these can lower a label; the Phase 2 checker treats each result as
+  the join of its operands (a conditional expression also joins its condition).
+
+## ADR-0015: Value semantics by copy-on-store, mutation only through owned places
+
+- **Context:** §4.1 requires value semantics for lists, dicts and records so that aliasing can
+  never hide a label change.
+- **Decision:**
+  1. Every *store* deep-copies mutable values: assignment, augmented assignment, parameter
+     binding (including defaults), loop variables, container literals, `append`/`extend`/
+     `insert`/`update`, `d[k] = v`. A `for` loop iterates over a snapshot of its iterable.
+  2. Mutation (`append`, `pop`, `d[k] = v`, `x.f = v`, ...) is only allowed on a *place*
+     rooted at a variable of the current scope: `xs.append(1)`, `d[k].append(1)`. Mutating a
+     temporary (`f().append(1)`) is `E203`; mutating a variable of an enclosing scope from
+     inside a function is `E202` (pass it in and return the new value instead). The runtime
+     re-checks both.
+  3. Built-ins that return iterators in Python (`enumerate`, `zip`, `dict.keys/values/items`)
+     return lists.
+- **Consequence:** Every mutable object is reachable through exactly one variable, so a label
+  change is always visible at a place the checker can see. Unlike Python,
+  `for row in rows: row.append(x)` does not change `rows` (documented in
+  `docs/value-semantics.md`).
+
+## ADR-0016: Python imports are rejected until pure modules exist
+
+- **Context:** §4.1 lists `import module as alias`, but I6 forbids undeclared Python modules and
+  the `[python] pure` list arrives with `portun.toml` support.
+- **Decision:** Imports parse, but every import is reported as `S010` until Phase 4 enables
+  declared pure modules. The interpreter also refuses to execute an import (fail closed).
+- **Consequence:** No Python code can run from Portun in Phase 1.
+
+## ADR-0017: `portun run` has a single check-then-execute path from Phase 1
+
+- **Context:** I9 requires `portun run` to run the checker first, with no way to skip it.
+- **Decision:** `driver.run_file()` always calls `driver.check_source()` (parse, scope checks,
+  and later the label checker) and refuses to execute when any error is reported. The CLI has
+  no other path to the interpreter.
+- **Consequence:** Phase 2 only adds checks inside `check_source()`; the gate is already tested.
+
+## ADR-0018: Diagnostic conventions
+
+- **Context:** Text and JSON diagnostics, snapshot tests and editors need fixed conventions.
+- **Decision:** Lines and columns are 1-based; `end_col` is exclusive; columns count Unicode
+  code points. File paths are shown with `/` separators. Parsing stops at the first syntax
+  error. Tabs in indentation are rejected (`E105`); invalid string escapes are errors (`E103`).
+- **Consequence:** Diagnostics are identical on Windows and Linux.
+
+## ADR-0019: `is` only compares with None, True or False
+
+- **Context:** With value semantics, object identity between collections is meaningless.
+- **Decision:** `a is b` / `a is not b` require one operand to be `None`, `True` or `False`;
+  otherwise the runtime reports `R303` and suggests `==`.
+- **Consequence:** No program can observe copy-on-store implementation details.
+
+## ADR-0020: Bounded recursion
+
+- **Context:** A tree-walking interpreter turns deep Portun recursion into deep Python
+  recursion.
+- **Decision:** Portun calls are limited to a depth of 500 (`R308`). While a program runs,
+  the interpreter temporarily raises Python's recursion limit enough to reach that depth and
+  restores it afterwards; a Python `RecursionError` is also reported as `R308`.
+- **Consequence:** Deep recursion fails with a clear error instead of crashing.
+
+## ADR-0021: Strings are formatted with f-strings only
+
+- **Context:** Python's `%` operator on strings is a second formatting language with its own
+  error cases.
+- **Decision:** `%` is numeric only; `"..." % x` is `R303` with a hint to use an f-string.
+- **Consequence:** One formatting mechanism for the checker to model.
+
+## ADR-0022: Runtime error codes
+
+- **Context:** §9 reserves `R3xx` for non-security runtime errors and names only `R301`.
+- **Decision:** `R301` missing record field (Phase 4), `R302` name not defined / used before
+  assignment, `R303` type error, `R304` index out of range, `R305` key not found, `R306`
+  division by zero, `R307` assertion failed, `R308` recursion too deep, `R309` invalid value,
+  `R310` unknown attribute or method, `R311` wrong arguments in a call, `R312` cannot modify a
+  value from another scope or a temporary (runtime re-check of `E202`/`E203`).
+- **Consequence:** Each code gets a page under `docs/errors/` in Phase 6.
+
+## ADR-0023: Methods are not values
+
+- **Context:** In Python, `add = log.append` creates a bound method that can later change `log`
+  from any scope. That would bypass the value-semantics rules (ADR-0015) and hide a label
+  change from the checker.
+- **Decision:** A method can only be called directly (`xs.append(1)`). Using `xs.append`
+  without a call is `R310` ("methods cannot be used as values"). Portun functions and
+  built-in functions remain first-class values; they cannot change anything they do not own.
+- **Consequence:** Every mutation is a call expression rooted at a variable the resolver can
+  see. Phase 2's type information can turn the runtime error into a static one.
+
+## ADR-0024: Resource guards for `*` and `**`
+
+- **Context:** `"a" * 10**12` or `2 ** 10**10` would make the interpreter allocate gigabytes or
+  run for minutes instead of reporting an error.
+- **Decision:** Sequence repetition may build at most 10,000,000 items, and an integer power
+  may produce at most 2^20 bits; larger results are `R309`. `OverflowError` from float
+  arithmetic is also `R309`, and a negative number raised to a fractional power is `R309`
+  (Python would return a complex number, which Portun does not have).
+- **Consequence:** Runaway arithmetic fails fast with a diagnostic. The limits are constants in
+  `runtime/values.py`.
+
+## ADR-0025: Examples and docs are executable tests
+
+- **Context:** SPEC Phase 1 requires golden output for `examples/basics/`, Phase 6 requires
+  every code block in the docs to be executed, and Portun claims to be Python-compatible.
+- **Decision:** Each example has a byte-exact `<name>.expected` file next to it. Examples that
+  do not rely on value semantics are also run with CPython (`python -I`) and must print the
+  same output. Every ```` ```portun ```` block in a covered doc must be followed by an
+  ```` ```output ```` or ```` ```error ```` block, and `tests/docs/` checks it.
+- **Consequence:** The compatibility claim and the docs cannot drift from the implementation.
+  `docs/value-semantics.md` is covered now; other docs join as they are written.
+
