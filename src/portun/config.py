@@ -1,0 +1,198 @@
+"""``portun.toml`` loading and validation (SPEC §10.2, ADR-0034).
+
+The file is found by walking up from the program's directory. Every section, key, type and
+value is validated, and anything unknown is an error: a typo such as ``[pyhton]`` must never
+silently change how a program runs. Settings that are not implemented yet are refused rather
+than ignored (fail closed): ``isolation = "process"`` would otherwise promise a sandbox that
+does not exist.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from portun.source import display_path
+
+CONFIG_FILE = "portun.toml"
+PROVIDERS = ("fake", "anthropic", "openai")
+MAX_RETRIES_LIMIT = 10
+_MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
+
+
+class ConfigError(Exception):
+    """``portun.toml`` is invalid. The message starts with the file path."""
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectConfig:
+    name: str = ""
+    entry: str = "main.portun"
+
+
+@dataclass(frozen=True, slots=True)
+class PythonConfig:
+    pure: tuple[str, ...] = ()
+    path: tuple[str, ...] = (".",)
+    isolation: str = "audit-hook"
+
+
+@dataclass(frozen=True, slots=True)
+class LLMConfig:
+    provider: str = "fake"
+    model: str = ""
+    max_retries: int = 2
+
+
+@dataclass(frozen=True, slots=True)
+class AuditConfig:
+    log: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    path: Path | None = None
+    project: ProjectConfig = field(default_factory=ProjectConfig)
+    python: PythonConfig = field(default_factory=PythonConfig)
+    llm: LLMConfig = field(default_factory=LLMConfig)
+    audit: AuditConfig = field(default_factory=AuditConfig)
+
+    @property
+    def root(self) -> Path | None:
+        """The directory that holds ``portun.toml``."""
+        return None if self.path is None else self.path.parent
+
+
+_KEYS: dict[str, tuple[str, ...]] = {
+    "project": ("name", "entry"),
+    "python": ("pure", "path", "isolation"),
+    "llm": ("provider", "model", "max_retries"),
+    "audit": ("log",),
+}
+
+
+class _Reader:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def error(self, message: str) -> ConfigError:
+        return ConfigError(f"{display_path(self.path)}: {message}")
+
+    def read(self) -> Config:
+        try:
+            data = tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
+        except tomllib.TOMLDecodeError as exc:
+            raise self.error(f"invalid TOML: {exc}") from None
+        except (OSError, UnicodeDecodeError) as exc:
+            raise self.error(f"cannot read the file: {exc}") from None
+        for key, value in data.items():
+            if key not in _KEYS:
+                if not isinstance(value, dict):
+                    raise self.error(
+                        f"unknown key '{key}' at the top level; "
+                        "put it in a section such as [project]"
+                    )
+                raise self.error(f"unknown section [{key}]")
+            if not isinstance(value, dict):
+                raise self.error(f"[{key}] must be a table")
+            for name in value:
+                if name not in _KEYS[key]:
+                    raise self.error(f"unknown key '{name}' in [{key}]")
+        project = data.get("project", {})
+        python = data.get("python", {})
+        llm = data.get("llm", {})
+        audit = data.get("audit", {})
+        return Config(
+            path=self.path,
+            project=ProjectConfig(
+                name=self.string(project, "project", "name", ""),
+                entry=self.string(project, "project", "entry", "main.portun"),
+            ),
+            python=PythonConfig(
+                pure=self.modules(python),
+                path=self.strings(python, "python", "path", (".",)),
+                isolation=self.isolation(python),
+            ),
+            llm=LLMConfig(
+                provider=self.provider(llm),
+                model=self.string(llm, "llm", "model", ""),
+                max_retries=self.retries(llm),
+            ),
+            audit=AuditConfig(log=self.optional_string(audit, "audit", "log")),
+        )
+
+    def string(self, table: dict[str, Any], section: str, key: str, default: str) -> str:
+        value = table.get(key, default)
+        if not isinstance(value, str):
+            raise self.error(f"[{section}] {key} must be a string")
+        return value
+
+    def optional_string(self, table: dict[str, Any], section: str, key: str) -> str | None:
+        if key not in table:
+            return None
+        return self.string(table, section, key, "")
+
+    def strings(
+        self, table: dict[str, Any], section: str, key: str, default: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        value = table.get(key, list(default))
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise self.error(f"[{section}] {key} must be a list of strings")
+        return tuple(value)
+
+    def modules(self, table: dict[str, Any]) -> tuple[str, ...]:
+        names = self.strings(table, "python", "pure", ())
+        for name in names:
+            if not _MODULE_NAME.fullmatch(name):
+                raise self.error(f"[python] pure: '{name}' is not a valid module name")
+        return names
+
+    def isolation(self, table: dict[str, Any]) -> str:
+        value = self.string(table, "python", "isolation", "audit-hook")
+        if value == "process":
+            raise self.error(
+                '[python] isolation = "process" is not available yet; use "audit-hook"'
+            )
+        if value != "audit-hook":
+            raise self.error('[python] isolation must be "audit-hook"')
+        return value
+
+    def provider(self, table: dict[str, Any]) -> str:
+        value = self.string(table, "llm", "provider", "fake")
+        if value not in PROVIDERS:
+            choices = ", ".join(f'"{p}"' for p in PROVIDERS)
+            raise self.error(f"[llm] provider must be one of {choices}")
+        return value
+
+    def retries(self, table: dict[str, Any]) -> int:
+        value = table.get("max_retries", 2)
+        valid = isinstance(value, int) and not isinstance(value, bool)
+        if not valid or not 0 <= value <= MAX_RETRIES_LIMIT:
+            raise self.error(
+                f"[llm] max_retries must be a whole number from 0 to {MAX_RETRIES_LIMIT}"
+            )
+        return value
+
+
+def load_config(path: Path) -> Config:
+    """Read and validate one ``portun.toml``. Raises :class:`ConfigError`."""
+    return _Reader(path).read()
+
+
+def find_config(start: Path) -> Path | None:
+    """The nearest ``portun.toml`` in ``start`` or one of its parent directories."""
+    directory = start.resolve()
+    for candidate in (directory, *directory.parents):
+        path = candidate / CONFIG_FILE
+        if path.is_file():
+            return path
+    return None
+
+
+def config_for(program: Path) -> Config:
+    """The configuration that applies to a program file (defaults if there is none)."""
+    path = find_config(program.parent)
+    return Config() if path is None else load_config(path)

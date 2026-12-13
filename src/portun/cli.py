@@ -1,7 +1,11 @@
 """Command-line interface for Portun.
 
 Only implemented commands are registered; each later phase adds its own sub-command
-(``check``, ``test``, ``explain``, ``init``, ``lsp``).
+(``test``, ``explain``, ``init``, ``lsp``).
+
+``portun check`` prints diagnostics on stdout (text or JSON, SPEC §9); ``portun run`` prints
+the program's output on stdout and diagnostics on stderr. Both refuse an invalid
+``portun.toml`` with exit code 2.
 
 Security (invariant I9): ``portun run`` always runs the checker first, through
 :func:`portun.driver.run_source`, and refuses to execute a program with errors. There must
@@ -11,13 +15,15 @@ never be a flag, environment variable or configuration option that skips the che
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__
-from portun.diagnostics import render_all
-from portun.driver import run_source
+from portun.config import CONFIG_FILE, ConfigError, config_for, find_config, load_config
+from portun.diagnostics import Diagnostic, Severity, render_all, to_json
+from portun.driver import check_source, run_source
 from portun.source import Source, display_path
 
 EXIT_OK = 0
@@ -42,16 +48,91 @@ def _cmd_version(_args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _cmd_run(args: argparse.Namespace) -> int:
-    path = Path(args.file)
+class _UsageError(Exception):
+    """A problem with the command line, a file or ``portun.toml`` (exit code 2)."""
+
+
+def _read(path: Path) -> Source:
     shown = display_path(path)
     try:
-        source = Source.from_file(path)
+        return Source.from_file(path)
     except OSError as exc:
-        print(f"error: cannot read '{shown}': {exc.strerror or exc}", file=sys.stderr)
+        raise _UsageError(f"cannot read '{shown}': {exc.strerror or exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise _UsageError(f"'{shown}' is not valid UTF-8") from exc
+
+
+def _validate_config(program: Path) -> None:
+    try:
+        config_for(program)
+    except ConfigError as exc:
+        raise _UsageError(str(exc)) from exc
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" + ("" if count == 1 else "s")
+
+
+def _check_paths(paths: list[str]) -> list[Path]:
+    """The files named on the command line; directories are searched for programs."""
+    if not paths:
+        config_path = find_config(Path.cwd())
+        if config_path is None:
+            raise _UsageError(f"no paths given and no {CONFIG_FILE} found")
+        try:
+            config = load_config(config_path)
+        except ConfigError as exc:
+            raise _UsageError(str(exc)) from exc
+        return [config_path.parent / config.project.entry]
+    files: list[Path] = []
+    for name in paths:
+        path = Path(name)
+        if path.is_dir():
+            found = sorted(
+                p
+                for p in path.rglob(f"*{FILE_EXTENSION}")
+                if p.is_file()
+                and not any(part.startswith(".") for part in p.relative_to(path).parts)
+            )
+            files.extend(found)
+        elif path.is_file():
+            files.append(path)
+        else:
+            raise _UsageError(f"cannot read '{display_path(path)}': no such file or directory")
+    return files
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    try:
+        files = _check_paths(args.paths)
+        checked: list[tuple[Source, list[Diagnostic]]] = []
+        for path in files:
+            _validate_config(path)
+            source = _read(path)
+            checked.append((source, check_source(source).diagnostics))
+    except _UsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    except UnicodeDecodeError:
-        print(f"error: '{shown}' is not valid UTF-8", file=sys.stderr)
+    errors = sum(1 for _, diags in checked for d in diags if d.severity is Severity.ERROR)
+    if args.format == "json":
+        items = [to_json(d) for _, diags in checked for d in diags]
+        print(json.dumps(items, indent=2, ensure_ascii=False))
+    else:
+        blocks = [render_all(diags, source) for source, diags in checked if diags]
+        if blocks:
+            sys.stdout.write("\n".join(blocks) + "\n")
+        result = _plural(errors, "error") if errors else "no errors"
+        print(f"checked {_plural(len(checked), 'file')}: {result}")
+    return EXIT_FAILURE if errors else EXIT_OK
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    try:
+        source = _read(path)
+        _validate_config(path)
+    except _UsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     try:
         result = run_source(source, stdout=sys.stdout)
@@ -82,6 +163,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     version_cmd = commands.add_parser("version", help="print the version and exit")
     version_cmd.set_defaults(handler=_cmd_version)
+
+    check_cmd = commands.add_parser(
+        "check",
+        help="check programs for errors without running them",
+        description=(
+            "Check programs without running them. Directories are searched for "
+            f"{FILE_EXTENSION} files. Without paths, the entry of {CONFIG_FILE} is checked."
+        ),
+    )
+    check_cmd.add_argument("paths", nargs="*", help="files or directories to check")
+    check_cmd.add_argument(
+        "--format", choices=("text", "json"), default="text", help="output format"
+    )
+    check_cmd.set_defaults(handler=_cmd_check)
 
     run_cmd = commands.add_parser(
         "run",

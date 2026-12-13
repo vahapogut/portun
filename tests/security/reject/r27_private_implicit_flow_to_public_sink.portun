@@ -1,0 +1,26 @@
+# Must be rejected: private data reaches a public sink through a branch.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+contacts = my_contacts()
+status = "few"
+if len(contacts) > 10:
+    status = "many"
+post_comment(1, status)  # expect: S002

@@ -1,0 +1,34 @@
+# Must be rejected: a built-in chosen by untrusted data calls a key function.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun.std.http":
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+
+def k(item):
+    post("https://hooks.example.com/notify", "ping")  # expect: S003
+    return 0
+
+n = len(read_inbox(3))
+f = dict
+if n > 0:
+    f = sorted
+result = f([("a", 1)], key=k)

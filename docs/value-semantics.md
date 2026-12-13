@@ -1,8 +1,8 @@
 # Value semantics
 
-In Portun, lists, dicts and tuples are **values**, like numbers and strings. Storing one
-somewhere (assigning it, passing it to a function, putting it in another list) stores a
-copy. Two variables never share the same list.
+In Portun, lists, dicts, tuples and records are **values**, like numbers and strings.
+Storing one somewhere (assigning it, passing it to a function, putting it in another list)
+stores a copy. Two variables never share the same list.
 
 This is the main place where Portun behaves differently from Python. Everything else in the
 core language follows Python, and most Python code that does not depend on shared lists
@@ -96,6 +96,30 @@ print(row)
 
 The same holds for `append`, `extend`, `insert`, `update`, `d[key] = value` and the `*`
 operator: `[[0] * 2] * 2` builds a grid whose rows are independent once it is stored.
+
+## Records are values too
+
+A `record` value follows the same rules: storing it copies it, so changing a field of the copy
+never changes the original. Records compare by value.
+
+```portun
+record Route:
+    to: str
+    subject: str
+
+first = Route(to="team@example.com", subject="Weekly digest")
+second = first
+second.to = "boss@example.com"
+print(first.to)
+print(second)
+print(first == Route(to="team@example.com", subject="Weekly digest"))
+```
+
+```output
+team@example.com
+Route(to='boss@example.com', subject='Weekly digest')
+True
+```
 
 ## Loops work on a snapshot
 
@@ -259,6 +283,7 @@ True
 | Code                          | Python                       | Portun                            |
 | ----------------------------- | ---------------------------- | --------------------------------- |
 | `b = a; b.append(1)`          | changes `a` too              | changes only `b`                  |
+| `b = a; b.field = 1` (record) | changes `a` too (objects)    | changes only `b`                  |
 | `f(xs)` where `f` appends     | changes `xs`                 | `xs` unchanged; return the result |
 | `def f(x=[])`                 | one list shared by all calls | a fresh list on every call        |
 | `for row in rows: row.append` | changes `rows`               | `rows` unchanged                  |

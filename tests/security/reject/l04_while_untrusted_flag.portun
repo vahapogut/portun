@@ -1,0 +1,24 @@
+# Must be rejected: 4. `while` on an untrusted flag.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+inbox = read_inbox(1)
+waiting = len(inbox) > 0
+to = "first@example.com"
+while waiting:
+    to = "second@example.com"
+    waiting = False
+send_email(to, "Hi", "Hello")  # expect: S001

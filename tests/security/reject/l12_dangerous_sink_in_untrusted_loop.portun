@@ -1,0 +1,23 @@
+# Must be rejected: 12. dangerous sink inside a loop over untrusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+for email in read_inbox(10):
+    run("backup.sh")  # expect: S003

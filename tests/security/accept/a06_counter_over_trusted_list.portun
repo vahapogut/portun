@@ -1,0 +1,22 @@
+# Must be accepted: a counter over a trusted list stays trusted.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+count = 0
+for contact in contacts:
+    count += 1
+send_email(contacts[count - 1], "Hi", "Hello")

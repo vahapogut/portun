@@ -240,5 +240,50 @@ class Assert(Stmt):
 
 
 @dataclass(eq=False, slots=True, kw_only=True)
+class RecordField(Node):
+    name: str
+    annotation: TypeExpr
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class RecordDef(Stmt):
+    """``record Name:`` with typed fields (SPEC §4.2)."""
+
+    name: str
+    name_span: Span
+    fields: list[RecordField]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class Decorator(Node):
+    """``@source(...)`` or ``@sink(...)`` on an extern function; validated after parsing."""
+
+    name: str
+    name_span: Span
+    args: list[Expr]
+    keywords: list[Keyword]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class ExternFunc(Node):
+    """A function signature without a body inside an ``extern python`` block."""
+
+    name: str
+    name_span: Span
+    decorators: list[Decorator]
+    params: list[Param]
+    returns: TypeExpr | None
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class ExternBlock(Stmt):
+    """``extern python "module":`` declaring the functions Portun may call (SPEC §4.2)."""
+
+    module: str
+    module_span: Span
+    functions: list[ExternFunc]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
 class Module(Node):
     body: list[Stmt]

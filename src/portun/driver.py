@@ -2,7 +2,10 @@
 
 Invariant I9: a program is executed only after the checker has run and reported no errors.
 :func:`run_source` is the only path from the CLI to the interpreter, and it has no option to
-skip the check (ADR-0017). Phase 2 adds the label checker inside :func:`check_source`.
+skip the check (ADR-0017).
+
+:func:`check_source` runs the stages of ADR-0028: parse, resolve names, check declarations,
+then the label checker (I1-I4), which only runs on programs without name and type errors.
 """
 
 from __future__ import annotations
@@ -11,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import TextIO
 
 from portun import ast as A
+from portun.checker import check_labels
+from portun.declarations import Declarations, check_declarations
 from portun.diagnostics import Diagnostic, Severity
 from portun.errors import PortunRuntimeError, PortunSecurityError, PortunSyntaxError
 from portun.interpreter import execute
@@ -25,6 +30,7 @@ class CheckResult:
     module: A.Module | None
     resolution: Resolution | None
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    declarations: Declarations | None = None
 
     @property
     def errors(self) -> list[Diagnostic]:
@@ -49,7 +55,12 @@ def check_source(source: Source) -> CheckResult:
     except PortunSyntaxError as error:
         return CheckResult(source, None, None, [error.diagnostic])
     resolution = resolve(module, source)
-    return CheckResult(source, module, resolution, list(resolution.diagnostics))
+    declarations = check_declarations(module, source)
+    diagnostics = [*resolution.diagnostics, *declarations.diagnostics]
+    if not any(d.severity is Severity.ERROR for d in diagnostics):
+        diagnostics += check_labels(module, source, resolution, declarations)
+    diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
+    return CheckResult(source, module, resolution, diagnostics, declarations)
 
 
 def run_source(source: Source, *, stdout: TextIO | None = None) -> RunResult:

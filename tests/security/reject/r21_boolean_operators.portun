@@ -1,0 +1,20 @@
+# Must be rejected: implicit flow through `and`/`or`.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+for email in read_inbox(10):
+    to = email.subject == "a" and "a@example.com" or "b@example.com"
+    send_email(to, "Hi", "Hello")  # expect: S001

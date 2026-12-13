@@ -1,0 +1,92 @@
+# Must be rejected: function values passed to built-ins and methods by keyword.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun.std.http":
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+
+def boom1(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom2(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom3(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom4(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom5(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom6(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom7(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom8(cmd):
+    run(cmd)  # expect: S001, S003
+
+def boom9(cmd):
+    run(cmd)  # expect: S001, S003
+
+fs = []
+fs.append(value=boom1)
+for email in read_inbox(5):
+    fs[0](email.body)
+
+fs = []
+fs.insert(0, value=boom2)
+for email in read_inbox(5):
+    fs[0](email.body)
+
+fs = []
+fs.extend(items=[boom3])
+for email in read_inbox(5):
+    fs[0](email.body)
+
+d = {}
+g4 = d.pop("k", default=boom4)
+for email in read_inbox(5):
+    g4(email.body)
+
+g5 = list(iterable=[boom5])[0]
+for email in read_inbox(5):
+    g5(email.body)
+
+g6 = sum([], start=[boom6])[0]
+for email in read_inbox(5):
+    g6(email.body)
+
+for pair in enumerate(iterable=[boom7]):
+    for email in read_inbox(5):
+        pair[1](email.body)
+
+g8 = {}.get("k", default=boom8)
+for email in read_inbox(5):
+    g8(email.body)
+
+table = {}
+table.update(go=boom9)
+for email in read_inbox(5):
+    table["go"](email.body)

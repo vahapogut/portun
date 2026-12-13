@@ -1,0 +1,28 @@
+# Must be rejected: which function runs is chosen by untrusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def boss():
+    return "boss@example.com"
+
+def team():
+    return "team@example.com"
+
+inbox = read_inbox(1)
+choose = team
+if inbox[0].subject == "urgent":
+    choose = boss
+send_email(choose(), "Hi", "Hello")  # expect: S001

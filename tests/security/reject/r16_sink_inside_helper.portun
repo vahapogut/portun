@@ -1,0 +1,22 @@
+# Must be rejected: a helper forwards untrusted data to a sink.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def forward(address, text):
+    send_email(address, "Fwd", text)  # expect: S001
+
+for email in read_inbox(5):
+    forward(email.sender, email.body)

@@ -1,0 +1,27 @@
+# Must be rejected: a nested function returns an untrusted variable.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def main():
+    inbox = read_inbox(1)
+    target = inbox[0].sender
+
+    def address():
+        return target
+
+    send_email(address(), "Hi", "Hello")  # expect: S001
+
+main()

@@ -1,0 +1,56 @@
+# Must be accepted: positional and keyword arguments of built-ins, `while` tests that change a
+# list, chained comparisons, `assert` messages and default values, all on trusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def first_letter(contact):
+    return contact[0]
+
+contacts = my_contacts()
+ordered = sorted(contacts, first_letter)
+also_ordered = sorted(iterable=contacts, key=first_letter)
+contacts.sort(first_letter)
+best = max(contacts, key=first_letter)
+
+table = {}
+table.update(pick=first_letter)
+pick = table.get("pick", default=first_letter)
+letter = pick(best)
+
+remaining = list(iterable=contacts)
+count = 0
+while len(remaining) > 1 and remaining.pop() != "":
+    count += 1
+in_range = 0 < len(contacts) < 100
+assert len(contacts) > 0, f"no contacts, {count} removed"
+
+choose = sorted
+if len(contacts) > 3:
+    choose = min
+chosen = choose(contacts, key=first_letter)
+
+
+def notify(to="alice@example.com"):
+    send_email(to, "Hi", "Hello")
+
+
+notify()
+send_email(ordered[0], "Hi", "Hello")
+send_email(also_ordered[0], "Hi", "Hello")
+send_email(best, "Hi", letter)
+send_email(remaining[0], "Hi", "Hello")
+for email in read_inbox(5):
+    notify(contacts[0])

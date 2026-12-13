@@ -1,0 +1,19 @@
+# Must be accepted: LLM output is as trusted as its inputs.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+subject = llm.ask("Write a short subject line for a weekly digest")
+send_email("boss@example.com", subject, "See attachment")

@@ -1,7 +1,8 @@
 """Runtime values and the operations on them.
 
 Portun values are plain Python values (``int``, ``float``, ``str``, ``bool``, ``None``,
-``list``, ``dict``, ``tuple``, ``range``) plus :class:`Function` and :class:`Builtin`.
+``list``, ``dict``, ``tuple``, ``range``) plus :class:`Function`, :class:`Builtin` and
+:class:`Record`.
 The operations here are pure functions on those values; Phase 3 wraps them with labels at the
 call boundary.
 
@@ -77,6 +78,28 @@ class Builtin:
     function: BuiltinFunction
 
 
+@dataclass(eq=True, slots=True)
+class Record:
+    """A record value: its declared type name and its fields in declaration order.
+
+    Records are mutable and follow value semantics like lists (ADR-0015): every store copies
+    them with :func:`copy_value`. They compare by value and are not hashable.
+    """
+
+    type_name: str
+    fields: dict[str, Any]
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+@dataclass(eq=False, frozen=True, slots=True)
+class RecordType:
+    """The constructor bound to a ``record`` declaration (never a first-class value: E209)."""
+
+    name: str
+    field_names: tuple[str, ...]
+
+
 _TYPE_NAMES: Final[dict[type, str]] = {
     bool: "bool",
     int: "int",
@@ -95,6 +118,8 @@ _TYPE_NAMES: Final[dict[type, str]] = {
 
 
 def type_name(value: Any) -> str:
+    if type(value) is Record:
+        return str(value.type_name)
     return _TYPE_NAMES.get(type(value), type(value).__name__)
 
 
@@ -122,6 +147,10 @@ def copy_value(value: Any) -> Any:
         return {key: copy_value(item) for key, item in value.items()}
     if kind is tuple:
         return tuple(copy_value(item) for item in value)
+    if kind is Record:
+        return Record(
+            value.type_name, {key: copy_value(item) for key, item in value.fields.items()}
+        )
     return value
 
 
@@ -168,6 +197,9 @@ def to_repr(value: Any) -> str:
     if kind is dict:
         pairs = (f"{to_repr(key)}: {to_repr(item)}" for key, item in value.items())
         return "{" + ", ".join(pairs) + "}"
+    if kind is Record:
+        fields = ", ".join(f"{key}={to_repr(item)}" for key, item in value.fields.items())
+        return f"{value.type_name}({fields})"
     if kind is Function:
         return f"<function {value.name}>"
     if kind is Builtin:

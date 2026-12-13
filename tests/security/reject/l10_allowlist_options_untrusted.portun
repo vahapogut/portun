@@ -1,0 +1,25 @@
+# Must be rejected: 10. allowlist options built from untrusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+inbox = read_inbox(10)
+senders = []
+for email in inbox:
+    senders.append(email.sender)
+for email in inbox:
+    to = allowlist.match(email.sender, senders)  # expect: S012
+    if to is not None:
+        send_email(to, "Re", "Thanks")  # expect: S001

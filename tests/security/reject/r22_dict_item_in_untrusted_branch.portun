@@ -1,0 +1,22 @@
+# Must be rejected: dictionary item set inside an untrusted branch.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+routes = {"default": "team@example.com"}
+inbox = read_inbox(1)
+if inbox[0].subject == "escalate":
+    routes["default"] = "boss@example.com"
+send_email(routes["default"], "Hi", "Hello")  # expect: S001

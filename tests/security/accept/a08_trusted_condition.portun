@@ -1,0 +1,22 @@
+# Must be accepted: a branch on trusted (private) data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+to = "team@example.com"
+if len(contacts) > 0:
+    to = contacts[0]
+send_email(to, "Hi", "Hello")

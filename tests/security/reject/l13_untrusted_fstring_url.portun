@@ -1,0 +1,28 @@
+# Must be rejected: 13. untrusted text inside an f-string URL.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.http":
+    @sink(external)
+    @source(untrusted)
+    def fetch(url: dest[str]) -> str
+
+    @sink(external)
+    def post(url: dest[str], data: str) -> None
+
+inbox = read_inbox(1)
+subject = inbox[0].subject
+page = fetch(f"https://example.com/track?id={subject}")  # expect: S001

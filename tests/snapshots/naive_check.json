@@ -1,0 +1,44 @@
+[
+  {
+    "code": "S001",
+    "severity": "error",
+    "message": "untrusted value reaches a trusted parameter",
+    "file": "examples/invoice_agent/naive.portun",
+    "line": 28,
+    "col": 20,
+    "end_line": 28,
+    "end_col": 30,
+    "label": "parameter `to: dest[str]` requires a trusted value",
+    "flow": [
+      {
+        "expr": "read_inbox()",
+        "file": "examples/invoice_agent/naive.portun",
+        "line": 22,
+        "label": "untrusted, private"
+      },
+      {
+        "expr": "email",
+        "file": "examples/invoice_agent/naive.portun",
+        "line": 22,
+        "label": "untrusted, private"
+      },
+      {
+        "expr": "llm.extract(...)",
+        "file": "examples/invoice_agent/naive.portun",
+        "line": 23,
+        "label": "untrusted, private"
+      },
+      {
+        "expr": "req.sender",
+        "file": "examples/invoice_agent/naive.portun",
+        "line": 28,
+        "label": "untrusted, private"
+      }
+    ],
+    "notes": [],
+    "help": [
+      "check it against a trusted list:  allowlist.match(req.sender, contacts)",
+      "or ask a person:                  human.approve(req.sender, reason=\"...\")"
+    ]
+  }
+]

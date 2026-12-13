@@ -1,0 +1,25 @@
+# Must be accepted: functions stored in lists and called with trusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def boss():
+    return "boss@example.com"
+
+def team():
+    return "team@example.com"
+
+for choose in [boss, team]:
+    send_email(choose(), "Hi", "Hello")

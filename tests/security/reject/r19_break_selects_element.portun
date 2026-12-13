@@ -1,0 +1,28 @@
+# Must be rejected: an untrusted `break` selects an element of a trusted list.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def pick():
+    contacts = my_contacts()
+    inbox = read_inbox(10)
+    chosen = contacts[0]
+    for contact in contacts:
+        chosen = contact
+        if len(inbox) > 3:
+            break
+    return chosen
+
+send_email(pick(), "Hi", "Hello")  # expect: S001

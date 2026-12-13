@@ -12,6 +12,7 @@ comparisons (``< > == >= <= != in not in is is not``), ``+ -``, ``* / // %``, un
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 from portun import ast as A
@@ -52,6 +53,8 @@ _UNSUPPORTED_KEYWORDS: dict[str, tuple[str, str | None]] = {
     "from": ("`from ... import` is not supported in Portun", "use `import module as alias`"),
 }
 _COMPREHENSION = "comprehensions are not supported yet; use a for loop"
+_MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
+_DECLARATION_NAME_KINDS = frozenset({T.NAME, T.NUMBER, T.STRING, T.FSTRING})
 
 
 def describe(tok: Token) -> str:
@@ -82,6 +85,7 @@ class Parser:
         self._last_real: Token | None = None
         self._loop_depth = 0
         self._function_depth = 0
+        self._block_depth = 0
 
     # ------------------------------------------------------------------ token helpers
 
@@ -212,6 +216,10 @@ class Parser:
                 return [self._for_statement()]
             if word == "def":
                 return [self._function_def()]
+            if word in ("record", "extern") and self._starts_declaration():
+                if word == "record":
+                    return [self._record_def()]
+                return [self._extern_block()]
         if tok.kind is T.OP and tok.text == "@":
             raise self._error(
                 "E113", "decorators are only allowed inside `extern` blocks", tok.span
@@ -361,6 +369,13 @@ class Parser:
     # ------------------------------------------------------------------ compound statements
 
     def _suite(self, what: str, opener: Token) -> list[A.Stmt]:
+        self._block_depth += 1
+        try:
+            return self._suite_body(what, opener)
+        finally:
+            self._block_depth -= 1
+
+    def _suite_body(self, what: str, opener: Token) -> list[A.Stmt]:
         if self._peek().kind is not T.NEWLINE:
             return self._simple_line()
         self._advance()
@@ -523,6 +538,161 @@ class Parser:
             self._advance()
         self._close(opener, ")", "expected ',' or ')' in parameter list")
         return params
+
+    # ------------------------------------------------------------------ declarations (§4.2)
+
+    def _starts_declaration(self) -> bool:
+        """``record``/``extern`` are soft keywords: a declaration starts when a name follows."""
+        nxt = self._peek(1)
+        if nxt.kind not in _DECLARATION_NAME_KINDS:
+            return False
+        return nxt.kind is not T.NAME or nxt.text not in KEYWORDS
+
+    def _open_declaration_block(self, what: str, opener: Token) -> None:
+        tok = self._peek()
+        if tok.kind is T.NEWLINE:
+            self._advance()
+            tok = self._peek()
+        if tok.kind is not T.INDENT or self._prev is None or self._prev.kind is not T.NEWLINE:
+            raise self._error(
+                "E105",
+                f"expected an indented block after {what} on line {opener.span.line}",
+                tok.span,
+            )
+        self._advance()
+
+    def _close_declaration_block(self) -> None:
+        if self._peek().kind is T.DEDENT:
+            self._advance()
+
+    def _end_of_line(self, message: str | None = None) -> None:
+        tok = self._peek()
+        if tok.kind is T.NEWLINE:
+            self._advance()
+        elif tok.kind is not T.EOF:
+            text = message or f"expected end of line, found {describe(tok)}"
+            raise self._error("E111", text, tok.span)
+
+    def _record_def(self) -> A.RecordDef:
+        kw = self._advance()
+        if self._block_depth:
+            raise self._error("E114", "records can only be declared at the top level", kw.span)
+        if not self._at_name():
+            raise self._error("E110", "expected a record name after 'record'", self._peek().span)
+        name_tok = self._advance()
+        self._expect_colon("after record name")
+        self._open_declaration_block("record", kw)
+        fields: list[A.RecordField] = []
+        while self._peek().kind not in (T.DEDENT, T.EOF):
+            if not self._at_name():
+                raise self._error(
+                    "E111",
+                    f"expected a field (`name: type`) in record '{name_tok.text}'",
+                    self._peek().span,
+                )
+            field_tok = self._advance()
+            self._expect_op(":", f"expected ':' and a type after field name '{field_tok.text}'")
+            annotation = self._type()
+            fields.append(
+                A.RecordField(
+                    span=field_tok.span.to(annotation.span),
+                    name=field_tok.text,
+                    annotation=annotation,
+                )
+            )
+            self._end_of_line()
+        self._close_declaration_block()
+        return A.RecordDef(
+            span=kw.span.to(self._end()),
+            name=name_tok.text,
+            name_span=name_tok.span,
+            fields=fields,
+        )
+
+    def _extern_block(self) -> A.ExternBlock:
+        kw = self._advance()
+        if self._block_depth:
+            raise self._error(
+                "E114", "extern blocks can only be declared at the top level", kw.span
+            )
+        if not self._at_kw("python"):
+            raise self._error(
+                "E111", "only `extern python` blocks are supported", self._peek().span
+            )
+        self._advance()
+        tok = self._peek()
+        if tok.kind is not T.STRING:
+            raise self._error(
+                "E111",
+                "expected the Python module name as a string after `extern python`",
+                tok.span,
+            )
+        self._advance()
+        module = str(tok.value)
+        if not _MODULE_NAME.fullmatch(module):
+            raise self._error("E111", f"invalid Python module name '{module}'", tok.span)
+        self._expect_colon("after extern module name")
+        self._open_declaration_block("extern", kw)
+        functions: list[A.ExternFunc] = []
+        while self._peek().kind not in (T.DEDENT, T.EOF):
+            functions.append(self._extern_function())
+        self._close_declaration_block()
+        return A.ExternBlock(
+            span=kw.span.to(self._end()), module=module, module_span=tok.span, functions=functions
+        )
+
+    def _extern_function(self) -> A.ExternFunc:
+        decorators: list[A.Decorator] = []
+        while self._at_op("@"):
+            decorators.append(self._decorator())
+        if not self._at_kw("def"):
+            message = (
+                "expected 'def' after a decorator"
+                if decorators
+                else "only function signatures are allowed in an extern block"
+            )
+            raise self._error("E111", message, self._peek().span)
+        def_tok = self._advance()
+        if not self._at_name():
+            raise self._error("E110", "expected function name after 'def'", self._peek().span)
+        name_tok = self._advance()
+        opener = self._expect_op("(", "expected '(' after function name")
+        params = self._parameters(opener)
+        returns = None
+        if self._at_op("->"):
+            self._advance()
+            returns = self._type()
+        if self._at_op(":"):
+            raise self._error(
+                "E111", "an extern function has no body; remove the ':'", self._peek().span
+            )
+        start = decorators[0].span if decorators else def_tok.span
+        span = start.to(self._end())
+        self._end_of_line()
+        return A.ExternFunc(
+            span=span,
+            name=name_tok.text,
+            name_span=name_tok.span,
+            decorators=decorators,
+            params=params,
+            returns=returns,
+        )
+
+    def _decorator(self) -> A.Decorator:
+        at = self._advance()
+        if not self._at_name():
+            raise self._error("E110", "expected a decorator name after '@'", self._peek().span)
+        name_tok = self._advance()
+        args: list[A.Expr] = []
+        keywords: list[A.Keyword] = []
+        if self._at_op("("):
+            call = self._call(A.Name(span=name_tok.span, id=name_tok.text))
+            args, keywords = call.args, call.keywords
+        span = at.span.to(self._end())
+        self._end_of_line("expected end of line after a decorator")
+        return A.Decorator(
+            span=span, name=name_tok.text, name_span=name_tok.span, args=args, keywords=keywords
+        )
 
     def _type(self) -> A.TypeExpr:
         tok = self._peek()

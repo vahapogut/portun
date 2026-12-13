@@ -9,6 +9,8 @@ change to a collection visible at the variable that owns it:
 * ``E203``: a temporary value (for example a call result) cannot be modified in place.
 
 Imports are reported as ``S010`` until pure modules are supported (ADR-0016, invariant I6).
+Calling a name that is defined nowhere is ``E211``: only functions defined with ``def`` or
+declared in an ``extern python`` block can be called (SPEC §4.2).
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from dataclasses import dataclass, field
 
 from portun import ast as A
 from portun.diagnostics import Diagnostic
-from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS
+from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS
 from portun.source import Source, Span
 
 
@@ -54,6 +56,10 @@ def bound_names(body: list[A.Stmt]) -> set[str]:
                 names.add(name)
             case A.Import(module=module, alias=alias):
                 names.add(alias or module.split(".")[0])
+            case A.RecordDef(name=name):
+                names.add(name)
+            case A.ExternBlock(functions=functions):
+                names.update(fn.name for fn in functions)
     return names
 
 
@@ -70,6 +76,9 @@ def place_root(expr: A.Expr) -> A.Name | None:
     while isinstance(expr, A.Attribute | A.Subscript):
         expr = expr.value
     return expr if isinstance(expr, A.Name) else None
+
+
+_PREDEFINED = BUILTIN_FUNCTIONS | NAMESPACE_FUNCTIONS.keys()
 
 
 @dataclass(slots=True)
@@ -101,7 +110,7 @@ class _Resolver:
         return None
 
     def _visible_names(self) -> set[str]:
-        names: set[str] = set(BUILTIN_FUNCTIONS)
+        names: set[str] = set(_PREDEFINED)
         for scope in self.scopes:
             names.update(scope.names)
         return names
@@ -181,7 +190,12 @@ class _Resolver:
                     stmt.span,
                     help=["only pure modules declared in portun.toml may be imported"],
                 )
-            case A.Break() | A.Continue() | A.Pass():
+            case A.ExternBlock(functions=functions):
+                for fn in functions:
+                    for param in fn.params:
+                        if param.default is not None:
+                            self.expr(param.default)
+            case A.Break() | A.Continue() | A.Pass() | A.RecordDef():
                 pass
 
     def target(self, target: A.Expr) -> None:
@@ -211,17 +225,29 @@ class _Resolver:
 
     # ------------------------------------------------------------------ expressions
 
+    def _is_defined(self, name: str) -> bool:
+        return self._defining_scope(name) is not None or name in _PREDEFINED
+
+    def _suggestion(self, name: str) -> list[str]:
+        close = difflib.get_close_matches(name, sorted(self._visible_names()), n=1)
+        return [f"did you mean `{close[0]}`?"] if close else []
+
     def expr(self, expr: A.Expr) -> None:
         match expr:
             case A.Name(id=name):
-                if self._defining_scope(name) is None and name not in BUILTIN_FUNCTIONS:
-                    close = difflib.get_close_matches(name, sorted(self._visible_names()), n=1)
-                    hint = [f"did you mean `{close[0]}`?"] if close else []
+                if not self._is_defined(name):
+                    hint = self._suggestion(name)
                     self._report("E201", f"name '{name}' is not defined", expr.span, hint)
             case A.Call(func=func, args=args, keywords=keywords):
                 if isinstance(func, A.Attribute) and func.attr in MUTATING_METHODS:
                     self._check_mutation(func.value, expr.span, f"with '.{func.attr}()'")
-                self.expr(func)
+                if isinstance(func, A.Name) and not self._is_defined(func.id):
+                    hint = self._suggestion(func.id) or [
+                        "declare it in an `extern python` block or define it with `def`"
+                    ]
+                    self._report("E211", f"function '{func.id}' is not declared", expr.span, hint)
+                else:
+                    self.expr(func)
                 for arg in args:
                     self.expr(arg)
                 for kw in keywords:

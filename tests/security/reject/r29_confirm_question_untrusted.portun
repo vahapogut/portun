@@ -1,0 +1,19 @@
+# Must be rejected: the question of human.confirm written by the attacker.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+inbox = read_inbox(1)
+answer = human.confirm(question=inbox[0].subject)  # expect: S013

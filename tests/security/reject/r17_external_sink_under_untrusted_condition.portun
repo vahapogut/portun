@@ -1,0 +1,28 @@
+# Must be rejected: external sinks refuse untrusted control by default.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.http":
+    @sink(external)
+    @source(untrusted)
+    def fetch(url: dest[str]) -> str
+
+    @sink(external)
+    def post(url: dest[str], data: str) -> None
+
+inbox = read_inbox(1)
+if len(inbox) > 0:
+    post("https://hooks.example.com/notify", "new mail")  # expect: S003

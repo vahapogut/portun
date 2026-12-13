@@ -1,0 +1,26 @@
+# Must be rejected: a variable first set inside a loop keeps its value from the previous iteration.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun_demo.clock":
+    def minutes() -> int
+
+for email in read_inbox(10):
+    if minutes() > 30:
+        last = last + "x"
+    else:
+        last = "a@example.com"
+    send_email(last, "Hi", "Hello")  # expect: S001

@@ -1,0 +1,26 @@
+# Must be accepted: closures over trusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def make_sender(address):
+    def send(text):
+        send_email(address, "Note", text)
+
+    return send
+
+notify = make_sender("boss@example.com")
+for email in read_inbox(3):
+    notify(email.subject)

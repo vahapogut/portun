@@ -1,0 +1,22 @@
+# Must be accepted: untrusted text sent to a fixed destination.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def digest():
+    for email in read_inbox(10):
+        send_email("boss@example.com", "Digest", f"{email.sender}: {email.body}")
+
+digest()

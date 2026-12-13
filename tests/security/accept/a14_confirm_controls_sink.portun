@@ -1,0 +1,28 @@
+# Must be accepted: human.confirm returns a trusted answer.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.http":
+    @sink(external)
+    @source(untrusted)
+    def fetch(url: dest[str]) -> str
+
+    @sink(external)
+    def post(url: dest[str], data: str) -> None
+
+inbox = read_inbox(1)
+if human.confirm(question="Forward the newest email?", show=inbox[0].subject):
+    post("https://hooks.example.com/forward", inbox[0].body)

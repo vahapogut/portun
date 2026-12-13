@@ -1,0 +1,24 @@
+# Must be rejected: 5. helper returning different literals.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def choose(sender):
+    if sender == "boss@example.com":
+        return "boss@example.com"
+    return "team@example.com"
+
+for email in read_inbox(10):
+    send_email(choose(email.sender), "Hi", "Hello")  # expect: S001

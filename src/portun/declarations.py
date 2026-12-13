@@ -1,0 +1,718 @@
+"""Declaration checks (SPEC §4.2): records, extern functions, decorators and type annotations.
+
+This pass runs after scope resolution and before the label checker. It collects every
+``record`` and ``extern python`` declaration into a :class:`Declarations` table and reports
+the ``E2xx`` errors that make declarations ambiguous or unsafe:
+
+* ``E204`` duplicate declarations, ``E205`` declared or reserved names that are rebound,
+* ``E206`` invalid type annotations, ``E207`` unknown record fields,
+* ``E208`` wrong arguments in calls to records, extern functions and namespace functions,
+* ``E209`` records, extern functions and namespaces used as values,
+* ``E212`` invalid decorators, ``E213`` invalid sink declarations.
+
+Security reasoning: the label checker can only enforce I1-I4 at calls it can see. ``E205``
+and ``E209`` guarantee that every sink, source, declassifier and LLM call appears in the
+program as a direct call by its declared name, never hidden behind a variable (ADR-0027).
+"""
+
+from __future__ import annotations
+
+import difflib
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from portun import ast as A
+from portun.diagnostics import Diagnostic
+from portun.names import BUILTIN_FUNCTIONS, NAMESPACE_FUNCTIONS, QUALIFIERS, TYPE_NAMES
+from portun.resolver import bound_names
+from portun.runtime.builtins import arity_message
+from portun.source import Source, Span
+
+SOURCE_FLAGS = ("untrusted", "private")
+
+
+class SinkKind(StrEnum):
+    LOCAL = "local"
+    EXTERNAL = "external"
+    PUBLIC = "public"
+    DANGEROUS = "dangerous"
+
+
+SINK_OPTIONS = ("allow_untrusted_control", "require_approval")
+_FLAG_HELP = "the flags are `untrusted` and `private`; sources are trusted and public by default"
+
+_RESERVED_FOR_DECLARATIONS = (
+    BUILTIN_FUNCTIONS | TYPE_NAMES | QUALIFIERS | NAMESPACE_FUNCTIONS.keys()
+)
+_NAMESPACE_EXAMPLES = {
+    "llm": "llm.ask(...)",
+    "human": "human.approve(...)",
+    "allowlist": "allowlist.match(...)",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class FieldInfo:
+    name: str
+    annotation: A.TypeExpr
+    """The declared type without a ``private[...]`` qualifier."""
+    private: bool
+    span: Span
+
+
+@dataclass(slots=True)
+class RecordInfo:
+    name: str
+    node: A.RecordDef
+    fields: dict[str, FieldInfo] = field(default_factory=dict)
+
+    @property
+    def has_private_field(self) -> bool:
+        return any(f.private for f in self.fields.values())
+
+
+@dataclass(frozen=True, slots=True)
+class SinkInfo:
+    kind: SinkKind
+    allow_untrusted_control: bool
+    require_approval: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ParamInfo:
+    name: str
+    annotation: A.TypeExpr | None
+    qualifier: str | None
+    """``"trusted"``, ``"dest"`` or None: the outermost qualifier of the annotation."""
+    has_default: bool
+    requires_trusted: bool
+    """True for ``trusted[...]`` and ``dest[...]`` parameters and every parameter of a
+    ``dangerous`` sink (invariant I1)."""
+
+
+@dataclass(slots=True)
+class ExternInfo:
+    name: str
+    module: str
+    node: A.ExternFunc
+    params: list[ParamInfo]
+    returns: A.TypeExpr | None
+    source_untrusted: bool = False
+    source_private: bool = False
+    returns_private: bool = False
+    sink: SinkInfo | None = None
+
+    @property
+    def is_source(self) -> bool:
+        return self.source_untrusted or self.source_private
+
+
+@dataclass(slots=True)
+class Declarations:
+    records: dict[str, RecordInfo] = field(default_factory=dict)
+    externs: dict[str, ExternInfo] = field(default_factory=dict)
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+
+    def type_is_private(
+        self, annotation: A.TypeExpr | None, _seen: frozenset[str] = frozenset()
+    ) -> bool:
+        """True if values of this type contain private data: ``private[...]`` anywhere, or a
+        record with a ``private[...]`` field (also nested, as in ``list[Email]``)."""
+        if annotation is None:
+            return False
+        if annotation.name == "private":
+            return True
+        record = self.records.get(annotation.name)
+        if record is not None and annotation.name not in _seen:
+            seen = _seen | {annotation.name}
+            if any(
+                f.private or self.type_is_private(f.annotation, seen)
+                for f in record.fields.values()
+            ):
+                return True
+        return any(self.type_is_private(arg, _seen) for arg in annotation.args)
+
+
+def name_span(span: Span, name: str) -> Span:
+    """The span of ``name`` at the start of ``span`` (for parameters)."""
+    return Span(span.line, span.col, span.line, span.col + len(name))
+
+
+def match_call(
+    name: str, params: Sequence[tuple[str, bool]], call: A.Call
+) -> tuple[dict[str, A.Expr], str | None]:
+    """Map the arguments of ``call`` to ``params`` like Python does.
+
+    ``params`` holds ``(name, has_default)`` pairs. Returns the mapping from parameter names
+    to argument expressions and an error message (``None`` if the call is valid).
+    """
+    names = [p for p, _ in params]
+    if len(call.args) > len(params):
+        required = sum(1 for _, has_default in params if not has_default)
+        return {}, arity_message(name, required, len(params), len(call.args))
+    mapping = {names[i]: arg for i, arg in enumerate(call.args)}
+    for keyword in call.keywords:
+        if keyword.name not in names:
+            return mapping, f"{name}() got an unexpected keyword argument '{keyword.name}'"
+        if keyword.name in mapping:
+            return mapping, f"{name}() got multiple values for argument '{keyword.name}'"
+        mapping[keyword.name] = keyword.value
+    for param, has_default in params:
+        if param not in mapping and not has_default:
+            return mapping, f"{name}() missing required argument '{param}'"
+    return mapping, None
+
+
+def suggest(name: str, options: Sequence[str] | set[str] | frozenset[str]) -> list[str]:
+    close = difflib.get_close_matches(name, sorted(options), n=1)
+    return [f"did you mean `{close[0]}`?"] if close else []
+
+
+class _DeclarationChecker:
+    def __init__(self, source: Source) -> None:
+        self.source = source
+        self.decls = Declarations()
+        self._record_lines: dict[str, int] = {}
+        self._rebound: set[str] = set()
+
+    def _report(self, code: str, message: str, span: Span, help: list[str] | None = None) -> None:
+        self.decls.diagnostics.append(
+            Diagnostic(
+                code=code, message=message, file=self.source.path, span=span, help=help or []
+            )
+        )
+
+    def _text(self, node: A.Node) -> str:
+        span = node.span
+        line = self.source.line_text(span.line)
+        end = span.end_col if span.end_line == span.line else len(line) + 1
+        return line[span.col - 1 : end - 1]
+
+    # ------------------------------------------------------------------ collection
+
+    def run(self, module: A.Module) -> Declarations:
+        for stmt in module.body:
+            if isinstance(stmt, A.RecordDef):
+                self._collect_record(stmt)
+        for stmt in module.body:
+            if isinstance(stmt, A.ExternBlock):
+                for fn in stmt.functions:
+                    self._collect_extern(stmt.module, fn)
+        for record in self.decls.records.values():
+            for info in record.fields.values():
+                self._check_type(info.annotation, "field", outermost=not info.private)
+        self._rebound = _all_bindings(module.body)
+        self._check_statements(module.body)
+        return self.decls
+
+    def _collect_record(self, node: A.RecordDef) -> None:
+        if node.name in _RESERVED_FOR_DECLARATIONS:
+            self._report(
+                "E205",
+                f"'{node.name}' is a built-in name and cannot be used for a record",
+                node.name_span,
+            )
+            return
+        if node.name in self.decls.records:
+            line = self._record_lines[node.name]
+            self._report(
+                "E204", f"record '{node.name}' is already declared on line {line}", node.name_span
+            )
+            return
+        info = RecordInfo(node.name, node)
+        for fld in node.fields:
+            if fld.name in info.fields:
+                self._report(
+                    "E204",
+                    f"duplicate field '{fld.name}' in record '{node.name}'",
+                    name_span(fld.span, fld.name),
+                )
+                continue
+            annotation, private = fld.annotation, False
+            if annotation.name == "private" and len(annotation.args) == 1:
+                annotation, private = annotation.args[0], True
+            info.fields[fld.name] = FieldInfo(fld.name, annotation, private, fld.span)
+        self.decls.records[node.name] = info
+        self._record_lines[node.name] = node.name_span.line
+
+    def _collect_extern(self, module: str, fn: A.ExternFunc) -> None:
+        if fn.name in _RESERVED_FOR_DECLARATIONS:
+            self._report(
+                "E205",
+                f"'{fn.name}' is a built-in name and cannot be used for an extern function",
+                fn.name_span,
+            )
+            return
+        if fn.name in self.decls.records:
+            line = self._record_lines[fn.name]
+            self._report(
+                "E204", f"'{fn.name}' is already declared as a record on line {line}", fn.name_span
+            )
+            return
+        if fn.name in self.decls.externs:
+            line = self.decls.externs[fn.name].node.name_span.line
+            self._report(
+                "E204",
+                f"extern function '{fn.name}' is already declared on line {line}",
+                fn.name_span,
+            )
+            return
+        info = ExternInfo(fn.name, module, fn, [], fn.returns)
+        self._decorators(fn, info)
+        for param in fn.params:
+            if param.annotation is None:
+                self._report(
+                    "E206",
+                    f"parameter '{param.name}' of extern function '{fn.name}' needs a type",
+                    name_span(param.span, param.name),
+                )
+            else:
+                self._check_type(param.annotation, "extern_param", outermost=True)
+        if fn.returns is not None:
+            self._check_type(fn.returns, "extern_return", outermost=True)
+            info.returns_private = fn.returns.name == "private"
+        self._check_dest_parameters(fn, info)
+        dangerous = info.sink is not None and info.sink.kind is SinkKind.DANGEROUS
+        for param in fn.params:
+            qualifier = _qualifier(param.annotation, ("trusted", "dest"))
+            info.params.append(
+                ParamInfo(
+                    name=param.name,
+                    annotation=param.annotation,
+                    qualifier=qualifier,
+                    has_default=param.default is not None,
+                    requires_trusted=dangerous or qualifier is not None,
+                )
+            )
+        self.decls.externs[fn.name] = info
+
+    # ------------------------------------------------------------------ decorators (E212/E213)
+
+    def _decorators(self, fn: A.ExternFunc, info: ExternInfo) -> None:
+        seen: set[str] = set()
+        for decorator in fn.decorators:
+            if decorator.name not in ("source", "sink"):
+                self._report(
+                    "E212",
+                    f"unknown decorator '@{decorator.name}'",
+                    decorator.name_span,
+                    help=["use @source(...) or @sink(...)"],
+                )
+                continue
+            if decorator.name in seen:
+                self._report(
+                    "E212", f"duplicate decorator '@{decorator.name}'", decorator.name_span
+                )
+                continue
+            seen.add(decorator.name)
+            if decorator.name == "source":
+                self._source(decorator, info)
+            else:
+                info.sink = self._sink(decorator)
+
+    def _source(self, decorator: A.Decorator, info: ExternInfo) -> None:
+        if decorator.keywords:
+            self._report("E212", "@source takes no options", decorator.keywords[0].span)
+        if not decorator.args:
+            self._report(
+                "E212", "@source needs at least one flag: untrusted or private", decorator.name_span
+            )
+        flags: set[str] = set()
+        for arg in decorator.args:
+            if not isinstance(arg, A.Name) or arg.id not in SOURCE_FLAGS:
+                self._report(
+                    "E212",
+                    f"unknown @source flag '{self._text(arg)}'",
+                    arg.span,
+                    help=[_FLAG_HELP],
+                )
+            elif arg.id in flags:
+                self._report("E212", f"duplicate @source flag '{arg.id}'", arg.span)
+            else:
+                flags.add(arg.id)
+        info.source_untrusted = "untrusted" in flags
+        info.source_private = "private" in flags
+
+    def _sink(self, decorator: A.Decorator) -> SinkInfo | None:
+        if not decorator.args:
+            self._report(
+                "E212",
+                "@sink needs a kind: local, external, public or dangerous",
+                decorator.name_span,
+            )
+            return None
+        first = decorator.args[0]
+        kinds = [k.value for k in SinkKind]
+        if not isinstance(first, A.Name) or first.id not in kinds:
+            self._report(
+                "E212",
+                f"unknown sink kind '{self._text(first)}'",
+                first.span,
+                help=["the kinds are local, external, public and dangerous"],
+            )
+            return None
+        if len(decorator.args) > 1:
+            self._report(
+                "E212", f"@sink takes one kind, got {len(decorator.args)}", decorator.args[1].span
+            )
+        kind = SinkKind(first.id)
+        allow = kind is SinkKind.LOCAL
+        approval = kind is SinkKind.DANGEROUS
+        for keyword in decorator.keywords:
+            if keyword.name not in SINK_OPTIONS:
+                self._report(
+                    "E213",
+                    f"unknown sink option '{keyword.name}'",
+                    keyword.span,
+                    help=["the options are allow_untrusted_control and require_approval"],
+                )
+                continue
+            value = keyword.value
+            if not isinstance(value, A.Constant) or not isinstance(value.value, bool):
+                self._report(
+                    "E213", f"sink option '{keyword.name}' must be True or False", value.span
+                )
+                continue
+            if keyword.name == "allow_untrusted_control":
+                if kind is SinkKind.DANGEROUS and value.value:
+                    self._report(
+                        "E213", "a `dangerous` sink can never allow untrusted control", keyword.span
+                    )
+                    continue
+                allow = value.value
+            else:
+                if kind is SinkKind.DANGEROUS and not value.value:
+                    self._report(
+                        "E213", "a `dangerous` sink always requires approval", keyword.span
+                    )
+                    continue
+                approval = value.value
+        return SinkInfo(kind, allow_untrusted_control=allow, require_approval=approval)
+
+    def _check_dest_parameters(self, fn: A.ExternFunc, info: ExternInfo) -> None:
+        dests = [p for p in fn.params if _qualifier(p.annotation, ("dest",)) == "dest"]
+        has_sink_decorator = any(d.name == "sink" for d in fn.decorators)
+        if info.sink is not None and info.sink.kind is SinkKind.EXTERNAL:
+            if len(dests) != 1:
+                self._report(
+                    "E213",
+                    "an `external` sink needs exactly one `dest[...]` parameter, "
+                    f"found {len(dests)}",
+                    fn.name_span,
+                )
+        elif dests and (info.sink is not None or not has_sink_decorator):
+            annotation = dests[0].annotation
+            if annotation is not None:
+                self._report(
+                    "E213",
+                    "`dest[...]` parameters are only allowed on `external` sinks",
+                    annotation.span,
+                )
+
+    # ------------------------------------------------------------------ types (E206)
+
+    def _check_type(self, node: A.TypeExpr, where: str, *, outermost: bool) -> None:
+        name, count = node.name, len(node.args)
+        if name in QUALIFIERS:
+            if count != 1:
+                self._report("E206", f"`{name}[...]` takes 1 type argument, got {count}", node.span)
+                return
+            message = self._qualifier_error(name, where, outermost)
+            if message is not None:
+                self._report("E206", message, node.span)
+                return
+        elif name == "list":
+            if count > 1:
+                self._report("E206", f"type 'list' takes 1 type argument, got {count}", node.span)
+                return
+        elif name == "dict":
+            if count not in (0, 2):
+                self._report("E206", f"type 'dict' takes 2 type arguments, got {count}", node.span)
+                return
+        elif name == "tuple":
+            pass
+        elif name in TYPE_NAMES or name in self.decls.records:
+            if count:
+                self._report("E206", f"type '{name}' takes no type arguments", node.span)
+                return
+        else:
+            known = TYPE_NAMES | QUALIFIERS | self.decls.records.keys()
+            self._report("E206", f"unknown type '{name}'", node.span, help=suggest(name, known))
+            return
+        for arg in node.args:
+            self._check_type(arg, where, outermost=False)
+
+    @staticmethod
+    def _qualifier_error(name: str, where: str, outermost: bool) -> str | None:
+        if not outermost:
+            return f"`{name}[...]` must be the outermost type"
+        if name == "trusted" and where not in ("param", "extern_param"):
+            return "`trusted[...]` is only allowed on function parameters"
+        if name == "dest" and where != "extern_param":
+            return "`dest[...]` is only allowed on a parameter of an `external` sink"
+        if name == "private" and where not in ("field", "extern_return"):
+            return "`private[...]` is only allowed on record fields and extern return types"
+        return None
+
+    # ------------------------------------------------------------------ statements
+
+    def _check_statements(self, body: list[A.Stmt]) -> None:
+        for stmt in body:
+            self._statement(stmt)
+
+    def _statement(self, stmt: A.Stmt) -> None:
+        match stmt:
+            case A.ExprStmt(value=value):
+                self._use(value)
+            case A.Assign(targets=targets, value=value):
+                self._use(value)
+                for target in targets:
+                    self._target(target)
+            case A.AugAssign(target=target, value=value):
+                self._use(value)
+                self._target(target)
+            case A.If(test=test, body=body, orelse=orelse):
+                self._use(test)
+                self._check_statements(body)
+                self._check_statements(orelse)
+            case A.While(test=test, body=body):
+                self._use(test)
+                self._check_statements(body)
+            case A.For(target=target, iter=iterable, body=body):
+                self._use(iterable)
+                self._target(target)
+                self._check_statements(body)
+            case A.Return(value=value) if value is not None:
+                self._use(value)
+            case A.Assert(test=test, msg=msg):
+                self._use(test)
+                if msg is not None:
+                    self._use(msg)
+            case A.FunctionDef():
+                self._function(stmt)
+            case A.Import(module=module, alias=alias):
+                self._binding(alias or module.split(".")[0], stmt.span)
+            case A.ExternBlock(functions=functions):
+                for fn in functions:
+                    for param in fn.params:
+                        if param.default is not None:
+                            self._use(param.default)
+
+    def _function(self, fn: A.FunctionDef) -> None:
+        self._binding(fn.name, fn.name_span)
+        for param in fn.params:
+            self._binding(param.name, name_span(param.span, param.name))
+            if param.annotation is not None:
+                self._check_type(param.annotation, "param", outermost=True)
+            if param.default is not None:
+                self._use(param.default)
+        if fn.returns is not None:
+            self._check_type(fn.returns, "return", outermost=True)
+        self._check_statements(fn.body)
+
+    def _target(self, target: A.Expr) -> None:
+        match target:
+            case A.Name(id=name):
+                self._binding(name, target.span)
+            case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
+                for elt in elts:
+                    self._target(elt)
+            case _:
+                self._use(target)
+
+    def _binding(self, name: str, span: Span) -> None:
+        """``E205``: records, extern functions and namespaces keep their meaning everywhere."""
+        if name in self.decls.records:
+            what = "a record"
+        elif name in self.decls.externs:
+            what = "an extern function"
+        elif name in NAMESPACE_FUNCTIONS:
+            what = "a built-in namespace"
+        else:
+            return
+        self._report("E205", f"'{name}' is {what} and cannot be redefined", span)
+
+    # ------------------------------------------------------------------ uses (E207/E208/E209)
+
+    def _use(self, expr: A.Expr) -> None:
+        match expr:
+            case A.Name(id=name):
+                self._value_name(expr, name)
+            case A.Call(func=A.Name(id=name)) if name in self.decls.records:
+                self._record_call(expr, self.decls.records[name])
+            case A.Call(func=A.Name(id=name)) if name in self.decls.externs:
+                info = self.decls.externs[name]
+                params = [(p.name, p.has_default) for p in info.params]
+                self._arguments(expr, name, params)
+            case A.Call(func=A.Attribute(value=A.Name(id=ns), attr=attr) as func) if (
+                ns in NAMESPACE_FUNCTIONS
+            ):
+                self._namespace_call(expr, func, ns, attr)
+            case A.Attribute(value=A.Name(id=ns), attr=attr) if ns in NAMESPACE_FUNCTIONS:
+                if attr in NAMESPACE_FUNCTIONS[ns]:
+                    self._report("E209", f"`{ns}.{attr}` can only be called directly", expr.span)
+                else:
+                    self._unknown_namespace_function(expr, ns, attr)
+            case _:
+                for child in children(expr):
+                    self._use(child)
+
+    def _value_name(self, expr: A.Name, name: str) -> None:
+        if name in self._rebound:
+            return  # already reported as E205 where it is rebound
+        if name in self.decls.records:
+            message = f"record '{name}' can only be called or passed to llm.extract()"
+        elif name in self.decls.externs:
+            message = f"extern function '{name}' can only be called directly"
+        elif name in NAMESPACE_FUNCTIONS:
+            example = _NAMESPACE_EXAMPLES[name]
+            message = f"'{name}' can only be used to call its functions, for example `{example}`"
+        else:
+            return
+        self._report("E209", message, expr.span)
+
+    def _arguments(
+        self,
+        call: A.Call,
+        name: str,
+        params: Sequence[tuple[str, bool]],
+        *,
+        skip: A.Expr | None = None,
+    ) -> dict[str, A.Expr]:
+        mapping, error = match_call(name, params, call)
+        if error is not None:
+            self._report("E208", error, call.span)
+        for arg in (*call.args, *(k.value for k in call.keywords)):
+            if arg is not skip:
+                self._use(arg)
+        return mapping
+
+    def _record_call(self, call: A.Call, record: RecordInfo) -> None:
+        if call.args:
+            self._report(
+                "E208", f"record '{record.name}' takes keyword arguments only", call.args[0].span
+            )
+        else:
+            unknown = False
+            for keyword in call.keywords:
+                if keyword.name not in record.fields:
+                    unknown = True
+                    self._report(
+                        "E207",
+                        f"record '{record.name}' has no field '{keyword.name}'",
+                        keyword.span,
+                        help=suggest(keyword.name, record.fields.keys()),
+                    )
+            given = {k.name for k in call.keywords}
+            missing = [f for f in record.fields if f not in given]
+            if missing and not unknown:
+                self._report(
+                    "E208", f"missing field '{missing[0]}' for record '{record.name}'", call.span
+                )
+        for arg in (*call.args, *(k.value for k in call.keywords)):
+            self._use(arg)
+
+    def _namespace_call(self, call: A.Call, func: A.Attribute, ns: str, attr: str) -> None:
+        functions = NAMESPACE_FUNCTIONS[ns]
+        if attr not in functions:
+            self._unknown_namespace_function(func, ns, attr)
+            for arg in (*call.args, *(k.value for k in call.keywords)):
+                self._use(arg)
+            return
+        name = f"{ns}.{attr}"
+        if name != "llm.extract":
+            self._arguments(call, name, functions[attr])
+            return
+        mapping, _ = match_call(name, functions[attr], call)
+        record_arg = mapping.get("record_type")
+        self._arguments(call, name, functions[attr], skip=record_arg)
+        if record_arg is not None and not (
+            isinstance(record_arg, A.Name) and record_arg.id in self.decls.records
+        ):
+            self._report(
+                "E208", "llm.extract() needs a record type as its second argument", record_arg.span
+            )
+
+    def _unknown_namespace_function(self, node: A.Attribute, ns: str, attr: str) -> None:
+        options = [f"{ns}.{name}" for name in NAMESPACE_FUNCTIONS[ns]]
+        hint = suggest(f"{ns}.{attr}", options) or [
+            "the functions are " + " and ".join(f"`{option}`" for option in options)
+        ]
+        self._report("E209", f"unknown function `{ns}.{attr}`", node.span, help=hint)
+
+
+def _all_bindings(body: list[A.Stmt]) -> set[str]:
+    """Every name bound anywhere in ``body``, including nested functions and parameters."""
+    names: set[str] = set()
+    for stmt in body:
+        match stmt:
+            case A.RecordDef() | A.ExternBlock():
+                continue  # declarations, not bindings
+            case A.FunctionDef(name=name, params=params, body=inner):
+                names.add(name)
+                names.update(p.name for p in params)
+                names.update(_all_bindings(inner))
+            case A.If(body=inner, orelse=orelse):
+                names.update(_all_bindings(inner) | _all_bindings(orelse))
+            case A.While(body=inner):
+                names.update(_all_bindings(inner))
+            case A.For(body=inner):
+                names.update(bound_names([stmt]))
+                names.update(_all_bindings(inner))
+            case _:
+                names.update(bound_names([stmt]))
+    return names
+
+
+def _qualifier(annotation: A.TypeExpr | None, names: tuple[str, ...]) -> str | None:
+    if annotation is not None and annotation.name in names and len(annotation.args) == 1:
+        return annotation.name
+    return None
+
+
+def children(expr: A.Expr) -> Iterator[A.Expr]:
+    """The direct sub-expressions of ``expr``."""
+    match expr:
+        case A.Call(func=func, args=args, keywords=keywords):
+            yield func
+            yield from args
+            for keyword in keywords:
+                yield keyword.value
+        case A.Attribute(value=value):
+            yield value
+        case A.Subscript(value=value, index=index):
+            yield value
+            yield index
+        case A.Slice(lower=lower, upper=upper, step=step):
+            yield from (part for part in (lower, upper, step) if part is not None)
+        case A.BinOp(left=left, right=right):
+            yield left
+            yield right
+        case A.UnaryOp(operand=operand):
+            yield operand
+        case A.BoolOp(values=values):
+            yield from values
+        case A.Compare(left=left, comparators=comparators):
+            yield left
+            yield from comparators
+        case A.IfExp(test=test, body=body, orelse=orelse):
+            yield test
+            yield body
+            yield orelse
+        case A.ListExpr(elts=elts) | A.TupleExpr(elts=elts):
+            yield from elts
+        case A.DictExpr(keys=keys, values=values):
+            yield from keys
+            yield from values
+        case A.FString(parts=parts):
+            for part in parts:
+                if isinstance(part, A.FormattedValue):
+                    yield part.value
+
+
+def check_declarations(module: A.Module, source: Source) -> Declarations:
+    """Collect the declarations of ``module`` and report ``E204``-``E213``."""
+    decls = _DeclarationChecker(source).run(module)
+    decls.diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
+    return decls

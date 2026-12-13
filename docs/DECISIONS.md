@@ -247,3 +247,208 @@ never made here: they go to the maintainers first.
 - **Consequence:** The compatibility claim and the docs cannot drift from the implementation.
   `docs/value-semantics.md` is covered now; other docs join as they are written.
 
+## ADR-0026: E2xx code assignments
+
+- **Context:** §9 defines the `E2xx` family (name, type and arity errors) but names only `E211`.
+- **Decision:** `E201` undefined name, `E202`/`E203` value-semantics mutation rules (ADR-0015),
+  `E204` duplicate declaration, `E205` declared or reserved name rebound, `E206` invalid type
+  annotation, `E207` unknown record field, `E208` wrong arguments in a call to a record, an
+  extern function or a namespace function, `E209` record, extern function or namespace used as
+  a value, `E211` call to a function that is not declared, `E212` invalid decorator, `E213`
+  invalid sink declaration. `E210` is left unused. Arity errors in calls to functions defined
+  with `def` stay runtime errors (`R311`), as in Phase 1.
+- **Consequence:** Each code gets a page under `docs/errors/` in Phase 6.
+
+## ADR-0027: Declaration rules
+
+- **Context:** §4.2 describes records, extern blocks, decorators and type qualifiers without
+  fixing every edge case.
+- **Decision:** `record` and `extern python` are soft keywords and are only allowed at the top
+  level. Every extern parameter needs a type. `trusted[T]` and `dest[T]` may only be the
+  outermost type of a parameter; `dest[T]` only on parameters of an `external` sink, which
+  must have exactly one. `private[T]` may only be the outermost type of an extern return type
+  or a record field. A `dangerous` sink can never set `allow_untrusted_control=True`.
+  `trusted[T]` on parameters of Portun functions is enforced like on externs (I1 applies to
+  every parameter). The names `llm`, `human` and `allowlist` are reserved, and record and extern
+  function names cannot be rebound (`E205`), so no code can shadow a declassifier or a sink.
+  An undefined name in call position is `E211` ("function ... is not declared"); elsewhere it
+  stays `E201`.
+- **Consequence:** Declarations are unambiguous and every sink keeps the identity the checker
+  analyses.
+
+## ADR-0028: Checker stages
+
+- **Context:** The label checker needs resolved names and valid declarations.
+- **Decision:** `check_source` runs parse -> resolver -> declarations -> label checker. The
+  label checker runs only when the earlier stages report no `E` errors. Imports stay `S010` in
+  Phase 2 even for modules listed in `[python] pure` (ADR-0016); the checker does not read
+  `portun.toml` until Phase 4.
+- **Consequence:** Fixing name errors can reveal security errors in a second run, which is
+  normal for staged compilers.
+
+## ADR-0029: Control label includes early exits and the callee's label
+
+- **Context:** §6.3 defines `control_pc` from enclosing conditions and iterables; §6.2 taints the
+  rest of a block after a conditional `continue`/`break`/`return` for data only.
+- **Decision (more secure):** the early-exit taint is added to `control_pc` too, because a sink
+  after `if untrusted: continue` runs only when untrusted data allows it. When the function
+  value being called is itself untrusted (chosen by untrusted data), both pcs of the call are
+  joined with its integrity. `assert` does not taint: a failed assert stops the whole program,
+  which is denial of service (out of scope, §2).
+- **Consequence:** Slightly more `S003` reports, never fewer.
+
+## ADR-0030: Static analysis design
+
+- **Context:** Phase 2 requires flow-sensitive label analysis with per-context function analysis,
+  memoization and fixed points.
+- **Decision:** Abstract interpretation over the AST with one label per variable (sound because
+  of value semantics, ADR-0015). Each abstract value has a label and a *shape*: the functions,
+  record types and kinds it can be, with element shapes nested up to depth 4. Function contexts
+  are keyed by the function, the argument values, `data_pc`, `control_pc` and the environments
+  the call can observe: the scopes it closes over and the scopes of closures reachable from its
+  arguments, restricted to names that appear inside some function body (a function can only
+  observe a variable by reading its name). Late-binding closures therefore see the values their
+  variables have at the call. Loops iterate to a fixed point (at most 20 rounds) and recursion
+  iterates its summary (at most 10 rounds); if either does not converge, the affected values
+  become `(untrusted, private)` and the body is checked again (ADR-0039). Functions that are never called are analysed once with trusted
+  parameters of unknown shape, so their own sources and sinks are checked; calling such an
+  unknown parameter is skipped because the function never runs. A call reaches every function
+  found anywhere in the callee's shape, so an imprecise shape can only add targets. `E210` is
+  not used.
+- **Consequence:** Analysis cost grows with the number of distinct contexts, which is finite
+  and small in practice (a 320-function stress program checks in under a second).
+
+## ADR-0031: Declassifier and LLM rules in the checker
+
+- **Context:** §6.4 fixes `human.approve` (`S013`) and `allowlist.match` (`S012`); §6.4 says
+  nothing about who writes the `human.confirm` question.
+- **Decision (more secure):** the `question` of `human.confirm` must be trusted too (`S013`), as
+  an attacker must not write any prompt shown to the person. `allowlist.match` returns one of
+  the options or `None`: its integrity is the options' integrity, and its confidentiality joins
+  the options' and the value's (which option matched still says something about the value).
+  `llm.ask` and `llm.extract` return the join of every argument plus `data_pc` (I4);
+  `llm.extract` returns the record type named by its second argument, private if that type has
+  private fields.
+- **Consequence:** Every human-facing prompt is written by the developer, and matching a private
+  value against a list never makes it public.
+
+## ADR-0032: Flow chains
+
+- **Context:** §9 asks for a `flow:` line of up to 6 steps built from def-use information; §4.3
+  shows the expected format.
+- **Decision:** Steps are recorded at source calls (`read_inbox() [untrusted]`), variable
+  bindings (assignment, loop variable, parameter), named calls (`llm.extract(...)`, and
+  `f(...)` for values entering a function through a parameter) and conditions that taint by
+  implicit flow (`if ...`, `while ...`, `for x in ...`). The bracket after the first step names
+  the part of the label the diagnostic is about (`untrusted` or `private`). The last step is
+  the offending expression. A variable step is omitted when the next step starts with that
+  variable (`req` before `req.sender`). Longer chains keep the first step and the last four,
+  joined by `...`. JSON output adds `label` (the caret text) and `notes` to the fields of §9;
+  each JSON step carries the full label.
+- **Consequence:** The §4.3 error is reproduced exactly (snapshot-tested).
+
+## ADR-0033: Phase 2 runtime support for declarations
+
+- **Context:** Phase 2 adds syntax whose runtime parts belong to later phases (extern calls:
+  Phase 4; declassifiers: Phase 3; LLM calls: Phase 5).
+- **Decision:** Records run now (keyword construction, field access and assignment, value
+  semantics). Calling an extern function or a namespace function stops the program with the
+  new runtime error `R313` ("not supported yet"). Programs can still be checked.
+- **Consequence:** No partially enforced security feature ever runs.
+
+## ADR-0034: `portun.toml` loading
+
+- **Context:** §10.2 shows the file but not how it is found or validated.
+- **Decision:** `portun check` and `portun run` look for `portun.toml` in the file's directory
+  and its parents; `portun check` without paths checks the `[project] entry` of the nearest
+  one. Unknown sections or keys, wrong value types and invalid values are errors (exit code
+  2), so a typo such as `[pyhton]` can never silently change behaviour. `isolation =
+  "process"` is refused until Phase 7 implements it, rather than silently running with weaker
+  isolation.
+- **Consequence:** Configuration mistakes are visible immediately.
+
+## ADR-0035: The pc labels carry confidentiality
+
+- **Context:** §6.2 and §6.3 define `data_pc` and `control_pc` as integrity, and §2 lists
+  implicit leaks of private data through control flow as out of scope for v0.1. A branch on
+  private data leaks it just as well (`if len(contacts) > 10: status = "many"`), and the static
+  checker can track it at almost no cost.
+- **Decision (more secure than §2 requires):** in the static checker both pcs are full labels.
+  Values assigned under a private condition become private, and a `public` sink called while
+  `control_pc` is private is `S002` with the message "public sink called under private control
+  flow". The runtime (Phase 3) tracks integrity in control flow as §6.3 specifies; a stricter
+  checker keeps I8 intact. This can be relaxed to the §2 scope if it rejects too many useful
+  programs, which would be a deliberate, documented change.
+- **Consequence:** Programs must not publish anything whose *occurrence* depends on private
+  data. `external` and `dangerous` sinks are unaffected (I2 only covers `public` sinks).
+
+## ADR-0036: Loops reveal how many times they ran
+
+- **Context:** §6.2 taints the loop variable and loop-carried variables with the iterable's
+  label. `break` and `return` inside a loop decide how many iterations run, too.
+- **Decision:** each loop has an *iteration label*: the iterable's label (or the `while`
+  condition's) joined with the labels under which a `break` or `return` can happen. It taints
+  the loop variable, `control_pc` in the body, every variable whose value comes from an earlier
+  iteration (including a variable first assigned in the body and read again in a later
+  iteration), and every variable assigned in the body when the loop ends. A `return` inside a
+  loop returns a value joined with the iteration labels of the loops around it, and the rest of
+  the function runs under that label. `continue` does not change the iteration label (the next
+  iteration runs either way) but taints the rest of its block (ADR-0029).
+- **Consequence:** Counters, "first match" searches and early returns over untrusted lists are
+  untrusted; work over trusted lists stays trusted even when the body handles untrusted data.
+
+## ADR-0037: Static diagnostics show the flow, not a call stack
+
+- **Context:** Runtime errors list the call stack as notes. A static diagnostic inside a
+  function is found once per call context, and §4.3 shows a diagnostic without notes.
+- **Decision:** static security diagnostics carry the def-use flow (ADR-0032) instead of call
+  notes. A diagnostic found in several call contexts is reported once at its position.
+- **Consequence:** The §4.3 output is reproduced exactly; a value that enters a function
+  through a parameter shows the call in its flow.
+
+## ADR-0038: `trusted[T]` parameters inside the function
+
+- **Context:** `trusted[T]` on a parameter of a Portun function is checked at each call site
+  (`S001`). The runtime will refuse such a call before the body runs (Phase 3).
+- **Decision:** after reporting the call, the checker analyses the body with the argument
+  endorsed to trusted, so one mistake produces one error. A key function called by `sorted`,
+  `min`, `max` or `list.sort` (passed by position or by name) is checked the same way and
+  reported at that call.
+- **Consequence:** No cascading reports inside the function body.
+
+## ADR-0039: An analysis that does not converge is checked again, then fails closed
+
+- **Context:** SPEC Phase 2 says the analysis falls back to `(untrusted, private)` when it does
+  not converge. An independent red-team review found that the fallback reached only the values
+  *after* a loop or recursion: sinks inside the body had already been judged with labels that
+  were still rising (a chain of 21 variables in a loop, a chain of 12 functions in recursion).
+- **Decision:** after 20 loop rounds (10 recursion rounds) every value the loop carries, its
+  iteration label, or the summary of the recursive function becomes `(untrusted, private)`,
+  and the body is analysed again under it until a fixed point. Labels cannot rise any further
+  then, so only shapes can still grow, and only through functions created anew on each pass
+  (shapes have bounded depth). If they do not settle within 50 more rounds, or call contexts
+  nest more than 100 deep, the checker reports `S014` ("program too complex to check") and the
+  program is rejected. `S014` is a new code; the SPEC lists none for this case.
+- **Consequence:** No sink is accepted on the strength of an unfinished analysis, and the
+  checker always terminates. A loop or recursion that keeps wrapping functions in new closures
+  (`x = wrap(x)` in a loop) is rejected with help to define the functions at the top level.
+
+## ADR-0040: The checker follows the runtime's argument binding and evaluation order
+
+- **Context:** The same red-team review found programs accepted because the checker read
+  calls differently from the runtime: a key function passed by position (`sorted(xs, key)`,
+  `xs.sort(key)`), arguments passed by keyword (`sorted(iterable=xs)`, `d.update(go=f)`,
+  `xs.append(value=f)`, `d.get(k, default=f)`), a `while` test that changes a list, the
+  short circuit of chained comparisons, `assert` messages, a built-in chosen by untrusted data,
+  and default parameter values defined under an untrusted condition.
+- **Decision:** built-in and method arguments are bound by position or by name exactly as
+  `bind` in `runtime/builtins.py` binds them. A `while` test runs before every iteration: what
+  it changes is loop-carried, and it is evaluated under the iteration label. In `a < b < c`,
+  `c` is evaluated under the labels of `a` and `b`, like the right operand of `and`. An
+  `assert` message is evaluated under the label of the test. A built-in chosen by untrusted
+  data runs its key function under that label (as ADR-0029 does for Portun functions). A
+  default value is stored when the function is defined, so it carries the data-pc of that
+  point, like an assignment.
+- **Consequence:** Phase 3 must give defaults the same runtime label (data-pc at definition
+  time) so that I8 holds. Each case has a regression test in `tests/security/reject/`
+  (`r37`–`r48`) and the trusted versions stay accepted (`a21`).

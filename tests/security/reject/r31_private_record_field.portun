@@ -1,0 +1,16 @@
+# Must be rejected: a `private[...]` record field is private even from a trusted source.
+
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+record Note:
+    title: str
+    secret: private[str]
+
+extern python "portun_demo.notes":
+    def latest_note() -> Note
+
+note = latest_note()
+post_comment(1, note.secret)  # expect: S002

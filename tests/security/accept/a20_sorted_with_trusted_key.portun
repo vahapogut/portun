@@ -1,0 +1,22 @@
+# Must be accepted: sorting trusted data with a key function.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def domain(address):
+    return address.split("@")[-1]
+
+contacts = sorted(my_contacts(), key=domain)
+send_email(contacts[0], "Hi", "Hello")

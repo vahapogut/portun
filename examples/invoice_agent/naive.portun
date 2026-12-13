@@ -1,0 +1,30 @@
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+record InvoiceRequest:
+    sender: str
+    invoice_id: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def handle_invoices():
+    contacts = my_contacts()
+    for email in read_inbox(20):
+        req = llm.extract(email.body, InvoiceRequest)
+        to = allowlist.match(req.sender, contacts)
+        if to is None:
+            print(f"Skipped unknown sender: {req.sender}")
+            continue
+        send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+
+handle_invoices()

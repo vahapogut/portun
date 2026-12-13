@@ -1,0 +1,24 @@
+# Must be rejected: a recursive function's result depends on untrusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def pick(n):
+    if n <= 0:
+        return "a@example.com"
+    return pick(n - 1)
+
+inbox = read_inbox(5)
+send_email(pick(len(inbox)), "Hi", "Hello")  # expect: S001

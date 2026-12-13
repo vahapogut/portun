@@ -1,0 +1,24 @@
+# Must be accepted: recursion on trusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def pick(contacts, n):
+    if n <= 0:
+        return contacts[0]
+    return pick(contacts, n - 1)
+
+contacts = my_contacts()
+send_email(pick(contacts, 3), "Hi", "Hello")

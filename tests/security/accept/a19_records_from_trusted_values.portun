@@ -1,0 +1,24 @@
+# Must be accepted: records built from trusted values.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Route:
+    to: str
+    subject: str
+
+route = Route(to="boss@example.com", subject="Digest")
+for email in read_inbox(3):
+    send_email(route.to, route.subject, email.body)

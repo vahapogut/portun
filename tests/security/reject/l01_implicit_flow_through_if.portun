@@ -1,0 +1,25 @@
+# Must be rejected: 1. implicit flow through `if`.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def reply_to_bob():
+    for email in read_inbox(10):
+        to = "nobody@example.com"
+        if email.sender == "bob":
+            to = "bob@example.com"
+        send_email(to, "Hi", "Hello")  # expect: S001
+
+reply_to_bob()

@@ -1,0 +1,24 @@
+# Must be rejected: a `key=` function whose parameter must be trusted.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def rank(address: trusted[str]):
+    return len(address)
+
+senders = []
+for email in read_inbox(3):
+    senders.append(email.sender)
+ordered = sorted(senders, key=rank)  # expect: S001

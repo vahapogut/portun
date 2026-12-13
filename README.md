@@ -7,11 +7,11 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: pre-alpha (Phase 1 of 8 done).** The core language runs
-> (`portun run examples/basics/fizzbuzz.portun`), but the security features (labels, the
-> checker and runtime enforcement) are built in the next phases (see the
-> [roadmap](#roadmap)). Agent code samples below show the design target for v0.1, not
-> something you can run yet.
+> **Status: pre-alpha (Phase 2 of 8 done).** The core language runs
+> (`portun run examples/basics/fizzbuzz.portun`) and the static label checker rejects unsafe
+> agent programs (`portun check examples/invoice_agent/naive.portun`). Agent programs can be
+> checked but not run yet: runtime enforcement, the Python bridge and LLM calls are built in the
+> next phases (see the [roadmap](#roadmap)).
 
 ---
 
@@ -104,7 +104,7 @@ def handle_invoices():
 ```
 
 Passing `req.sender` straight to `send_email` is a compile-time error that shows the data flow
-and the fix:
+and the fix (`portun check examples/invoice_agent/naive.portun` prints it today):
 
 ```text
 error[S001]: untrusted value reaches a trusted parameter
@@ -163,7 +163,7 @@ v0.1 is built in eight phases.
 |---|---|---|
 | 0 | Project skeleton, CI, community files | done |
 | 1 | Core language: lexer, parser, interpreter | done |
-| 2 | Declarations and the static label checker (`portun check`) | planned |
+| 2 | Declarations and the static label checker (`portun check`) | done |
 | 3 | Runtime enforcement, declassifiers, audit log (`portun run`) | planned |
 | 4 | Python bridge and pure-call sandbox | planned |
 | 5 | LLM integration, attack suite, flagship examples | planned |
@@ -176,8 +176,9 @@ After v0.1 (placeholder, subject to change):
   *trusted* request; the checker validates it before it runs (the approach CaMeL pioneered).
 - **Benchmarks:** measure security and utility on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
   and publish the numbers next to CaMeL and FIDES.
-- Field-level labels, confidentiality in control flow, a transpiler to Python, an analyzer for
-  existing Python agent code, and an MCP gateway.
+- Field-level labels, confidentiality in control flow at run time (the static checker already
+  tracks it), a transpiler to Python, an analyzer for existing Python agent code, and an MCP
+  gateway.
 
 ## Development
 

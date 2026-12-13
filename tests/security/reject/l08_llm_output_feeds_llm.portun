@@ -1,0 +1,24 @@
+# Must be rejected: 8. LLM output used as input of a second LLM call.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+record Address:
+    email: str
+
+for email in read_inbox(10):
+    summary = llm.ask(f"Summarize this email: {email.body}")
+    address = llm.extract(summary, Address)
+    send_email(address.email, "Re", "Thanks")  # expect: S001

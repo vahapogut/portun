@@ -19,13 +19,15 @@ from typing import Any, Final, TextIO
 from portun import ast as A
 from portun.diagnostics import Diagnostic
 from portun.errors import PortunRuntimeError, PortunSecurityError
-from portun.names import MUTATING_METHODS
+from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS
 from portun.resolver import Resolution, place_root
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.values import (
     Builtin,
     Fault,
     Function,
+    Record,
+    RecordType,
     binary_op,
     check_key,
     compare,
@@ -94,6 +96,8 @@ class Interpreter:
             A.FunctionDef: self._function_def,
             A.Import: self._import,
             A.Assert: self._assert,
+            A.RecordDef: self._record_def,
+            A.ExternBlock: self._extern_block,
         }
         self._expressions: dict[type, Callable[[Any, Frame], Any]] = {
             A.Constant: self._constant,
@@ -163,6 +167,8 @@ class Interpreter:
             return callee.function(self, args, kwargs)
         if type(callee) is Function:
             return self._call_function(callee, args, kwargs, line)
+        if type(callee) is RecordType:
+            return _construct(callee, args, kwargs)
         raise Fault("R303", f"a value of type {type_name(callee)} cannot be called")
 
     def _call_function(
@@ -234,7 +240,8 @@ class Interpreter:
             case A.Attribute(value=obj_expr, attr=attr):
                 self._check_mutation(target, frame, "with an assignment")
                 obj = self.eval(obj_expr, frame)
-                raise Fault("R303", f"cannot set attribute '{attr}' on a {type_name(obj)}")
+                _check_field(obj, attr)
+                obj.fields[attr] = value if fresh else copy_value(value)
             case _:
                 raise Fault("R303", "invalid assignment target")
 
@@ -254,7 +261,8 @@ class Interpreter:
             case A.Attribute(value=obj_expr, attr=attr):
                 self._check_mutation(target, frame, "with an assignment")
                 obj = self.eval(obj_expr, frame)
-                raise Fault("R303", f"cannot set attribute '{attr}' on a {type_name(obj)}")
+                _check_field(obj, attr)
+                obj.fields[attr] = copy_value(binary_op(stmt.op, obj.fields[attr], value))
             case _:
                 raise Fault("R303", "invalid assignment target")
 
@@ -318,6 +326,15 @@ class Interpreter:
             span=stmt.span,
         )
         raise PortunSecurityError(diagnostic)
+
+    def _record_def(self, stmt: A.RecordDef, frame: Frame) -> None:
+        frame.variables[stmt.name] = RecordType(stmt.name, tuple(f.name for f in stmt.fields))
+
+    def _extern_block(self, stmt: A.ExternBlock, frame: Frame) -> None:
+        # ADR-0033: the Python bridge (and its runtime label checks) arrives in Phase 4. Until
+        # then an extern call stops the program instead of running unenforced.
+        for function in stmt.functions:
+            frame.variables[function.name] = Builtin(function.name, _not_supported(function.name))
 
     def _assert(self, stmt: A.Assert, frame: Frame) -> None:
         if not self.eval(stmt.test, frame):
@@ -435,6 +452,15 @@ class Interpreter:
 
     def _call(self, expr: A.Call, frame: Frame) -> Any:
         func = expr.func
+        if (
+            isinstance(func, A.Attribute)
+            and isinstance(func.value, A.Name)
+            and func.value.id in NAMESPACE_FUNCTIONS
+        ):
+            # ADR-0033: declassifiers and LLM calls arrive in Phases 3 and 5. The names can
+            # never be rebound (E205), so this is always the namespace.
+            name = f"{func.value.id}.{func.attr}"
+            raise Fault("R313", f"calling `{name}` is not supported yet", help=[_LATER])
         if isinstance(func, A.Attribute):
             receiver = self.eval(func.value, frame)
             method = find_method(receiver, func.attr)
@@ -452,6 +478,9 @@ class Interpreter:
         # Methods are not values: a bound method would let another scope change a collection
         # it does not own (ADR-0015). Records and module attributes arrive in Phase 4.
         obj = self.eval(expr.value, frame)
+        if type(obj) is Record:
+            _check_field(obj, expr.attr)
+            return obj.fields[expr.attr]
         if find_method(obj, expr.attr) is not None:
             message = f"methods cannot be used as values; call `.{expr.attr}(...)` directly"
             raise Fault("R310", message)
@@ -473,3 +502,33 @@ def execute(
 ) -> None:
     """Run a parsed and resolved module. Callers must have checked it first (I9)."""
     Interpreter(source, resolution, stdout if stdout is not None else sys.stdout).run(module)
+
+
+_LATER: Final = "this version can check the program but cannot run this call yet"
+
+
+def _not_supported(name: str) -> Callable[[Any, list[Any], dict[str, Any]], Any]:
+    def call(caller: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
+        raise Fault("R313", f"calling extern function '{name}' is not supported yet", [_LATER])
+
+    return call
+
+
+def _check_field(obj: Any, attr: str) -> None:
+    if type(obj) is not Record:
+        raise Fault("R303", f"cannot set attribute '{attr}' on a {type_name(obj)}")
+    if attr not in obj.fields:
+        raise Fault("R310", f"record '{obj.type_name}' has no field '{attr}'")
+
+
+def _construct(record: RecordType, args: list[Any], kwargs: dict[str, Any]) -> Record:
+    """``Name(field=value, ...)``: keyword arguments only, every field exactly once."""
+    if args:
+        raise Fault("R311", f"record '{record.name}' takes keyword arguments only")
+    for key in kwargs:
+        if key not in record.field_names:
+            raise Fault("R311", f"record '{record.name}' has no field '{key}'")
+    for key in record.field_names:
+        if key not in kwargs:
+            raise Fault("R311", f"missing field '{key}' for record '{record.name}'")
+    return Record(record.name, {key: copy_value(kwargs[key]) for key in record.field_names})

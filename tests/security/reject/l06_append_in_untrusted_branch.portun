@@ -1,0 +1,22 @@
+# Must be rejected: 6. append inside an untrusted branch.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+inbox = read_inbox(1)
+outbox = ["safe@example.com"]
+if inbox[0].subject == "urgent":
+    outbox.append("x@evil.com")
+send_email(outbox[-1], "Hi", "Hello")  # expect: S001

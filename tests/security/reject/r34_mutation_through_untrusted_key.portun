@@ -1,0 +1,21 @@
+# Must be rejected: the list that is changed is chosen by an untrusted key.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+routes = {"a": ["team@example.com"], "b": ["boss@example.com"]}
+inbox = read_inbox(1)
+routes[inbox[0].subject].append("other@example.com")
+send_email(routes["a"][-1], "Hi", "Hello")  # expect: S001

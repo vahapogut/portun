@@ -1,0 +1,9 @@
+# Must be accepted: a public sink with trusted, public data.
+
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+status = "passed"
+post_comment(42, f"Build {status}")

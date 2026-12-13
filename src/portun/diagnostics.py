@@ -8,12 +8,16 @@ and fix problems quickly::
       |
     2 | if x > 1
       |         ^ expected ':'
+
+Security errors add a ``= flow:`` line with the def-use chain that explains the label (§4.3).
+The JSON format (:func:`to_json`) carries the same information for coding agents.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from portun.source import Source, Span
 
@@ -37,7 +41,15 @@ ERROR_CODES: dict[str, str] = {
     "E201": "name is not defined",
     "E202": "cannot modify a variable of an enclosing scope",
     "E203": "cannot modify a temporary value",
-    "E211": "undeclared extern function",
+    "E204": "duplicate declaration",
+    "E205": "declared name cannot be redefined",
+    "E206": "invalid type annotation",
+    "E207": "unknown record field",
+    "E208": "wrong arguments",
+    "E209": "name cannot be used as a value",
+    "E211": "undeclared function",
+    "E212": "invalid decorator",
+    "E213": "invalid sink declaration",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",
@@ -45,6 +57,7 @@ ERROR_CODES: dict[str, str] = {
     "S010": "undeclared Python module",
     "S012": "allowlist options are not trusted",
     "S013": "approval reason is not trusted",
+    "S014": "program too complex to check",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",
@@ -58,6 +71,7 @@ ERROR_CODES: dict[str, str] = {
     "R310": "unknown attribute or method",
     "R311": "wrong arguments",
     "R312": "cannot modify this value",
+    "R313": "not supported yet",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 
@@ -65,6 +79,16 @@ ERROR_CODES: dict[str, str] = {
 class Severity(StrEnum):
     ERROR = "error"
     WARNING = "warning"
+
+
+@dataclass(frozen=True, slots=True)
+class FlowStep:
+    """One step of a flow chain: an expression, where it is, and its label there."""
+
+    expr: str
+    file: str
+    line: int
+    label: str
 
 
 @dataclass(slots=True)
@@ -79,6 +103,10 @@ class Diagnostic:
     notes: list[str] = field(default_factory=list)
     help: list[str] = field(default_factory=list)
     severity: Severity = Severity.ERROR
+    flow: list[FlowStep] = field(default_factory=list)
+    flow_tag: str = ""
+    """The part of the label the flow explains (``untrusted`` or ``private``), shown after the
+    first step in the text format."""
 
     def __post_init__(self) -> None:
         if self.code not in ERROR_CODES:
@@ -103,7 +131,8 @@ def render_text(diag: Diagnostic, source: Source | None) -> str:
         if diag.label:
             marker = f"{marker} {diag.label}"
         out += [f"{pad} |", f"{span.line} | {text}".rstrip(), f"{pad} | {marker}"]
-    extras = [f"{pad} = note: {note}" for note in diag.notes]
+    extras = [f"{pad} = flow: {format_flow(diag)}"] if diag.flow else []
+    extras += [f"{pad} = note: {note}" for note in diag.notes]
     extras += [f"{pad} = help: {hint}" for hint in diag.help]
     if extras:
         out.append(f"{pad} |")
@@ -114,3 +143,37 @@ def render_text(diag: Diagnostic, source: Source | None) -> str:
 def render_all(diagnostics: list[Diagnostic], source: Source | None) -> str:
     """Render several diagnostics separated by blank lines."""
     return "\n".join(render_text(d, source) for d in diagnostics)
+
+
+def format_flow(diag: Diagnostic) -> str:
+    """``read_inbox() [untrusted] (line 22) -> email (line 22) -> req.sender``."""
+    parts: list[str] = []
+    last = len(diag.flow) - 1
+    for index, step in enumerate(diag.flow):
+        text = step.expr
+        if index == 0 and diag.flow_tag:
+            text += f" [{diag.flow_tag}]"
+        if index != last and step.line:
+            text += f" (line {step.line})"
+        parts.append(text)
+    return " -> ".join(parts)
+
+
+def to_json(diag: Diagnostic) -> dict[str, Any]:
+    """The JSON object for ``--format json`` (SPEC §9). ``end_col`` is exclusive."""
+    return {
+        "code": diag.code,
+        "severity": str(diag.severity),
+        "message": diag.message,
+        "file": diag.file,
+        "line": diag.span.line,
+        "col": diag.span.col,
+        "end_line": diag.span.end_line,
+        "end_col": diag.span.end_col,
+        "label": diag.label,
+        "flow": [
+            {"expr": s.expr, "file": s.file, "line": s.line, "label": s.label} for s in diag.flow
+        ],
+        "notes": list(diag.notes),
+        "help": list(diag.help),
+    }

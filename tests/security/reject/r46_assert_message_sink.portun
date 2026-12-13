@@ -1,0 +1,27 @@
+# Must be rejected: an `assert` message runs only when the test fails.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun.std.http":
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+
+n = len(read_inbox(3))
+assert n > 0, post("https://hooks.example.com/notify", "inbox empty")  # expect: S003

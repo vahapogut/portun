@@ -1,0 +1,22 @@
+# Must be accepted: changing a copy never changes the original.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+copy = contacts
+inbox = read_inbox(1)
+copy.append(inbox[0].sender)
+send_email(contacts[0], "Hi", "Hello")

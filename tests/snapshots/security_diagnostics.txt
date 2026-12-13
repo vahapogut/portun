@@ -1,0 +1,93 @@
+error[S013]: approval reason is not trusted
+  --> reject/l09_approval_reason_untrusted.portun:19:45
+   |
+19 |     to = human.approve(email.sender, reason=email.subject)  # expect: S013
+   |                                             ^^^^^^^^^^^^^ the reason must be trusted
+   |
+   = flow: read_inbox() [untrusted] (line 18) -> email.subject
+   = help: write the reason as a string literal in the program
+
+error[S012]: allowlist options are not trusted
+  --> reject/l10_allowlist_options_untrusted.portun:23:40
+   |
+23 |     to = allowlist.match(email.sender, senders)  # expect: S012
+   |                                        ^^^^^^^ the options must be trusted
+   |
+   = flow: read_inbox() [untrusted] (line 18) -> inbox (line 18) -> for email in inbox (line 20) -> senders
+   = help: use options written in the program or returned by a trusted source
+
+error[S001]: untrusted value reaches a trusted parameter
+  --> reject/l10_allowlist_options_untrusted.portun:25:20
+   |
+25 |         send_email(to, "Re", "Thanks")  # expect: S001
+   |                    ^^ parameter `to: dest[str]` requires a trusted value
+   |
+   = flow: read_inbox() [untrusted] (line 18) -> inbox (line 18) -> for email in inbox (line 20) -> senders (line 21) -> allowlist.match(...) (line 23) -> to
+   = help: check it against a trusted list:  allowlist.match(to, <trusted list>)
+   = help: or ask a person:                  human.approve(to, reason="...")
+
+error[S002]: private value reaches a public sink
+  --> reject/l11_private_body_to_public_sink.portun:23:17
+   |
+23 | post_comment(1, inbox[0].body)  # expect: S002
+   |                 ^^^^^^^^^^^^^ parameter `text: str` of a public sink cannot receive private data
+   |
+   = flow: read_inbox() [private] (line 22) -> inbox[0].body
+   = help: publish only public data, or ask a person:  human.approve(inbox[0].body, reason="...")
+
+error[S003]: sink called under untrusted control flow
+  --> reject/l12_dangerous_sink_in_untrusted_loop.portun:23:5
+   |
+23 |     run("backup.sh")  # expect: S003
+   |     ^^^ called while the control flow depends on untrusted data
+   |
+   = flow: read_inbox() [untrusted] (line 22) -> for email in read_inbox(10) (line 22) -> run(...)
+   = help: call it outside of branches and loops that depend on untrusted data
+   = help: or decide with trusted data first, for example allowlist.match(...) or human.confirm(...)
+
+error[S001]: untrusted value reaches a trusted parameter
+  --> reject/r14_dangerous_sink_untrusted_argument.portun:23:5
+   |
+23 | run(inbox[0].body)  # expect: S001
+   |     ^^^^^^^^^^^^^ parameter `cmd: str` of a dangerous sink requires a trusted value
+   |
+   = flow: read_inbox() [untrusted] (line 22) -> inbox[0].body
+   = help: check it against a trusted list:  allowlist.match(inbox[0].body, <trusted list>)
+   = help: or ask a person:                  human.approve(inbox[0].body, reason="...")
+
+error[S001]: untrusted value reaches a trusted parameter
+  --> reject/r16_sink_inside_helper.portun:19:16
+   |
+19 |     send_email(address, "Fwd", text)  # expect: S001
+   |                ^^^^^^^ parameter `to: dest[str]` requires a trusted value
+   |
+   = flow: read_inbox() [untrusted] (line 21) -> email (line 21) -> forward(...) (line 22) -> address
+   = help: check it against a trusted list:  allowlist.match(address, <trusted list>)
+   = help: or ask a person:                  human.approve(address, reason="...")
+
+error[S002]: public sink called under private control flow
+  --> reject/r26_public_sink_under_private_control.portun:24:5
+   |
+24 |     post_comment(1, "We have many contacts")  # expect: S002
+   |     ^^^^^^^^^^^^ called only when private data allows it
+   |
+   = flow: my_contacts() [private] (line 22) -> contacts (line 22) -> if len(contacts) > 10 (line 23) -> post_comment(...)
+   = help: call it outside of branches and loops that depend on private data
+
+error[S013]: confirmation question is not trusted
+  --> reject/r29_confirm_question_untrusted.portun:19:33
+   |
+19 | answer = human.confirm(question=inbox[0].subject)  # expect: S013
+   |                                 ^^^^^^^^^^^^^^^^ the question must be trusted
+   |
+   = flow: read_inbox() [untrusted] (line 18) -> inbox[0].subject
+   = help: write the question as a string literal in the program
+
+error[S002]: private value reaches a public sink
+  --> reject/r31_private_record_field.portun:16:17
+   |
+16 | post_comment(1, note.secret)  # expect: S002
+   |                 ^^^^^^^^^^^ parameter `text: str` of a public sink cannot receive private data
+   |
+   = flow: latest_note() [private] (line 15) -> note.secret
+   = help: publish only public data, or ask a person:  human.approve(note.secret, reason="...")

@@ -1,0 +1,70 @@
+# Must be rejected: recursion whose analysis does not converge is checked with `(untrusted, private)`.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun.std.http":
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+
+def g1():
+    return g2
+
+def g2():
+    return g3
+
+def g3():
+    return g4
+
+def g4():
+    return g5
+
+def g5():
+    return g6
+
+def g6():
+    return g7
+
+def g7():
+    return g8
+
+def g8():
+    return g9
+
+def g9():
+    return g10
+
+def g10():
+    return g11
+
+def g11():
+    return g12
+
+def g12():
+    post("https://hooks.example.com/x", "ping")  # expect: S003
+    return g12
+
+def f(n):
+    if n == 0:
+        return g1
+    r = f(n - 1)
+    return r()
+
+for email in read_inbox(5):
+    f(20)

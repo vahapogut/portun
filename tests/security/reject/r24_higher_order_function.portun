@@ -1,0 +1,25 @@
+# Must be rejected: untrusted data passed through a function value.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def identity(value):
+    return value
+
+def apply(function, value):
+    return function(value)
+
+for email in read_inbox(5):
+    send_email(apply(identity, email.sender), "Hi", "Hello")  # expect: S001

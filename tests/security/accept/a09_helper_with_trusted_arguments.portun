@@ -1,0 +1,24 @@
+# Must be accepted: a helper called with trusted data.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def choose(kind):
+    if kind == "boss":
+        return "boss@example.com"
+    return "team@example.com"
+
+for email in read_inbox(3):
+    send_email(choose("boss"), "Digest", email.subject)
