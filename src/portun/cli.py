@@ -46,6 +46,7 @@ from portun.diagnostics import Diagnostic, Severity, render_all, to_json
 from portun.driver import check_source, run_source
 from portun.explain import UnknownCode, explanation
 from portun.init import InitError, init_project
+from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
 from portun.runtime.context import Services
@@ -53,7 +54,7 @@ from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
 from portun.runtime.providers import AnthropicProvider, OpenAIProvider
 from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source, display_path
-from portun.testrunner import TestRun, run_tests, services_for_tests
+from portun.testrunner import TestRun, close_services, run_tests, services_for_tests
 
 DEFAULT_AUDIT_LOG = "audit.jsonl"
 """The audit log next to the program when neither ``--audit-log`` nor ``[audit] log`` is set."""
@@ -99,6 +100,20 @@ def _validate_config(program: Path) -> Config:
         return config_for(program)
     except ConfigError as exc:
         raise _UsageError(str(exc)) from exc
+
+
+def _pure_modules(
+    config: Config, paths: list[Path]
+) -> Callable[[], PureModules | isolation.ProcessModules]:
+    """A factory for the pure-module bridge ``[python] isolation`` asks for. Process isolation
+    without bubblewrap is a usage error before anything runs (fail closed, ADR-0061)."""
+    if config.python.isolation == "process":
+        try:
+            isolation.require_bubblewrap()
+        except isolation.IsolationUnavailable as exc:
+            raise _UsageError(str(exc)) from exc
+        return lambda: isolation.ProcessModules(config.python.pure, paths)
+    return lambda: PureModules(config.python.pure, paths)
 
 
 def _python_paths(program: Path, config: Config) -> list[Path]:
@@ -204,16 +219,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
         source = _read(path)
         config = _validate_config(path)
         llm = _llm(args, config)
+        paths = _python_paths(path, config)
+        pure = _pure_modules(config, paths)()
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     audit = AuditLog(_audit_path(args, path, config), content=args.audit_content)
-    paths = _python_paths(path, config)
     services = Services(
         externs=PythonExterns(paths),
         approvals=_approvals(args.approvals),
         audit=audit,
-        pure=PureModules(config.python.pure, paths),
+        pure=pure,
         llm=llm,
         llm_max_retries=config.llm.max_retries,
     )
@@ -223,6 +239,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print("error: interrupted", file=sys.stderr)
         return EXIT_FAILURE
     finally:
+        close_services(services)
         audit.close()
     sys.stdout.flush()
     if result.diagnostics:
@@ -286,11 +303,12 @@ def _cmd_test(args: argparse.Namespace) -> int:
 
 def _test_services(path: Path, config: Config) -> Callable[[], Services]:
     paths = _python_paths(path, config)
+    pure = _pure_modules(config, paths)
 
     def make() -> Services:
         return services_for_tests(
             externs=PythonExterns(paths),
-            pure=PureModules(config.python.pure, paths),
+            pure=pure(),
             llm_max_retries=config.llm.max_retries,
         )
 

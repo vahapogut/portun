@@ -21,7 +21,7 @@ keywords = [
   "security",
 ]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -66,14 +66,29 @@ packages = ["src/portun", "src/portun_demo"]
 "docs/errors" = "portun/docs/errors"
 
 [tool.hatch.build.targets.sdist]
+# Public documentation is listed page by page: nothing else in docs/ is published.
+# tests/docs/test_packaging.py checks that every page the public docs link to is here.
 include = [
   "/src",
   "/tests",
-  "/docs",
+  "/docs/errors",
+  "/docs/DECISIONS.md",
+  "/docs/llm-guide.md",
+  "/docs/llm.md",
+  "/docs/python-bridge.md",
+  "/docs/security-review.md",
+  "/docs/spec.md",
+  "/docs/threat-model.md",
+  "/docs/value-semantics.md",
+  "/docs/why.md",
   "/defs",
   "/examples",
   "/scripts",
   "/README.md",
+  "/CHANGELOG.md",
+  "/CONTRIBUTING.md",
+  "/SECURITY.md",
+  "/CODE_OF_CONDUCT.md",
   "/LICENSE",
 ]
 

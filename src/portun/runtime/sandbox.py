@@ -25,9 +25,10 @@ Outside the window the hook only reads the flag and returns.
 
 Limits (documented in ``docs/python-bridge.md``): the hook is not a sandbox against code that
 means harm. C extensions bypass it, Python code in the same process can reach the interpreter's
-own objects, and process state such as environment variables stays readable. Phase 7 adds
-process isolation. The window keeps declared pure library code, and data that steers it (URLs,
-paths), from having effects that the label checker cannot see.
+own objects, and process state such as environment variables stays readable. Process
+isolation (:mod:`portun.runtime.isolation`) runs the same window in a sandboxed worker process.
+The window keeps declared pure library code, and data that steers it (URLs, paths), from
+having effects that the label checker cannot see.
 """
 
 from __future__ import annotations

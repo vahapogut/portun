@@ -33,6 +33,7 @@ from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
 from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import NoExterns
+from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import (
     DEFAULT_MAX_RETRIES,
     CompromisedLLM,
@@ -55,7 +56,14 @@ __all__ = [
     "load_fixture",
     "run_program",
     "run_unchecked",
+    "unsandboxed",
 ]
+
+
+def unsandboxed(argv: list[str], roots: list[str]) -> list[str]:
+    """A launcher for ``[python] isolation = "process"`` that starts the worker process
+    **without** bubblewrap: the protocol and the window, but no sandbox (tests only)."""
+    return argv
 
 
 @dataclass
@@ -216,12 +224,14 @@ def run_program(
     handle_label: Label | None = None,
     max_retries: int = DEFAULT_MAX_RETRIES,
     test: str | None = None,
+    isolation: str = "audit-hook",
 ) -> ProgramRun:
     """Run ``text`` with fake services and collect what happened.
 
     ``pure`` and ``python_path`` are ``[python] pure`` and ``[python] path``;
     ``handle_label`` and ``test`` (run that test block) only apply to unchecked runs
-    (:func:`run_unchecked`). A test runs with the fakes of ``portun test`` by default."""
+    (:func:`run_unchecked`). A test runs with the fakes of ``portun test`` by default.
+    ``isolation="process"`` runs the pure modules in a worker process (:func:`unsandboxed`)."""
     handler: ApprovalHandler
     if hasattr(approvals, "decide"):
         handler = approvals  # type: ignore[assignment]
@@ -237,16 +247,25 @@ def run_program(
         llm=llm,
         approvals=handler,
         audit=audit,
-        pure=PureModules(pure, python_path),
+        pure=(
+            ProcessModules(pure, python_path, launcher=unsandboxed)
+            if isolation == "process"
+            else PureModules(pure, python_path)
+        ),
         llm_max_retries=max_retries,
     )
     out = io.StringIO()
     source = Source(text, path=path)
-    if check:
-        result = run_source(source, stdout=out, services=services)
-    else:
-        result = run_unchecked(
-            source, stdout=out, services=services, handle_label=handle_label, test=test
-        )
+    try:
+        if check:
+            result = run_source(source, stdout=out, services=services)
+        else:
+            result = run_unchecked(
+                source, stdout=out, services=services, handle_label=handle_label, test=test
+            )
+    finally:
+        close = getattr(services.pure, "close", None)
+        if close is not None:
+            close()
     requests = list(getattr(handler, "requests", []))
     return ProgramRun(result, out.getvalue(), requests, audit.entries, world)

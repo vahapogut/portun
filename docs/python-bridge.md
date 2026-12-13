@@ -128,11 +128,37 @@ compromised input. It is **not** a sandbox against malicious Python code:
 
 * C extensions can make system calls without raising audit events;
 * code in the same process can reach interpreter internals and change the hook's state;
-* environment variables can be read;
+* environment variables can be read (with `isolation = "process"`, the worker has none);
 * finalizers, `atexit` and signal handlers run outside the window.
 
-Only declare modules you trust as pure. Phase 7 adds optional process isolation
-(`[python] isolation = "process"`).
+Only declare modules you trust as pure, or use process isolation.
+
+### Process isolation
+
+With `isolation = "process"` in `[python]`, pure modules run in a separate worker process
+instead of Portun's own. Every operation still runs inside the same window, and on Linux the
+worker runs in a [bubblewrap](https://github.com/containers/bubblewrap) sandbox:
+
+* new namespaces for everything, so there is no network at all;
+* no environment variables (only `PATH`, `LANG` and `PWD=/`), no capabilities;
+* a read-only view of the Python installation, Portun itself and the declared modules; an
+  empty private `/tmp`; nothing else from the file system, not even your home directory.
+
+This closes the gaps listed above for the worker: a C extension that makes raw system calls
+still cannot reach the network or your files, and code that disables the audit hook only
+changes the worker. Portun and the worker exchange plain data as JSON (never pickle); Python
+objects stay in the worker, and Portun holds a numbered reference to each one. Labels are
+computed by the interpreter exactly as in the default mode. A worker that crashes or sends
+anything unexpected stops the program (`R317`).
+
+Process isolation needs Linux and the `bwrap` command (`apt install bubblewrap`,
+`dnf install bubblewrap`). Without it, `portun run` and `portun test` refuse to start (exit
+code 2) instead of quietly running with less protection; `portun check` does not need it.
+
+Differences from the default mode: integers longer than 4300 digits cannot be returned from
+the worker (`R317`), each operation costs a round trip between processes, and the worker
+starts with the first import, so module state lasts for one run (one test, with
+`portun test`).
 
 ## Starter definitions
 

@@ -83,6 +83,16 @@ def to_python(value: Any) -> Any:
     raise Fault("R303", f"a value of type {type_name(value)} cannot be passed to Python code")
 
 
+def call_python(function: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
+    """``function(*args, **kwargs)``: the handle operation of a call (run inside the window)."""
+    return function(*args, **kwargs)
+
+
+def call_python_method(obj: Any, name: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
+    """``obj.name(*args, **kwargs)`` as one handle operation (run inside the window)."""
+    return getattr(obj, name)(*args, **kwargs)
+
+
 def reject_handles(values: Iterable[Any], what: str) -> None:
     """Handles may only go to pure Python code: never to an extern function, a record, a
     declassifier or an LLM, which would run their code outside the window (R303)."""
@@ -332,6 +342,8 @@ class _ExternCall:
 __all__ = [
     "PureModules",
     "PythonExterns",
+    "call_python",
+    "call_python_method",
     "extend_sys_path",
     "module_roots",
     "reject_handles",

@@ -2,9 +2,8 @@
 
 The file is found by walking up from the program's directory. Every section, key, type and
 value is validated, and anything unknown is an error: a typo such as ``[pyhton]`` must never
-silently change how a program runs. Settings that are not implemented yet are refused rather
-than ignored (fail closed): ``isolation = "process"`` would otherwise promise a sandbox that
-does not exist.
+silently change how a program runs. ``isolation = "process"`` is accepted here; a machine
+that cannot provide the sandbox refuses to run the program (ADR-0061).
 """
 
 from __future__ import annotations
@@ -158,12 +157,8 @@ class _Reader:
 
     def isolation(self, table: dict[str, Any]) -> str:
         value = self.string(table, "python", "isolation", "audit-hook")
-        if value == "process":
-            raise self.error(
-                '[python] isolation = "process" is not available yet; use "audit-hook"'
-            )
-        if value != "audit-hook":
-            raise self.error('[python] isolation must be "audit-hook"')
+        if value not in ("audit-hook", "process"):
+            raise self.error('[python] isolation must be "audit-hook" or "process"')
         return value
 
     def provider(self, table: dict[str, Any]) -> str:

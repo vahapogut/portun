@@ -12,8 +12,11 @@ comparisons (``< > == >= <= != in not in is is not``), ``+ -``, ``* / // %``, un
 
 from __future__ import annotations
 
+import dataclasses
 import re
+import sys
 from collections.abc import Iterator
+from typing import Final
 
 from portun import ast as A
 from portun.diagnostics import Diagnostic
@@ -28,6 +31,17 @@ _AUG_OPS = {"+=": "+", "-=": "-", "*=": "*", "/=": "/"}
 _UNSUPPORTED_AUG = frozenset({"//=", "%=", "**=", "&=", "|=", "^=", ">>=", "<<="})
 _UNSUPPORTED_BINARY = frozenset({"&", "|", "^", "<<", ">>", "@"})
 _LAYOUT = frozenset({T.NEWLINE, T.INDENT, T.DEDENT, T.EOF})
+
+MAX_NESTING: Final = 100
+"""Deepest nesting of expressions (brackets, calls, unary operators, ``not``, ``**``,
+conditional expressions) and, separately, of blocks. Deeper input is E111, never a Python
+``RecursionError``."""
+
+MAX_TREE_DEPTH: Final = 200
+"""Deepest syntax tree a program may have. Long operator chains (``1 + 1 + ...``) nest without
+brackets; every later stage walks the tree recursively, so its depth is bounded here once."""
+
+_RECURSION_LIMIT: Final = 20_000
 _CONSTANT_KEYWORDS: dict[str, A.ConstantValue] = {"True": True, "False": False, "None": None}
 _EXPRESSION_KEYWORDS = frozenset({"True", "False", "None", "not", "lambda", "await", "yield"})
 
@@ -86,7 +100,7 @@ def describe(tok: Token) -> str:
 class Parser:
     """Parses one module (or one f-string field) from a token stream."""
 
-    def __init__(self, source: Source, tokens: Iterator[Token]) -> None:
+    def __init__(self, source: Source, tokens: Iterator[Token], nesting: int = 0) -> None:
         self.source = source
         self._tokens = tokens
         self._buffer: list[Token] = []
@@ -95,6 +109,19 @@ class Parser:
         self._loop_depth = 0
         self._function_depth = 0
         self._block_depth = 0
+        self._nesting = nesting
+        self._blocks = 0
+
+    def _nest(self, tok: Token) -> None:
+        """Enter one level of expression nesting (undone by ``self._nesting -= 1``)."""
+        self._nesting += 1
+        if self._nesting > MAX_NESTING:
+            raise self._error(
+                "E111",
+                f"expression is nested too deeply (more than {MAX_NESTING} levels)",
+                tok.span,
+                help=["store parts of it in variables first"],
+            )
 
     # ------------------------------------------------------------------ token helpers
 
@@ -380,11 +407,20 @@ class Parser:
     # ------------------------------------------------------------------ compound statements
 
     def _suite(self, what: str, opener: Token) -> list[A.Stmt]:
+        self._blocks += 1
+        if self._blocks > MAX_NESTING:
+            raise self._error(
+                "E111",
+                f"blocks are nested too deeply (more than {MAX_NESTING} levels)",
+                opener.span,
+                help=["move the inner code into a function"],
+            )
         self._block_depth += 1
         try:
             return self._suite_body(what, opener)
         finally:
             self._block_depth -= 1
+            self._blocks -= 1
 
     def _suite_body(self, what: str, opener: Token) -> list[A.Stmt]:
         if self._peek().kind is not T.NEWLINE:
@@ -768,6 +804,13 @@ class Parser:
         return A.TupleExpr(span=first.span.to(self._end()), elts=elts)
 
     def _test(self) -> A.Expr:
+        self._nest(self._peek())
+        try:
+            return self._conditional()
+        finally:
+            self._nesting -= 1
+
+    def _conditional(self) -> A.Expr:
         body = self._or_test()
         if self._at_kw("if"):
             self._advance()
@@ -806,7 +849,11 @@ class Parser:
     def _not_test(self) -> A.Expr:
         if self._at_kw("not"):
             tok = self._advance()
-            operand = self._not_test()
+            self._nest(self._peek())
+            try:
+                operand = self._not_test()
+            finally:
+                self._nesting -= 1
             return A.UnaryOp(span=tok.span.to(operand.span), op="not", operand=operand)
         return self._comparison()
 
@@ -870,7 +917,11 @@ class Parser:
         tok = self._peek()
         if tok.kind is T.OP and tok.text in ("-", "+"):
             self._advance()
-            operand = self._factor()
+            self._nest(self._peek())
+            try:
+                operand = self._factor()
+            finally:
+                self._nesting -= 1
             return A.UnaryOp(span=tok.span.to(operand.span), op=tok.text, operand=operand)
         if tok.kind is T.OP and tok.text == "~":
             raise self._error("E113", "the '~' operator is not supported in Portun", tok.span)
@@ -880,7 +931,11 @@ class Parser:
         base = self._postfix()
         if self._at_op("**"):
             self._advance()
-            exponent = self._factor()
+            self._nest(self._peek())
+            try:
+                exponent = self._factor()
+            finally:
+                self._nesting -= 1
             return A.BinOp(span=base.span.to(exponent.span), left=base, op="**", right=exponent)
         return base
 
@@ -1039,7 +1094,7 @@ class Parser:
             base_col=field.col,
             expression_mode=True,
         )
-        sub = Parser(self.source, lexer.tokens())
+        sub = Parser(self.source, lexer.tokens(), nesting=self._nesting)
         value = sub._testlist()
         tok = sub._peek()
         if tok.kind is not T.EOF:
@@ -1119,4 +1174,46 @@ class Parser:
 
 def parse(source: Source) -> A.Module:
     """Parse a whole source file into a module (raises :class:`PortunSyntaxError`)."""
-    return Parser(source, Lexer(source).tokens()).parse_module()
+    limit = sys.getrecursionlimit()
+    # Nesting is bounded (MAX_NESTING), but each level takes about a dozen Python frames.
+    sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
+    try:
+        module = Parser(source, Lexer(source).tokens()).parse_module()
+    finally:
+        sys.setrecursionlimit(limit)
+    _check_tree_depth(module, source)
+    return module
+
+
+def _check_tree_depth(module: A.Module, source: Source) -> None:
+    """E111 for a tree deeper than MAX_TREE_DEPTH, found without recursion."""
+    stack: list[tuple[A.Node, int]] = [(module, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > MAX_TREE_DEPTH:
+            diag = Diagnostic(
+                code="E111",
+                message=f"the program is nested too deeply (more than {MAX_TREE_DEPTH} levels)",
+                file=source.path,
+                span=node.span,
+                help=["split long expressions into several assignments"],
+            )
+            raise PortunSyntaxError(diag)
+        for child in _children(node):
+            stack.append((child, depth + 1))
+
+
+_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
+def _children(node: A.Node) -> Iterator[A.Node]:
+    kind = type(node)
+    names = _FIELDS.get(kind)
+    if names is None:
+        names = _FIELDS[kind] = tuple(f.name for f in dataclasses.fields(node))
+    for name in names:
+        value = getattr(node, name)
+        if isinstance(value, A.Node):
+            yield value
+        elif isinstance(value, list):
+            yield from (item for item in value if isinstance(item, A.Node))

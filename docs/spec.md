@@ -847,7 +847,7 @@ log = "logs/audit.jsonl"
 | `[project] entry` | `"main.portun"` | the program `portun check` checks when no path is given |
 | `[python] pure` | `[]` | Python modules a program may import; a listed package allows its submodules |
 | `[python] path` | `["."]` | directories, relative to `portun.toml`, appended to the **end** of `sys.path` for extern and pure modules |
-| `[python] isolation` | `"audit-hook"` | the only accepted value; `"process"` is refused because it is not available yet |
+| `[python] isolation` | `"audit-hook"` | where pure modules run: `"audit-hook"` in Portun's own process, inside the pure-call window; `"process"` in a separate worker process inside a bubblewrap sandbox (Linux only; without bubblewrap, `portun run` and `portun test` refuse to start) |
 | `[llm] provider` | `"fake"` | `"fake"` (answers only with `--llm-fixture`), `"anthropic"` or `"openai"` |
 | `[llm] model` | `""` | the default model; empty means `claude-opus-5-5` for `anthropic`, and is not allowed for `openai` when a call names no model (`R319`) |
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |

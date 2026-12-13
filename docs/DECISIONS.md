@@ -22,6 +22,7 @@ never made here: they go to the maintainers first.
   0.1.0). The language name is likewise defined once (`LANGUAGE_NAME`); `FILE_EXTENSION` and
   the CLI program name are derived from it.
 - **Consequence:** A smoke test checks that installed metadata matches the source version.
+- **Update (Phase 7):** the version is `0.1.0`; the VS Code extension carries the same number.
 
 ## ADR-0003: The wheel ships `portun` and `portun_demo`
 
@@ -71,6 +72,8 @@ never made here: they go to the maintainers first.
   `persist-credentials: false`, and uses no secrets.
 - **Consequence:** Actions are referenced by major version tag for now. **Open item:** pin them
   to commit SHAs before the repository is made public.
+- **Update (Phase 7):** every action is pinned to a full commit SHA, with the release it
+  belongs to in a comment (`# v5.1.0`). Updating a pin is a reviewed change.
 
 ## ADR-0008: LF line endings everywhere
 
@@ -366,6 +369,8 @@ never made here: they go to the maintainers first.
   "process"` is refused until Phase 7 implements it, rather than silently running with weaker
   isolation.
 - **Consequence:** Configuration mistakes are visible immediately.
+- **Update (Phase 7):** `isolation = "process"` is accepted (ADR-0061); a machine without
+  bubblewrap refuses to run, for the same reason.
 
 ## ADR-0035: The pc labels carry confidentiality
 
@@ -573,7 +578,7 @@ never made here: they go to the maintainers first.
 - **Consequence:** honest libraries keep working (lazy imports, reading their own data files),
   and their effects are blocked. It is not a sandbox against malicious code (C extensions,
   interpreter internals, finalizers); `docs/python-bridge.md` lists the limits, and Phase 7
-  adds process isolation.
+  adds process isolation (ADR-0061).
 
 ## ADR-0048: What crosses the boundary to Python
 
@@ -778,3 +783,31 @@ never made here: they go to the maintainers first.
   outside any function, for no real gain.
 - **Consequence:** the declaration is the single source of truth for what Python receives.
   A `trusted[...]` parameter with a default still receives a trusted value (I1).
+
+## ADR-0061: Process isolation runs pure modules in a bubblewrap worker
+
+- **Context:** the pure-call window (ADR-0047) stops honest libraries from having effects,
+  but not malicious ones: C extensions bypass audit hooks, and code in the same process can
+  switch the hook off or read the environment. SPEC §8.3 asks for an optional, stronger mode.
+- **Decision:** `[python] isolation = "process"` runs the pure modules in a worker process
+  (`portun.runtime.worker`) started with the first import of a run. The worker wraps the same
+  `PureModules`, so the window, the module allowlist and the conversion rules are unchanged,
+  and on Linux it runs under bubblewrap: every namespace new (no network), `--clearenv`,
+  `--cap-drop ALL`, `--new-session`, `--die-with-parent`, a private `/tmp` and read-only binds
+  of the Python installation (without the user site, which `-I` ignores), Portun and the
+  declared modules only. Only tagged JSON crosses the boundary, never pickle; Python objects
+  stay in the worker under a number, wrapped in an ordinary `Handle`, so the interpreter
+  labels every operation exactly as before (ADR-0050). Only the fixed set of handle
+  operations can be requested. Every reply is validated: an unknown shape, a fault code
+  outside the bridge's own set, a forged handle or a dead worker stops the run with `R317`,
+  and the worker is not asked again. Without bubblewrap (any other platform, or `bwrap`
+  missing) `portun run` and `portun test` refuse to start with exit code 2: the configuration
+  promises a sandbox, so running without one would be the less secure choice.
+  `portun check` does not need the sandbox. CI installs bubblewrap and requires the sandbox
+  test to run on Linux.
+- **Consequence:** a malicious pure module is contained to the worker. It can still return
+  wrong answers (whose labels are already the program's handle label), use CPU and memory,
+  and read the files bound into the sandbox. Each handle operation is a round trip, so the
+  mode is slower; integers over 4300 digits cannot be returned. On Windows and macOS the mode
+  is unavailable; the default mode is unchanged everywhere.
+

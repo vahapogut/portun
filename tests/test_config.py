@@ -70,11 +70,7 @@ ERRORS = [
         "[python]\npure = ['os.path', 'bad name']\n",
         "[python] pure: 'bad name' is not a valid module name",
     ),
-    ("[python]\nisolation = 'none'\n", '[python] isolation must be "audit-hook"'),
-    (
-        "[python]\nisolation = 'process'\n",
-        '[python] isolation = "process" is not available yet; use "audit-hook"',
-    ),
+    ("[python]\nisolation = 'none'\n", '[python] isolation must be "audit-hook" or "process"'),
     ("[llm]\nprovider = 'gpt'\n", '[llm] provider must be one of "fake", "anthropic", "openai"'),
     ("[llm]\nmax_retries = -1\n", "[llm] max_retries must be a whole number from 0 to 10"),
     ("[llm]\nmax_retries = true\n", "[llm] max_retries must be a whole number from 0 to 10"),
@@ -108,3 +104,8 @@ def test_config_for_a_file_uses_its_directory(tmp_path: Path):
     program = tmp_path / "main.portun"
     program.write_bytes(b"print(1)\n")
     assert config_for(program).project.name == "here"
+
+
+def test_process_isolation_can_be_configured(tmp_path):
+    (tmp_path / "portun.toml").write_text('[python]\nisolation = "process"\n', encoding="utf-8")
+    assert config_for(tmp_path / "main.portun").python.isolation == "process"

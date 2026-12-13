@@ -199,6 +199,22 @@ def test_error_leading_zero_in_integer():
     )
 
 
+def test_error_integer_literal_with_too_many_digits():
+    """Python refuses to convert more than 4300 decimal digits; that is E104, not a crash."""
+    diag = lex_error("x = " + "9" * 5000 + "\n")
+    assert (diag.code, diag.message, diag.help) == (
+        "E104",
+        "integer literal has too many digits (at most 4300)",
+        ["compute large numbers instead, for example 10 ** 5000"],
+    )
+    assert diag.span == Span(1, 5, 1, 5005)
+
+
+def test_hexadecimal_literals_have_no_digit_limit():
+    (token, *_) = [t for t in lex("x = 0x" + "f" * 5000 + "\n") if t.kind is TokenKind.NUMBER]
+    assert token.value == 16**5000 - 1
+
+
 def test_error_number_followed_by_letters():
     diag = lex_error("x = 12abc\n")
     assert (diag.code, diag.message) == ("E104", "invalid number literal '12abc'")

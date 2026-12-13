@@ -7,15 +7,16 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: pre-alpha (Phase 6 of 8 done).** The core language runs
+> **Status: alpha, v0.1.0.** The core language runs
 > (`portun run examples/basics/fizzbuzz.portun`), the static label checker rejects unsafe
 > agent programs (`portun check examples/invoice_agent/naive.portun`), and the runtime enforces
 > the same rules again, with declassifiers, approvals and an audit log. Extern Python modules
 > and sandboxed pure modules work ([the Python bridge](docs/python-bridge.md)), and programs
 > call LLMs through a fake provider (for tests and attack demos), Anthropic or OpenAI
 > ([LLM calls](docs/llm.md)). `portun test`, `portun explain`, `portun init`, a language server
-> and a VS Code extension are in place. Hardening for v0.1.0 comes next (see the
-> [roadmap](#roadmap)).
+> and a VS Code extension are in place, and the [security review](docs/security-review.md)
+> maps every invariant to the code and tests that enforce it. See the [changelog](CHANGELOG.md)
+> and the [roadmap](#roadmap).
 
 ---
 
@@ -231,7 +232,7 @@ v0.1 is built in eight phases.
 | 4 | Python bridge and pure-call sandbox | done |
 | 5 | LLM integration, attack suite, flagship examples | done |
 | 6 | Developer experience: `portun test`, docs, VS Code and LSP | done |
-| 7 | Hardening, fuzzing, security review, v0.1.0 | planned |
+| 7 | Hardening, fuzzing, security review, v0.1.0 | done |
 
 After v0.1 (placeholder, subject to change):
 

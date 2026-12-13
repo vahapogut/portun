@@ -61,7 +61,12 @@ from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import to_portun
 from portun.runtime.llm import CALL_FAILED, INVALID_ANSWER, run_extract
-from portun.runtime.python_bridge import reject_handles, to_python
+from portun.runtime.python_bridge import (
+    call_python,
+    call_python_method,
+    reject_handles,
+    to_python,
+)
 from portun.runtime.terminal import escape
 from portun.runtime.values import (
     Builtin,
@@ -519,7 +524,7 @@ class Interpreter:
             inputs = [callee, *args, *kwargs.values()]
             extra = self._touch([callee], inputs, control_pc)
             value = fn.apply(
-                _python_call, fn, [a.value for a in args], {k: v.value for k, v in kwargs.items()}
+                call_python, fn, [a.value for a in args], {k: v.value for k, v in kwargs.items()}
             )
             return Labeled(value, _joined(inputs) | extra)
         raise Fault("R303", f"a value of type {type_name(fn)} cannot be called")
@@ -1319,7 +1324,7 @@ class Interpreter:
         extra = self._touch([receiver], inputs, frame.control_pc)
         handle = receiver.value
         value = handle.apply(
-            _python_method_call,
+            call_python_method,
             handle,
             attr,
             [a.value for a in args],
@@ -1785,14 +1790,6 @@ def _matches(value: Any, option: Any, *, ignore_case: bool) -> bool:
         return compare("==", value, option)
     except Fault:
         return False
-
-
-def _python_call(function: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
-    return function(*args, **kwargs)
-
-
-def _python_method_call(obj: Any, name: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
-    return getattr(obj, name)(*args, **kwargs)
 
 
 def _python_attribute_name(name: str) -> None:

@@ -126,6 +126,8 @@ review.
 - **Python is contained.** Values that go into a Python object make everything that comes out
   of it at least as untrusted (the program-wide handle label), and pure modules run inside an
   audit-hook window that blocks sockets, processes and file writes ([details](python-bridge.md)).
+  With `[python] isolation = "process"` they run in a separate process inside a bubblewrap
+  sandbox with no network and a read-only file system (Linux).
 - **Keys stay out of reach.** API keys are read from the environment by the provider SDK and
   never appear in a diagnostic, the audit log or the terminal.
 
@@ -147,7 +149,10 @@ These are not defended against:
 - **Malicious or buggy Python modules.** Extern modules run with full access, and a pure
   module that is malicious can escape the window: C extensions can make system calls without
   audit events, code in the same process can change the hook, and environment variables can be
-  read. Declare only modules you trust.
+  read. Declare only modules you trust. Process isolation (Linux, bubblewrap) contains a
+  malicious pure module to a worker with no network, no environment and nothing writable, but
+  it can still lie about results, use resources, and read the files of the Python
+  installation and the declared modules.
 - **Side channels:** timing, resource use, error messages that depend on secret data, and
   whether or where a program stops.
 - **Denial of service:** an attacker can make a program do more work or stop it with an

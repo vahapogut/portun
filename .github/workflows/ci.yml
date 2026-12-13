@@ -25,12 +25,12 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -41,6 +41,15 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,lsp]"
 
+      # Process isolation (ADR-0061) is tested inside a real sandbox on Linux. Ubuntu limits
+      # unprivileged user namespaces with AppArmor; bubblewrap needs them.
+      - name: Install bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
       - name: Lint (ruff check)
         run: ruff check .
 
@@ -49,6 +58,8 @@ jobs:
 
       - name: Test (pytest)
         run: python -m pytest
+        env:
+          PORTUN_REQUIRE_BUBBLEWRAP: ${{ runner.os == 'Linux' && '1' || '' }}
 
   vscode:
     name: VS Code extension
@@ -59,12 +70,12 @@ jobs:
         working-directory: editors/vscode
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
           cache: npm

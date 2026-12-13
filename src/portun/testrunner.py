@@ -26,6 +26,7 @@ from portun.runtime.approval import Scripted
 from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import Services
 from portun.runtime.externs import ExternResolver, NoExterns
+from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, ScriptedLLM
 from portun.runtime.python_bridge import PureModules
 from portun.runtime.values import Fault
@@ -66,7 +67,7 @@ class TestApprovals(Scripted):
 def services_for_tests(
     *,
     externs: ExternResolver | None = None,
-    pure: PureModules | None = None,
+    pure: PureModules | ProcessModules | None = None,
     llm_max_retries: int = DEFAULT_MAX_RETRIES,
 ) -> Services:
     """Fresh services for one test: the fake model and person, and an in-memory audit log."""
@@ -109,12 +110,25 @@ def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestR
     services = make_services()
     check = check_source(source, pure_modules=services.pure.declared)
     if check.errors or check.module is None:
+        close_services(services)
         return TestRun(check)
-    outcomes = [
-        run_test(case, source, services if i == 0 else make_services())
-        for i, case in enumerate(check.tests)
-    ]
+    outcomes = []
+    for i, case in enumerate(check.tests):
+        current = services if i == 0 else make_services()
+        try:
+            outcomes.append(run_test(case, source, current))
+        finally:
+            close_services(current)
+    if not check.tests:
+        close_services(services)
     return TestRun(check, outcomes)
+
+
+def close_services(services: Services) -> None:
+    """Stop what a run started: the worker process of process isolation (ADR-0061)."""
+    close = getattr(services.pure, "close", None)
+    if close is not None:
+        close()
 
 
 def run_test(case: TestCase, source: Source, services: Services) -> TestOutcome:

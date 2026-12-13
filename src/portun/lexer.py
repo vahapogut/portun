@@ -15,6 +15,7 @@ from bisect import bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
+from typing import Final
 
 from portun.diagnostics import Diagnostic
 from portun.errors import PortunSyntaxError
@@ -62,6 +63,9 @@ class Token:
     span: Span
     value: object = None
 
+
+MAX_DECIMAL_DIGITS: Final = 4300
+"""Longest decimal integer literal: the default limit of Python's ``int(str)``."""
 
 KEYWORDS = frozenset(
     [
@@ -353,7 +357,18 @@ class Lexer:
                     end,
                     help=["write the number without leading zeros, or use 0o for octal"],
                 )
-            value = int(clean)
+            try:
+                if len(clean) > MAX_DECIMAL_DIGITS:
+                    raise ValueError(clean)
+                value = int(clean)
+            except ValueError:  # Python's own limit on decimal conversions (CVE-2020-10735)
+                raise self._error(
+                    "E104",
+                    f"integer literal has too many digits (at most {MAX_DECIMAL_DIGITS})",
+                    i,
+                    end,
+                    help=["compute large numbers instead, for example 10 ** 5000"],
+                ) from None
         return Token(TokenKind.NUMBER, literal, self.pos.span(i, end), value), end
 
     # ------------------------------------------------------------------ strings

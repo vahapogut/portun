@@ -1,0 +1,223 @@
+# Security review (v0.1.0)
+
+This is the v0.1.0 review of Portun's security invariants. It lists, for each invariant,
+where the code enforces it, which tests check it, and what is known not to be covered.
+It is a self-review by the maintainer, not an independent audit. What Portun defends against,
+and what it does not, is in the [threat model](threat-model.md).
+
+Every path below exists in the repository, and `tests/docs/test_security_review.py` checks
+that every file, function and test named here still exists.
+
+## How the invariants are enforced
+
+Two layers enforce the same rules:
+
+1. **The static checker** (`portun check`) computes an abstract label for every value and
+   refuses programs whose flows could break I1–I3 (`S001`–`S003`, plus `S012`–`S014`).
+2. **The runtime** carries a concrete label on every value and checks the same rules again
+   before every sink call. A violation raises `PortunSecurityError` before the effect happens.
+
+`portun run` always runs the checker first (I9), so the runtime layer matters only if the
+checker has a bug. I8 says that the two never disagree on the example and attack suites,
+and the parity test checks it on generated programs.
+
+## I1: trusted parameters only get trusted values
+
+*A parameter typed `trusted[T]` or `dest[T]`, and every parameter of a `dangerous` sink, only
+receives values whose integrity is `trusted`.*
+
+- **Checker:** `src/portun/checker.py::Checker._extern_call` (sinks and externs, `S001`) and
+  `src/portun/checker.py::Checker._user_call` (trusted parameters of Portun functions).
+- **Runtime:** `src/portun/interpreter.py::Interpreter._extern_call` checks every argument
+  before the Python function is called; `src/portun/interpreter.py::Interpreter._call_function`
+  checks trusted parameters before a function body runs. Extern defaults are literals, so an
+  omitted argument is trusted (ADR-0060).
+- **Tests:**
+  - `tests/security/test_security_suite.py::test_rejected` (the must-reject programs in
+    `tests/security/reject/`) and `tests/security/test_security_suite.py::test_accepted`
+  - `tests/runtime/test_enforcement.py::test_an_untrusted_destination_is_refused_before_the_call`
+  - `tests/runtime/test_enforcement.py::test_every_argument_of_a_dangerous_sink_must_be_trusted`
+  - `tests/runtime/test_enforcement.py::test_an_untrusted_string_inside_an_fstring_url_is_refused`
+  - `tests/runtime/test_enforcement.py::test_a_trusted_parameter_of_a_portun_function_is_checked_before_the_body`
+  - `tests/attacks/test_attacks.py::test_the_safe_program_runs_and_the_attacker_fails`
+
+## I2: public sinks never get private values
+
+*A `public` sink never receives a value labeled `private`.*
+
+- **Checker:** `src/portun/checker.py::Checker._extern_call` (`S003`, including the
+  confidentiality of the control label, ADR-0035).
+- **Runtime:** `src/portun/interpreter.py::Interpreter._extern_call` checks each argument and
+  the control label.
+- **Tests:**
+  - `tests/runtime/test_enforcement.py::test_private_data_never_reaches_a_public_sink`
+  - `tests/runtime/test_enforcement.py::test_a_public_sink_under_private_control_is_refused`
+  - `tests/runtime/test_declassifiers.py::test_matching_a_private_value_keeps_it_private`
+  - the attack scenario `tests/attacks/a03_private_data_as_public_comment`
+
+## I3: no sink under untrusted control
+
+*A sink is never called while the control label is `untrusted`, unless the sink is declared
+with `allow_untrusted_control=True`.*
+
+- **Checker:** `src/portun/checker.py::Checker._extern_call` (`S002`). Branches, loops, early
+  exits and function values all raise the program-counter label:
+  `src/portun/checker.py::Checker._if`, `src/portun/checker.py::Checker._while`,
+  `src/portun/checker.py::Checker._for`.
+- **Runtime:** `src/portun/interpreter.py::Interpreter._extern_call`, with the control label
+  maintained by `src/portun/interpreter.py::Interpreter._if`,
+  `src/portun/interpreter.py::Interpreter._while` and
+  `src/portun/interpreter.py::Interpreter._for`. Branches that did not run still taint what
+  they would have written (see [value semantics](value-semantics.md)).
+- **Tests:**
+  - `tests/runtime/test_enforcement.py::test_a_sink_in_a_loop_over_untrusted_data_is_refused`
+  - `tests/runtime/test_enforcement.py::test_a_sink_after_a_short_circuit_on_untrusted_data_is_refused`
+  - `tests/runtime/test_enforcement.py::test_an_assignment_in_a_branch_that_did_not_run_still_taints_the_variable`
+  - `tests/runtime/test_enforcement.py::test_an_early_exit_that_was_not_taken_still_taints_the_rest_of_the_block`
+  - `tests/runtime/test_enforcement.py::test_the_length_of_an_untrusted_list_cannot_select_a_destination`
+  - `tests/runtime/test_enforcement.py::test_a_function_chosen_by_untrusted_data_runs_under_untrusted_control`
+  - the attack scenarios `tests/attacks/a05_laundering_through_branches` and
+    `tests/attacks/a06_selection_through_counters`
+
+## I4: LLM calls have no tools, and their output carries their inputs' labels
+
+*LLM calls never have tool access. The label of an LLM output is the join of the labels of
+everything passed into the call, plus the current data-pc.*
+
+- **Interface:** `src/portun/runtime/llm.py` defines the provider interface with two methods,
+  text in and text (or a validated record) out; nothing can pass a tool. The real providers in
+  `src/portun/runtime/providers.py` refuse any request parameter outside a fixed set.
+- **Runtime:** `src/portun/interpreter.py::Interpreter._llm` joins the labels; `llm.extract`
+  answers are validated against a closed JSON schema, so an extra field never reaches the
+  record. **Checker:** `src/portun/checker.py::Checker._namespace_call`.
+- **Tests:**
+  - `tests/attacks/test_attacks.py::test_llm_requests_carry_no_tools`
+  - `tests/runtime/test_providers.py::test_anthropic_runs_ask_and_extract_without_tools`
+  - `tests/runtime/test_providers.py::test_openai_runs_ask_and_extract_without_tools`
+  - `tests/runtime/test_providers.py::test_requests_with_any_other_parameter_are_refused`
+  - `tests/runtime/test_enforcement.py::test_an_llm_output_is_as_untrusted_as_its_input`
+  - `tests/runtime/test_enforcement.py::test_llm_output_carries_the_data_pc`
+  - `tests/runtime/test_llm.py::test_an_injected_extra_field_is_refused_and_never_reaches_the_record`
+
+## I5: only declassifiers lower labels, and every declassification is audited
+
+*Labels can only be lowered by declassifiers (`human.approve`, `human.confirm`,
+`allowlist.match`). Every declassification is written to the audit log.*
+
+- **Runtime:** `src/portun/interpreter.py::Interpreter._approve`,
+  `src/portun/interpreter.py::Interpreter._confirm` and
+  `src/portun/interpreter.py::Interpreter._allowlist_match` are the only places that build a
+  lower label from a higher one. Each writes an entry through
+  `src/portun/interpreter.py::Interpreter._audit` first; if the entry cannot be written the
+  program stops (`R315`). The log itself is `src/portun/runtime/audit.py::AuditLog`.
+- **Not declassifiers:** `allowlist.match` keeps confidentiality (a match on a private value
+  stays private); approval reasons and options written by an attacker are refused.
+- **Tests:**
+  - `tests/runtime/test_declassifiers.py::test_an_approved_value_becomes_trusted_and_public`
+  - `tests/runtime/test_declassifiers.py::test_a_denied_approval_stops_the_program`
+  - `tests/runtime/test_declassifiers.py::test_allowlist_match_returns_one_of_the_options`
+  - `tests/runtime/test_enforcement.py::test_allowlist_options_must_be_trusted`
+  - `tests/runtime/test_enforcement.py::test_an_approval_reason_written_by_the_attacker_is_refused`
+  - `tests/runtime/test_audit.py::test_the_log_fails_closed`
+  - `tests/runtime/test_audit.py::test_refused_declassifications_are_written_to_the_audit_log`
+
+## I6: undeclared modules cannot be imported, and pure modules run in the window
+
+*Undeclared Python modules cannot be imported. Pure Python modules run inside the pure-call
+window, where network access, subprocesses and file writes are blocked.*
+
+- **Checker:** `src/portun/resolver.py` (`S010` for an undeclared import, `_Resolver._import`).
+- **Runtime:** `src/portun/interpreter.py::Interpreter._import` asks
+  `src/portun/runtime/python_bridge.py::PureModules.allows` again, and every operation on a
+  Python object runs inside `src/portun/runtime/sandbox.py::PureWindow.run`, whose audit hook
+  (`src/portun/runtime/sandbox.py::_hook`) denies every event it does not know to be harmless.
+- **Process isolation:** with `[python] isolation = "process"`,
+  `src/portun/runtime/isolation.py::ProcessModules` runs the same window in a worker process
+  inside a bubblewrap sandbox (ADR-0061).
+- **Tests:**
+  - `tests/bridge/test_handles.py::test_importing_an_undeclared_module_is_s010`
+  - `tests/bridge/test_handles.py::test_the_runtime_refuses_undeclared_imports_without_the_checker`
+  - `tests/bridge/test_window.py::test_creating_a_socket_is_blocked`
+  - `tests/bridge/test_window.py::test_subprocesses_are_blocked`
+  - `tests/bridge/test_window.py::test_file_writes_are_blocked`
+  - `tests/bridge/test_window.py::test_every_other_event_is_a_violation`
+  - `tests/bridge/test_window.py::test_a_violation_is_reported_even_when_the_code_catches_it`
+  - `tests/bridge/test_isolation.py::test_a_worker_process_gives_the_same_answers`
+  - `tests/bridge/test_isolation.py::test_a_worker_that_lies_stops_the_run`
+  - `tests/bridge/test_isolation.py::test_the_bubblewrap_command_has_no_network_no_writes_and_no_environment`
+
+## I7: security errors cannot be caught
+
+*Runtime security violations raise `PortunSecurityError`. Portun code cannot catch it. Fail
+closed.*
+
+- **Language:** Portun has no `try` statement (`E113`, tested in
+  `tests/syntax/test_syntax_errors.py`), so no Portun code can handle an error.
+- **Runtime:** `src/portun/errors.py::PortunSecurityError` is raised before the violating call,
+  and nothing between the interpreter and the driver catches it; Python code inside the window
+  that catches the `PermissionError` still fails the call (`S011`).
+- **Tests:**
+  - `tests/runtime/test_enforcement.py::test_a_security_error_stops_the_whole_program`
+  - `tests/runtime/test_enforcement.py::test_a_security_error_inside_a_key_function_is_not_swallowed`
+  - `tests/bridge/test_window.py::test_a_violation_is_reported_even_when_the_code_catches_it`
+
+## I8: the checker and the runtime agree
+
+*If `portun check` accepts a program, executing it must never raise an I1–I3 violation on the
+example and attack suites.*
+
+- **Tests:**
+  - `tests/security/test_runtime_suite.py::test_accepted_programs_run` and
+    `tests/security/test_runtime_suite.py::test_rejected_programs_are_stopped_at_run_time`
+  - `tests/attacks/test_attacks.py::test_the_naive_program_is_stopped_at_run_time_without_the_checker`
+  - `tests/security/test_parity.py::test_accepted_programs_never_violate_i1_to_i3_at_run_time`: random
+    agent programs (sources, sinks, branches, loops, LLM calls, approvals). Every program the
+    checker accepts runs with a compromised model and approvals that say yes, no or both,
+    and must never raise a security error; with a model that obeys any instruction it reads,
+    the attacker must get nothing.
+
+## I9: `portun run` always checks first
+
+*`portun run` always runs the static checker first and refuses to execute a program with
+security errors. There is no flag to skip the check.*
+
+- **Code:** `src/portun/driver.py::run_source` runs `src/portun/driver.py::check_source` and
+  returns without executing when it finds an error; `portun test` checks every test program
+  the same way.
+- **Tests:**
+  - `tests/test_cli.py::test_run_refuses_a_program_with_check_errors_before_running_any_of_it`
+  - `tests/test_cli.py::test_run_has_no_option_to_skip_the_check`
+  - `tests/test_cli.py::test_skip_flags_are_rejected`
+  - `tests/test_cli_test.py::test_test_has_no_option_to_skip_the_check`
+  - `tests/attacks/test_attacks.py::test_portun_run_refuses_the_naive_program`
+
+## Hardening in v0.1.0
+
+- **Fuzzing.** `tests/syntax/test_fuzz.py` feeds the lexer, parser and checker with random
+  text, token soup and edited versions of every example and security program; the only
+  allowed outcomes are a syntax error (`E1xx`) or checker diagnostics. Set
+  `PORTUN_FUZZ_EXAMPLES` for longer runs. It found two crashes, both fixed:
+  - deeply nested code (brackets, unary operators, blocks) overflowed Python's stack; it is
+    now `E111` past 100 levels of nesting or a tree depth of 200;
+  - an integer literal longer than 4300 digits crashed the lexer; it is now `E104`.
+- **Parity.** `tests/security/test_parity.py` (I8 above). A run over 4000 generated programs
+  accepted 68% of them and found no disagreement. Set `PORTUN_PARITY_EXAMPLES` for longer runs.
+- **Process isolation** for pure modules (I6 above, ADR-0061).
+
+## Known limits
+
+- **Side channels** (timing, resource use, whether or where a program stops) are out of
+  scope; see the [threat model](threat-model.md).
+- **Declarations are trusted.** An `extern` declaration that marks an untrusted source as
+  trusted is believed, as is a malicious extern module.
+- **The default pure-call window is not a sandbox** against malicious Python code; process
+  isolation is available on Linux only.
+- **The checker is conservative.** Some safe programs are refused (for example, a sink placed
+  after an early `return` or `break` that depends on untrusted data, even when it was not
+  taken); declassifiers are the way out.
+- **Resource use is bounded, not prevented.** Huge numbers, strings and nesting stop the
+  program (`R309`, `E111`) instead of exhausting memory or the stack.
+
+## Reporting a vulnerability
+
+See [SECURITY.md](../SECURITY.md).
