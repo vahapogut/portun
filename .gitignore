@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+
+# Portun runtime output
+audit.jsonl
+*.audit.jsonl
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local secrets (API keys come only from environment variables; never commit them)
+.env
+.env.*
+
+# VS Code extension build output (Phase 6)
+editors/vscode/node_modules/
+editors/vscode/out/
+editors/vscode/*.vsix

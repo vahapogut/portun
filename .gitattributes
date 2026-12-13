@@ -1,0 +1,7 @@
+# Normalize line endings so golden output files and diagnostic snapshots are
+# byte-identical on Windows, macOS and Linux (see docs/DECISIONS.md, ADR-0008).
+* text=auto eol=lf
+
+*.portun text eol=lf linguist-language=Python
+*.png binary
+*.ico binary
