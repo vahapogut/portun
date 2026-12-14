@@ -2,7 +2,7 @@
 
 Syntax highlighting for `.portun` files, and the Portun checker's diagnostics while you type:
 when untrusted data could reach a sink, the editor underlines the value and shows the flow and
-the fix.
+the fix. **Format Document** formats a file like `portun fmt`.
 
 ## Setup
 
@@ -26,6 +26,7 @@ editor starts.
 ## What the server does
 
 `portun lsp` parses and checks the open files with the `portun.toml` that applies to them. It
-never runs a program, imports its Python modules or calls a sink.
+never runs a program, imports its Python modules or calls a sink. Formatting only parses the
+file; a file with a syntax error is left as it is.
 
 Run **Portun: Restart Language Server** from the command palette after changing the settings.

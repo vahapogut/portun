@@ -172,6 +172,7 @@ cd my-agent
 portun check                # security errors, with the data flow and the fix
 portun run main.portun      # checks first; a program with errors never runs
 portun test                 # test blocks, with scripted model answers
+portun fmt                  # format every .portun file; never changes what a program does
 portun explain S001         # what an error means, with a bad and a fixed example
 ```
 
@@ -179,8 +180,8 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
   500 lines. Give it to a coding agent and it can write Portun and fix its own errors.
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).
-- [VS Code extension](editors/vscode): syntax highlighting and the checker's diagnostics as you
-  type, through `portun lsp` (`pip install -e ".[lsp]"`).
+- [VS Code extension](editors/vscode): syntax highlighting, the checker's diagnostics as you
+  type and Format Document, through `portun lsp` (`pip install -e ".[lsp]"`).
 
 ## Who it is for
 

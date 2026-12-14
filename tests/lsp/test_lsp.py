@@ -18,7 +18,7 @@ from lsprotocol import types
 from pygls.lsp.client import LanguageClient
 from pygls.uris import from_fs_path
 
-from portun.lsp.server import diagnostics_for
+from portun.lsp.server import diagnostics_for, formatting_for
 
 BAD = """\
 extern python "tools":
@@ -162,3 +162,55 @@ def test_the_server_publishes_s001_on_open_and_save(tmp_path):
     assert [d.code for d in saved.diagnostics] == ["S001"]
     assert list(changed.diagnostics) == []
     assert list(closed.diagnostics) == []
+
+
+def test_formatting_replaces_the_whole_document():
+    text = "x=1\r\nif x :\r\n  print( x )   # done\r\n"
+    [edit] = formatting_for(text)
+    assert edit.range == types.Range(types.Position(0, 0), types.Position(3, 0))
+    assert edit.new_text == "x = 1\nif x:\n    print(x)  # done\n"
+
+
+def test_formatting_ends_at_the_last_character_in_utf16_units():
+    [edit] = formatting_for("s='\U0001f600'")
+    assert edit.range.end == types.Position(0, 6)
+    assert edit.new_text == "s = '\U0001f600'\n"
+
+
+def test_formatting_changes_nothing_in_a_formatted_or_broken_document():
+    assert formatting_for("x = 1\n") == []
+    assert formatting_for("x = (1,\n") == []
+
+
+def test_the_server_formats_a_document(tmp_path):
+    uri = from_fs_path(str(tmp_path / "ugly.portun"))
+
+    async def session():
+        client = LanguageClient("portun-test", "1")
+
+        @client.feature(types.TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS)
+        def _publish(params: types.PublishDiagnosticsParams) -> None:
+            pass
+
+        await client.start_io(sys.executable, "-m", "portun", "lsp")
+        try:
+            result = await client.initialize_async(
+                types.InitializeParams(process_id=None, capabilities=types.ClientCapabilities())
+            )
+            client.initialized(types.InitializedParams())
+            document = types.TextDocumentItem(uri=uri, language_id="portun", version=1, text="x=1")
+            client.text_document_did_open(types.DidOpenTextDocumentParams(document))
+            request = types.DocumentFormattingParams(
+                text_document=types.TextDocumentIdentifier(uri=uri),
+                options=types.FormattingOptions(tab_size=4, insert_spaces=True),
+            )
+            edits = await asyncio.wait_for(client.text_document_formatting_async(request), TIMEOUT)
+            await client.shutdown_async(None)
+            client.exit(None)
+        finally:
+            await client.stop()
+        return result, edits
+
+    result, edits = asyncio.run(session())
+    assert result.capabilities.document_formatting_provider
+    assert [e.new_text for e in edits] == ["x = 1\n"]

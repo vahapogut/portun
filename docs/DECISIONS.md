@@ -838,3 +838,24 @@ never made here: they go to the maintainers first.
   security suites contain the comprehension versions of the loop cases (r49-r54, p05), and the
   parity property test generates comprehensions. Code that changes things in a comprehension,
   rare and poor style in Python, must be written as a loop.
+
+## ADR-0063: The formatter changes layout only, and proves it
+
+- **Context:** SPEC §4.1 makes `portun fmt` a stretch goal. A formatter rewrites programs that
+  carry security declarations, so a bug in it must never change what a program does, and a
+  reformatted file must still read like the one its author wrote.
+- **Decision:** a conservative, token-based formatter (`portun.formatter`). It works on the
+  lexer's tokens and keeps the line structure: indentation becomes four spaces per block, the
+  spaces between tokens on a line follow fixed rules, blank lines are limited, comments (which
+  the lexer drops) are found again after the last token of each line and kept, continuation
+  lines keep their indentation relative to the statement, and the text of every literal is
+  copied exactly. It does not wrap lines, normalize quotes or move comments between lines.
+  Before anything is written, the formatted text is parsed again and its syntax tree, positions
+  aside, must equal the original's, and formatting it again must give the same text; otherwise
+  the file is left unchanged and reported (exit code 1). A file with a syntax error is reported
+  and left unchanged. `portun fmt --check` writes nothing and exits with 1 if a file would
+  change. Formatting does not read `portun.toml`, check labels or import anything. The language
+  server offers the same function as Format Document and returns no edits when it refuses.
+- **Consequence:** the formatter cannot change meaning without being caught by its own check,
+  which the tests run on every shipped program, also after randomly respacing their tokens. Long
+  lines and quote style stay the author's choice.

@@ -5,10 +5,15 @@ The server never runs a program. It reads the text the editor sends, finds the
 runs the same stages as ``portun check``: parse, resolve, declarations and the label checker,
 test blocks included. Opening a file in an editor therefore cannot execute it, import its
 Python modules or reach a sink.
+
+"Format Document" uses the formatter of ``portun fmt`` (ADR-0063), which only parses: a document
+with a syntax error, or one the formatter cannot format without changing its meaning, gets no
+edits.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from lsprotocol import types
@@ -19,9 +24,13 @@ from portun import LANGUAGE_NAME, __version__
 from portun.config import ConfigError, config_for
 from portun.diagnostics import Diagnostic, Severity, format_flow
 from portun.driver import check_source
+from portun.errors import PortunSyntaxError
+from portun.formatter import FormatterError, format_source
 from portun.source import Source
 
 SOURCE = LANGUAGE_NAME.lower()
+
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
 
 _SEVERITY = {
     Severity.ERROR: types.DiagnosticSeverity.Error,
@@ -46,6 +55,21 @@ def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
     source = Source(text, path=path.name)
     result = check_source(source, pure_modules=config.python.pure)
     return [_convert(diag) for diag in result.diagnostics]
+
+
+def formatting_for(text: str) -> list[types.TextEdit]:
+    """One edit that replaces the whole document with its formatted text, or none."""
+    try:
+        formatted = format_source(Source(text, path="untitled"))
+    except (PortunSyntaxError, FormatterError):
+        return []
+    if formatted == text:
+        return []
+    lines = _LINE_BREAK.split(text)
+    # LSP counts characters in UTF-16 code units by default.
+    end = types.Position(line=len(lines) - 1, character=len(lines[-1].encode("utf-16-le")) // 2)
+    whole = types.Range(start=types.Position(line=0, character=0), end=end)
+    return [types.TextEdit(range=whole, new_text=formatted)]
 
 
 def _convert(diag: Diagnostic) -> types.Diagnostic:
@@ -97,6 +121,10 @@ def build_server() -> LanguageServer:
     @server.feature(types.TEXT_DOCUMENT_DID_SAVE)
     def did_save(params: types.DidSaveTextDocumentParams) -> None:
         publish(params.text_document.uri)
+
+    @server.feature(types.TEXT_DOCUMENT_FORMATTING)
+    def formatting(params: types.DocumentFormattingParams) -> list[types.TextEdit]:
+        return formatting_for(server.workspace.get_text_document(params.text_document.uri).source)
 
     @server.feature(types.TEXT_DOCUMENT_DID_CLOSE)
     def did_close(params: types.DidCloseTextDocumentParams) -> None:

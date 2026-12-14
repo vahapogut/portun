@@ -11,6 +11,9 @@ All notable changes to Portun are listed here. The format follows
 - List and dict comprehensions, with Python 3 scoping and the label rules of the loop they
   stand for ([ADR-0062](docs/DECISIONS.md)). Generator expressions and set comprehensions are
   still refused (`E113`) with a suggestion.
+- `portun fmt [paths] [--check]`: a formatter that changes layout only and refuses any change
+  that would parse differently ([ADR-0063](docs/DECISIONS.md)); the language server offers it as
+  Format Document.
 
 ### Changed
 

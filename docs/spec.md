@@ -878,6 +878,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 | `portun check [paths ...] [--format text\|json]` | checks files, or every `.portun` file under a directory (hidden directories skipped), without running them; with no path, the `[project] entry` of the nearest `portun.toml` |
 | `portun run file [options]` | checks the program and runs it only if the check found no errors (there is no option to skip the check) |
 | `portun test [paths ...]` | checks programs, then runs their `test` blocks; with no path, the current directory is searched |
+| `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
 | `portun lsp` | starts the language server on stdin and stdout (needs the `lsp` extra: `pip install "portun[lsp]"`) |
 | `portun version` | prints the version (also `portun --version`) |
@@ -903,14 +904,30 @@ portun check examples/ --format json
 portun run main.portun --approvals deny --audit-log logs/audit.jsonl
 portun run main.portun --llm-fixture tests/fixtures/compromised.json --audit-content
 portun test
+portun fmt --check
 portun explain S001
 ```
 
 | Exit code | Meaning |
 |---|---|
 | `0` | success (for `portun test`, also when no tests are found) |
-| `1` | problems found: diagnostics from `check`, a program that was not run or stopped with an error, a failed test, or a command that could not finish (`init` into existing files, `lsp` without pygls, an error page that is not installed) |
+| `1` | problems found: diagnostics from `check`, a program that was not run or stopped with an error, a failed test, a file `fmt` could not format or, with `--check`, would reformat, or a command that could not finish (`init` into existing files, `lsp` without pygls, an error page that is not installed) |
 | `2` | usage error: invalid arguments, a file that cannot be read, an invalid `portun.toml` or fixture, an unknown error code for `explain` |
+
+### 12.1 Formatting
+
+`portun fmt` changes layout only: four spaces per block, one space around binary operators,
+`->` and `=` in assignments, none inside brackets, before `(` or `[` of a call or index, around
+`.`, after a unary sign or around `=` of a keyword argument or an unannotated default; one space
+after `,`, `;` and `:` (none after `:` in a slice); two spaces before an inline comment; at most
+two blank lines at the top level and one in a block, none at the start of a file or of a block;
+no trailing spaces, and one newline at the end. It keeps every comment (a full-line comment is
+indented like the block it belongs to), every line break inside a statement (continuation
+lines keep their indentation relative to the statement) and the exact text of every literal. It
+does not wrap long lines. The formatted text is parsed again and must give the same syntax tree,
+and formatting it again must not change it; otherwise the file is left unchanged and reported as
+an error (ADR-0063). A file with a syntax error is reported with its diagnostic and left
+unchanged. The language server offers the same formatting as Format Document.
 
 ## 13. Diagnostics
 

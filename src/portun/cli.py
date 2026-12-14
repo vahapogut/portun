@@ -23,6 +23,9 @@ runtime agree.
 ``portun test`` checks each program like ``portun run`` and runs its test blocks only if the
 check found no errors, with a fake model and a fake person that answer only what the test
 scripted (ADR-0058).
+
+``portun fmt`` rewrites the layout of programs and never their meaning: a file whose formatted
+text would parse differently is left unchanged (ADR-0063).
 """
 
 from __future__ import annotations
@@ -44,7 +47,9 @@ from portun.config import (
 )
 from portun.diagnostics import Diagnostic, Severity, render_all, to_json
 from portun.driver import check_source, run_source
+from portun.errors import PortunSyntaxError
 from portun.explain import UnknownCode, explanation
+from portun.formatter import FormatterError, format_source
 from portun.init import InitError, init_project
 from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
@@ -301,6 +306,49 @@ def _cmd_test(args: argparse.Namespace) -> int:
     return EXIT_FAILURE if failed or broken else EXIT_OK
 
 
+def _cmd_fmt(args: argparse.Namespace) -> int:
+    try:
+        files = _find_programs(args.paths or ["."])
+        sources = [(path, _read(path)) for path in files]
+    except _UsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    changed = broken = 0
+    for path, source in sources:
+        try:
+            text = format_source(source)
+        except PortunSyntaxError as exc:
+            print(render_all([exc.diagnostic], source))
+            broken += 1
+            continue
+        except FormatterError as exc:
+            print(f"error: {exc}")
+            broken += 1
+            continue
+        if path.read_bytes() == text.encode("utf-8"):
+            continue
+        changed += 1
+        if args.check:
+            print(f"would reformat {display_path(path)}")
+        else:
+            path.write_bytes(text.encode("utf-8"))
+            print(f"reformatted {display_path(path)}")
+    unchanged = len(sources) - changed - broken
+    if args.check:
+        summary = (
+            f"{_plural(changed, 'file')} would be reformatted, "
+            f"{_plural(unchanged, 'file')} already formatted"
+        )
+    else:
+        summary = (
+            f"{_plural(changed, 'file')} reformatted, {_plural(unchanged, 'file')} left unchanged"
+        )
+    if broken:
+        summary += f", {_plural(broken, 'file')} with errors"
+    print(summary)
+    return EXIT_FAILURE if broken or (args.check and changed) else EXIT_OK
+
+
 def _test_services(path: Path, config: Config) -> Callable[[], Services]:
     paths = _python_paths(path, config)
     pure = _pure_modules(config, paths)
@@ -449,6 +497,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     test_cmd.add_argument("paths", nargs="*", help="files or directories with tests")
     test_cmd.set_defaults(handler=_cmd_test)
+
+    fmt_cmd = commands.add_parser(
+        "fmt",
+        help="format programs",
+        description=(
+            "Format programs in place: indentation, spaces, blank lines and comments. "
+            f"Directories are searched for {FILE_EXTENSION} files; without paths, the current "
+            "directory is searched. A file is never changed in a way that changes its meaning."
+        ),
+    )
+    fmt_cmd.add_argument("paths", nargs="*", help="files or directories to format")
+    fmt_cmd.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; exit with 1 if a file would be reformatted",
+    )
+    fmt_cmd.set_defaults(handler=_cmd_fmt)
 
     explain_cmd = commands.add_parser(
         "explain",

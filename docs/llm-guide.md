@@ -323,6 +323,7 @@ portun check main.portun --format json
 portun run main.portun         # checks first; never runs a program with errors
 portun run main.portun --llm-fixture fixture.json --approvals deny
 portun test                    # run every test block
+portun fmt                     # format every .portun file (--check: only report)
 portun explain S001            # the page for an error code, with the fix
 ```
 
