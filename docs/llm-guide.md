@@ -87,7 +87,9 @@ arguments and optional type hints, and `import module [as name]` at the top leve
 Expressions: numbers, strings (`'...'`, `"..."`, triple-quoted, raw `r"..."`), f-strings,
 `True`/`False`/`None`, lists, dicts, tuples, `x if c else y`, chained comparisons, `and`,
 `or`, `not`, `in`, `is` (only with `None`, `True`, `False`), `+ - * / // % **`, indexing,
-slices, calls with keyword arguments.
+slices, calls with keyword arguments, and list and dict comprehensions (`[x for x in xs if c]`,
+`{k: v for k, v in d.items()}`). Nothing may be changed inside a comprehension: use a `for` loop
+to append or update.
 
 Built-ins: `print len range str int float bool list dict min max sum sorted enumerate zip abs
 round`. Methods: on `str` `capitalize count endswith find isalnum isalpha isdigit isspace join
@@ -99,7 +101,8 @@ Not supported (`E113`), with what to write instead:
 
 | Python | Portun |
 |---|---|
-| list or dict comprehension | a `for` loop that appends |
+| generator expression `f(x for x in xs)` | a list comprehension `f([x for x in xs])` |
+| set comprehension, set literal | a list, or a dict comprehension |
 | `class` | `record` for data, functions for behavior |
 | `try` / `except` / `raise` | check first; `assert cond, "message"` to stop |
 | `lambda` | a named `def` |

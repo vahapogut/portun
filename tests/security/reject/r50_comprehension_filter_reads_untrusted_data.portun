@@ -1,0 +1,20 @@
+# Must be rejected: a filter that reads untrusted data decides which trusted items are kept.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+inbox = read_inbox(10)
+targets = [c for c in my_contacts() if inbox[0].subject == "a"]
+send_email(targets[0], "Hi", "Hello")  # expect: S001

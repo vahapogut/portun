@@ -1,0 +1,24 @@
+# Must be rejected: a filter on private data decides what a public sink receives.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+inbox = read_inbox(10)
+flags = ["urgent" for word in ["a", "b"] if word == inbox[0].subject]
+post_comment(1, f"{len(flags)} urgent")  # expect: S002

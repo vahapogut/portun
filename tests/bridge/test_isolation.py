@@ -83,6 +83,12 @@ for i in m.Stream(3):
 print(m.nested(), m.numbers())
 print(str(m.Box("a") + m.Box("b")))
 """,
+    "comprehensions over objects": """\
+import portun_test_labels as m
+print([i * 2 for i in m.Stream(3) if i])
+print({str(i): b.get() for i, b in [(1, m.Box("x"))]})
+print([b.size() for b in m.boxes()], [n for n in m.numbers() if n > 1])
+""",
     "a python error": """\
 import portun_test_labels as m
 m.fail()

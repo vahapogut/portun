@@ -81,7 +81,7 @@ from portun.declarations import (
 from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep
 from portun.labels import BOTTOM, TOP, Confidentiality, Integrity, Label, SourceRef
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
-from portun.resolver import Resolution, place_root
+from portun.resolver import Resolution, comprehension_names, place_root
 from portun.source import Source, Span
 
 MAX_LOOP_ROUNDS = 20
@@ -906,7 +906,63 @@ class Checker:
             case A.Slice(lower=lower, upper=upper, step=step):
                 parts = [self._eval(p, state) for p in (lower, upper, step) if p is not None]
                 return labels_only(parts)
-        return BOTTOM_VALUE
+            case A.ListComp() | A.DictComp():
+                return self._comprehension(expr, state)
+        # Fail closed: an expression the checker does not know must never pass as trusted.
+        raise TypeError(f"unexpected expression {type(expr).__name__}")
+
+    def _comprehension(self, expr: A.ListComp | A.DictComp, state: State) -> AValue:
+        """A comprehension, with the rule of the runtime's ``_comprehension`` (ADR-0062).
+
+        The first iterable is evaluated in the enclosing scope, the rest in a scope of the
+        comprehension's own variables. One pass is enough: nothing inside a comprehension can
+        change a variable (E202), so every iteration sees the same abstract values; Python
+        objects and fakes that answer in order go through the program-wide handle label."""
+        first = self._eval(expr.generators[0].iter, state)
+        outer = self.scope
+        outer.current = state.env  # what a lookup from inside sees of the enclosing scope
+        env: dict[str, AValue] = {}
+        scope = Scope(-1, None, outer, comprehension_names(expr), current=env)
+        inner = State(env, state.data_pc, state.control_pc, state.iter_pc)
+        self.scope = scope
+        try:
+            result, items = self._generate(expr, 0, first, inner)
+        finally:
+            self.scope = outer
+        kind = "list" if isinstance(expr, A.ListComp) else "dict"
+        return result.with_shape(container(kind, items))
+
+    def _generate(
+        self, expr: A.ListComp | A.DictComp, index: int, iterable: AValue, state: State
+    ) -> tuple[AValue, Shape | None]:
+        """The ``for`` clause number ``index``, as ``_for`` analyses a loop: the label the
+        result carries, and the shape of its items."""
+        gen = expr.generators[index]
+        python = self._may_be_handle(iterable)
+        if python:  # iterating a Python object runs its code (§8.2)
+            iterable = iterable | self._python_op([iterable], state.control_pc, gen.iter)
+        line = gen.span.line
+        loop_text = f"for {self._text(gen.target)} in {self._text(gen.iter)}"
+        iteration = labels_only([iterable]).step(loop_text, line, "cond")
+        body = State(state.env, state.data_pc, state.control_pc.taint(iteration), state.iter_pc)
+        if python:  # each step of the iterator, under the loop's pcs
+            self._python_op([iteration], body.control_pc, gen.iter)
+        self._assign(gen.target, iterable.element().taint(iteration), body, line)
+        result = iteration
+        for cond in gen.ifs:
+            # Tested whether it holds or not: the result reveals it, and the rest runs under it.
+            value = self._truth(self._eval(cond, body), body, cond)
+            result = result.taint(value)
+            body = body.raised(value)
+        if index + 1 < len(expr.generators):
+            following = self._eval(expr.generators[index + 1].iter, body)
+            inner, items = self._generate(expr, index + 1, following, body)
+            return result.taint(inner), items
+        if isinstance(expr, A.ListComp):
+            values = [self._eval(expr.elt, body)]
+        else:
+            values = [self._eval(expr.key, body), self._eval(expr.value, body)]
+        return labels_only([result, *values]), join_values(values).shape
 
     def _bool_op(self, operands: list[A.Expr], state: State) -> AValue:
         result = BOTTOM_VALUE

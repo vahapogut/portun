@@ -69,6 +69,28 @@ class DictExpr(Expr):
 
 
 @dataclass(eq=False, slots=True, kw_only=True)
+class Comprehension(Node):
+    """One ``for target in iter if cond ...`` clause of a comprehension (ADR-0062)."""
+
+    target: Expr
+    iter: Expr
+    ifs: list[Expr]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class ListComp(Expr):
+    elt: Expr
+    generators: list[Comprehension]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
+class DictComp(Expr):
+    key: Expr
+    value: Expr
+    generators: list[Comprehension]
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
 class UnaryOp(Expr):
     op: str  # "-", "+", "not"
     operand: Expr

@@ -92,6 +92,11 @@ def _mutations(expr: A.Expr, names: set[str]) -> None:
     stack = [expr]
     while stack:
         node = stack.pop()
+        if isinstance(node, A.ListComp | A.DictComp):
+            # Only the first iterable runs in the enclosing scope: nothing else inside a
+            # comprehension may change a variable (E202, ADR-0062).
+            stack.append(node.generators[0].iter)
+            continue
         if (
             isinstance(node, A.Call)
             and isinstance(node.func, A.Attribute)

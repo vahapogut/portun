@@ -174,7 +174,8 @@ example and attack suites.*
     agent programs (sources, sinks, branches, loops, LLM calls, approvals). Every program the
     checker accepts runs with a compromised model and approvals that say yes, no or both,
     and must never raise a security error; with a model that obeys any instruction it reads,
-    the attacker must get nothing.
+    the attacker must get nothing. The generator also builds list and dict comprehensions
+    (ADR-0062), whose labels must match the loops they stand for.
 
 ## I9: `portun run` always checks first
 

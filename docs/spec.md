@@ -317,7 +317,21 @@ From lowest to highest:
 
 `[a, b]`, `(a, b)`, `(a,)`, `()`, `{key: value}`, with an optional trailing comma. A tuple may be
 written without parentheses where Python allows it (`return a, b`, `x = 1, 2`). Set literals,
-comprehensions, `lambda`, and `*` or `**` unpacking in displays and calls are `E113`.
+set comprehensions, generator expressions, `lambda`, and `*` or `**` unpacking in displays and
+calls are `E113`.
+
+### Comprehensions
+
+`[element for target in iterable if condition]` and `{key: value for target in iterable}`, with
+any number of `for` clauses, each followed by any number of `if` filters, as in Python 3. A
+target is a name or a tuple of names. The first iterable is evaluated in the enclosing scope;
+everything else sees the comprehension's own variables, which are not visible after it (`E201`).
+Nothing may be changed inside a comprehension, neither an outer variable nor one of its own
+(`E202` statically, `R312` at run time): use a `for` loop for that. A dict comprehension
+evaluates the key before the value. Labels follow the `for` loop and `if` statement a
+comprehension stands for (§6, ADR-0062): its variables get the label of their iterable, calls
+inside run under a control label raised by the iterables and filters that led to them, and the
+result carries the iterables, every filter that was tested, and every element.
 
 ## 5. Values and types
 

@@ -54,7 +54,7 @@ from portun.errors import (
 )
 from portun.labels import BOTTOM, Confidentiality, Integrity, Label, SourceRef
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
-from portun.resolver import Resolution, place_root
+from portun.resolver import Resolution, comprehension_names, place_root
 from portun.runtime.approval import ApprovalRequest, Shown
 from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
@@ -146,6 +146,8 @@ class Frame:
     brk: Label = BOTTOM
     cont: Label = BOTTOM
     ret: Label = BOTTOM
+    comprehension: bool = False
+    """The frame of a comprehension's own variables (ADR-0062): nothing may change here."""
 
 
 class _Caller:
@@ -217,6 +219,7 @@ class Interpreter:
         self._exit_cache: dict[int, frozenset[str]] = {}
         self._mutated_cache: dict[int, frozenset[str]] = {}
         self._rest_cache: dict[tuple[int, int], frozenset[str]] = {}
+        self._comprehension_cache: dict[int, frozenset[str]] = {}
         self._statements: dict[type, Callable[[Any, Frame], None]] = {
             A.ExprStmt: self._expr_stmt,
             A.Assign: self._assign_stmt,
@@ -241,6 +244,8 @@ class Interpreter:
             A.ListExpr: self._list,
             A.TupleExpr: self._tuple,
             A.DictExpr: self._dict,
+            A.ListComp: self._list_comp,
+            A.DictComp: self._dict_comp,
             A.UnaryOp: self._unary,
             A.BinOp: self._binary,
             A.BoolOp: self._bool_op,
@@ -1056,6 +1061,8 @@ class Interpreter:
         root = place_root(place)
         if root is None:
             raise Fault("R312", f"cannot modify a temporary value {what}")
+        if frame.comprehension:
+            raise Fault("R312", f"cannot modify '{root.id}' inside a comprehension")
         if frame.local_names is not None and root.id not in frame.local_names:
             message = f"cannot modify '{root.id}' here: it belongs to an enclosing scope"
             raise Fault("R312", message)
@@ -1178,6 +1185,115 @@ class Interpreter:
             result[key.value] = copy_value(value.value)
             label = label | key.label | value.label
         return Labeled(result, label)
+
+    def _list_comp(self, expr: A.ListComp, frame: Frame) -> Labeled:
+        values: list[Any] = []
+
+        def emit(inner: Frame) -> Label:
+            item = self.eval(expr.elt, inner)
+            values.append(copy_value(item.value))
+            return item.label
+
+        label = self._comprehension(expr, frame, emit)
+        return Labeled(values, label)
+
+    def _dict_comp(self, expr: A.DictComp, frame: Frame) -> Labeled:
+        result: dict[Any, Any] = {}
+
+        def emit(inner: Frame) -> Label:
+            key = self.eval(expr.key, inner)
+            try:
+                check_key(key.value)
+            except Fault as fault:
+                raise self._fault_at(fault, expr.key.span) from None
+            value = self.eval(expr.value, inner)
+            result[key.value] = copy_value(value.value)
+            return key.label | value.label
+
+        label = self._comprehension(expr, frame, emit)
+        return Labeled(result, label)
+
+    def _comprehension(
+        self, expr: A.ListComp | A.DictComp, frame: Frame, emit: Callable[[Frame], Label]
+    ) -> Label:
+        """Run a comprehension and return the label of its result (ADR-0062).
+
+        Python 3 semantics: the first iterable is evaluated in the enclosing scope, the rest in
+        a frame of the comprehension's own variables. The labels follow the ``for`` loop and
+        ``if`` statement it stands for (§6.2): a variable gets its iterable's label, everything
+        inside runs under a control-pc raised by the iterables and the filters that led to it,
+        and the result carries the iterables, every filter that was tested (whether it held
+        or not: the result reveals it) and every element. The checker's ``_comprehension``
+        applies the same rule."""
+        names = self._comprehension_cache.get(id(expr))
+        if names is None:
+            names = self._comprehension_cache[id(expr)] = comprehension_names(expr)
+        iterable = self.eval(expr.generators[0].iter, frame)
+        inner = Frame(
+            {}, names, frame, frame.data_pc, frame.control_pc, frame.iter_pc, comprehension=True
+        )
+        return self._generate(expr, 0, iterable, inner, frame.data_pc, frame.control_pc, emit)
+
+    def _generate(
+        self,
+        expr: A.ListComp | A.DictComp,
+        index: int,
+        iterable: Labeled,
+        frame: Frame,
+        data_pc: Label,
+        control_pc: Label,
+        emit: Callable[[Frame], Label],
+    ) -> Label:
+        """The ``for`` clause number ``index`` over ``iterable``, as ``_for`` runs a loop."""
+        gen = expr.generators[index]
+        python = type(iterable.value) is Handle
+        if python:  # iterating a Python object runs its code (§8.2)
+            extra = self._touch([iterable], control_pc=control_pc)
+            iterable = Labeled(iterable.value, iterable.label | extra)
+        try:
+            items = loop_items(iterable.value)
+        except Fault as fault:
+            raise self._fault_at(fault, gen.iter.span) from None
+        last = index + 1 == len(expr.generators)
+        iteration = iterable.label
+        result = BOTTOM
+        iterator = iter(items)
+        while True:
+            if python:
+                iteration = iteration | self._touch(
+                    [iterable], [Labeled(iterable.value, iteration)], control_pc | iteration
+                )
+            try:
+                item = next(iterator)
+            except StopIteration:
+                break
+            except Fault as fault:
+                raise self._fault_at(fault, gen.iter.span) from None
+            # Like a loop: the variable gets the iterable's label, the data-pc is not raised.
+            frame.data_pc, frame.control_pc = data_pc, control_pc | iteration
+            self.assign(gen.target, Labeled(item, iteration), frame, fresh=True)
+            inner_data, inner_control = data_pc, control_pc | iteration
+            kept = True
+            for cond in gen.ifs:
+                # Like an ``if`` around the rest: what follows runs under its label.
+                frame.data_pc, frame.control_pc = inner_data, inner_control
+                kept, value = self._condition(self.eval(cond, frame), frame)
+                result = result | value.label
+                inner_data = inner_data | value.label
+                inner_control = inner_control | value.label
+                if not kept:
+                    break
+            if not kept:
+                continue
+            frame.data_pc, frame.control_pc = inner_data, inner_control
+            if last:
+                result = result | emit(frame)
+            else:
+                following = self.eval(expr.generators[index + 1].iter, frame)
+                result = result | self._generate(
+                    expr, index + 1, following, frame, inner_data, inner_control, emit
+                )
+        return result | iteration
 
     def _unary(self, expr: A.UnaryOp, frame: Frame) -> Labeled:
         operand = self.eval(expr.operand, frame)

@@ -66,7 +66,8 @@ _UNSUPPORTED_KEYWORDS: dict[str, tuple[str, str | None]] = {
     "del": ("`del` is not supported in Portun", "use `.pop()` to remove an item"),
     "from": ("`from ... import` is not supported in Portun", "use `import module as alias`"),
 }
-_COMPREHENSION = "comprehensions are not supported yet; use a for loop"
+_GENERATOR = "generator expressions are not supported in Portun"
+_GENERATOR_HELP = "use a list comprehension: [... for ...]"
 _MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 _DECLARATION_NAME_KINDS = frozenset({T.NAME, T.NUMBER, T.STRING, T.FSTRING})
 
@@ -392,6 +393,8 @@ class Parser:
                 return "cannot assign to a conditional expression"
             case A.DictExpr():
                 return "cannot assign to a dict literal"
+            case A.ListComp() | A.DictComp():
+                return "cannot assign to a comprehension"
         return "cannot assign to an expression"
 
     def _check_aug_target(self, target: A.Expr) -> None:
@@ -979,7 +982,7 @@ class Parser:
             else:
                 arg = self._test()
                 if self._at_kw("for"):
-                    raise self._error("E113", _COMPREHENSION, self._peek().span)
+                    raise self._generator_error()
                 if keywords:
                     raise self._error(
                         "E116", "positional argument follows keyword argument", arg.span
@@ -1112,7 +1115,7 @@ class Parser:
             return A.TupleExpr(span=opener.span.to(closer.span), elts=[])
         first = self._test()
         if self._at_kw("for"):
-            raise self._error("E113", _COMPREHENSION, self._peek().span)
+            raise self._generator_error()
         if not self._at_op(","):
             closer = self._close(opener, ")", "expected ')'")
             first.span = opener.span.to(closer.span)  # carets include the parentheses
@@ -1126,13 +1129,47 @@ class Parser:
         closer = self._close(opener, ")", "expected ',' or ')' in tuple")
         return A.TupleExpr(span=opener.span.to(closer.span), elts=elts)
 
-    def _list_display(self) -> A.ListExpr:
+    def _generator_error(self) -> PortunSyntaxError:
+        return self._error("E113", _GENERATOR, self._peek().span, help=[_GENERATOR_HELP])
+
+    def _comprehension_clauses(self) -> list[A.Comprehension]:
+        """``for target in iter if cond ...`` clauses, as many as follow (ADR-0062).
+
+        As in Python, an iterable or a filter is an ``or_test``: a conditional expression
+        there needs parentheses, so ``if`` always starts the next filter."""
+        generators: list[A.Comprehension] = []
+        while self._at_kw("for"):
+            kw = self._advance()
+            target = self._for_target()
+            if not self._at_kw("in"):
+                raise self._error(
+                    "E110", "expected 'in' after for loop variable", self._peek().span
+                )
+            self._advance()
+            iterable = self._or_test()
+            ifs: list[A.Expr] = []
+            while self._at_kw("if"):
+                self._advance()
+                ifs.append(self._or_test())
+            end = ifs[-1].span if ifs else iterable.span
+            generators.append(
+                A.Comprehension(span=kw.span.to(end), target=target, iter=iterable, ifs=ifs)
+            )
+        return generators
+
+    def _list_display(self) -> A.ListExpr | A.ListComp:
         opener = self._advance()
         elts: list[A.Expr] = []
         while not self._at_op("]"):
             elt = self._test()
             if self._at_kw("for"):
-                raise self._error("E113", _COMPREHENSION, self._peek().span)
+                if elts:
+                    raise self._error(
+                        "E111", "a tuple before 'for' needs parentheses", elts[0].span.to(elt.span)
+                    )
+                generators = self._comprehension_clauses()
+                closer = self._close(opener, "]", "expected ']' after comprehension")
+                return A.ListComp(span=opener.span.to(closer.span), elt=elt, generators=generators)
             elts.append(elt)
             if not self._at_op(","):
                 break
@@ -1140,7 +1177,7 @@ class Parser:
         closer = self._close(opener, "]", "expected ',' or ']' in list")
         return A.ListExpr(span=opener.span.to(closer.span), elts=elts)
 
-    def _dict_display(self) -> A.DictExpr:
+    def _dict_display(self) -> A.DictExpr | A.DictComp:
         opener = self._advance()
         keys: list[A.Expr] = []
         values: list[A.Expr] = []
@@ -1152,7 +1189,12 @@ class Parser:
             key = self._test()
             if not self._at_op(":"):
                 if self._at_kw("for"):
-                    raise self._error("E113", _COMPREHENSION, self._peek().span)
+                    raise self._error(
+                        "E113",
+                        "set comprehensions are not supported in Portun",
+                        self._peek().span,
+                        help=["use a list comprehension, or a dict comprehension"],
+                    )
                 raise self._error(
                     "E113",
                     "set literals are not supported in Portun",
@@ -1162,7 +1204,17 @@ class Parser:
             self._advance()
             value = self._test()
             if self._at_kw("for"):
-                raise self._error("E113", _COMPREHENSION, self._peek().span)
+                if keys:
+                    raise self._error(
+                        "E111",
+                        "only one key: value pair can come before 'for'",
+                        keys[0].span.to(value.span),
+                    )
+                generators = self._comprehension_clauses()
+                closer = self._close(opener, "}", "expected '}' after comprehension")
+                return A.DictComp(
+                    span=opener.span.to(closer.span), key=key, value=value, generators=generators
+                )
             keys.append(key)
             values.append(value)
             if not self._at_op(","):

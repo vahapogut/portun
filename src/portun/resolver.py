@@ -74,6 +74,14 @@ def _target_names(target: A.Expr) -> Iterator[str]:
             yield from _target_names(elt)
 
 
+def comprehension_names(expr: A.ListComp | A.DictComp) -> frozenset[str]:
+    """The variables of a comprehension: every name its ``for`` clauses bind (ADR-0062)."""
+    names: set[str] = set()
+    for gen in expr.generators:
+        names.update(_target_names(gen.target))
+    return frozenset(names)
+
+
 def place_root(expr: A.Expr) -> A.Name | None:
     """The variable at the root of a place such as ``d["k"].items[0]``, or None."""
     while isinstance(expr, A.Attribute | A.Subscript):
@@ -88,6 +96,7 @@ _PREDEFINED = BUILTIN_FUNCTIONS | NAMESPACE_FUNCTIONS.keys()
 class _Scope:
     names: frozenset[str]
     is_function: bool
+    comprehension: bool = False
 
 
 class _Resolver:
@@ -131,6 +140,18 @@ class _Resolver:
             )
             return
         current = self.scopes[-1]
+        if current.comprehension:
+            # ADR-0062: nothing changes inside a comprehension. Its variables are not the
+            # enclosing scope's, so a change could not reach the label of the variable it
+            # changes; the first iterable runs in the enclosing scope and is not checked here.
+            if self._defining_scope(root.id) is not None:
+                self._report(
+                    "E202",
+                    f"cannot modify '{root.id}' inside a comprehension",
+                    span,
+                    help=["use a for loop to change it"],
+                )
+            return
         if not current.is_function or root.id in current.names:
             return
         if self._defining_scope(root.id) is None:
@@ -310,8 +331,30 @@ class _Resolver:
                 for part in parts:
                     if isinstance(part, A.FormattedValue):
                         self.expr(part.value)
+            case A.ListComp() | A.DictComp():
+                self._comprehension(expr)
             case A.Constant():
                 pass
+
+    def _comprehension(self, expr: A.ListComp | A.DictComp) -> None:
+        """Python 3 scoping (ADR-0062): the first iterable is evaluated in the enclosing scope;
+        the rest sees the comprehension's own variables."""
+        generators = expr.generators
+        self.expr(generators[0].iter)
+        self.scopes.append(_Scope(comprehension_names(expr), is_function=False, comprehension=True))
+        try:
+            for index, gen in enumerate(generators):
+                if index:
+                    self.expr(gen.iter)
+                for cond in gen.ifs:
+                    self.expr(cond)
+            if isinstance(expr, A.ListComp):
+                self.expr(expr.elt)
+            else:
+                self.expr(expr.key)
+                self.expr(expr.value)
+        finally:
+            self.scopes.pop()
 
 
 def resolve(module: A.Module, source: Source, pure_modules: tuple[str, ...] = ()) -> Resolution:

@@ -33,7 +33,7 @@ from portun.names import (
     TEST_FUNCTIONS,
     TYPE_NAMES,
 )
-from portun.resolver import bound_names
+from portun.resolver import bound_names, comprehension_names
 from portun.runtime.builtins import arity_message
 from portun.source import Source, Span
 
@@ -582,6 +582,18 @@ class _DeclarationChecker:
                     self._report("E209", f"`{ns}.{attr}` can only be called directly", expr.span)
                 else:
                     self._unknown_namespace_function(expr, ns, attr)
+            case A.ListComp(generators=generators) | A.DictComp(generators=generators):
+                # The variables of a comprehension are bindings: E205 like a loop variable,
+                # reported once (like the program-wide ``_rebound``).
+                self._rebound.update(comprehension_names(expr))
+                for gen in generators:
+                    self._use(gen.iter)
+                    self._target(gen.target)
+                    for cond in gen.ifs:
+                        self._use(cond)
+                parts = [expr.elt] if isinstance(expr, A.ListComp) else [expr.key, expr.value]
+                for part in parts:
+                    self._use(part)
             case _:
                 for child in children(expr):
                     self._use(child)
@@ -799,6 +811,20 @@ def children(expr: A.Expr) -> Iterator[A.Expr]:
             for part in parts:
                 if isinstance(part, A.FormattedValue):
                     yield part.value
+        case A.ListComp(elt=elt, generators=generators):
+            yield from _clauses(generators)
+            yield elt
+        case A.DictComp(key=key, value=value, generators=generators):
+            yield from _clauses(generators)
+            yield key
+            yield value
+
+
+def _clauses(generators: list[A.Comprehension]) -> Iterator[A.Expr]:
+    for gen in generators:
+        yield gen.target
+        yield gen.iter
+        yield from gen.ifs
 
 
 def check_declarations(module: A.Module, source: Source) -> Declarations:

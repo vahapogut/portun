@@ -139,8 +139,34 @@ class Generator:
             lambda: f"first_known([{e()}, {e()}], my_contacts())",
             lambda: f"{e()}.upper()",
             lambda: f"{e()}[0:5]",
+            lambda: self.comprehension(depth + 1),
         ]
         return self.rng.choice(options)()
+
+    def comprehension(self, depth: int) -> str:
+        """A list or dict comprehension joined into a string (ADR-0062)."""
+        var = f"q{depth}"
+        source, names = self.rng.choice(
+            [
+                (f"read_inbox({self.rng.randint(0, 3)})", [f"{var}.sender", f"{var}.body"]),
+                ("my_contacts()", [var]),
+                (f"[{self.leaf()}, {self.leaf()}]", [var]),
+            ]
+        )
+        self.scope += names
+        try:
+            elt = self.expr(depth + 1)
+            filters = "".join(f" if {self.cond(depth + 1)}" for _ in range(self.rng.randint(0, 2)))
+            kind = self.rng.randrange(3)
+            if kind == 0:
+                return f'"-".join([{elt} for {var} in {source}{filters}])'
+            if kind == 1:
+                key = self.expr(depth + 1)
+                return f'"-".join({{{key}: {elt} for {var} in {source}{filters}}}.values())'
+            inner = f"w{depth}"
+            return f'"-".join([{elt} + {inner} for {var} in {source} for {inner} in "ab"{filters}])'
+        finally:
+            del self.scope[len(self.scope) - len(names) :]
 
     def leaf(self) -> str:
         options = [*LITERALS, *VARIABLES, *VARIABLES, *self.scope]
@@ -172,6 +198,7 @@ class Generator:
             lambda: f"{self.cond(depth + 1)} or {self.cond(depth + 1)}",
             lambda: f"{self.expr(depth + 1)} == {self.expr(depth + 1)}",
             lambda: f"allowlist.match({self.expr(depth + 1)}, my_contacts()) is not None",
+            lambda: f"len({self.comprehension(depth + 1)}) > 3",
         ]
         return self.rng.choice(options)()
 

@@ -36,7 +36,7 @@ CASES = [
     ("class Invoice:\n    pass\n", "E113", "classes are not supported in Portun", 1, 1),
     ("try:\n    x = 1\nexcept:\n    pass\n", "E113", "`try` is not supported in Portun", 1, 1),
     ("f = lambda x: x\n", "E113", "`lambda` is not supported in Portun", 1, 5),
-    ("squares = [x * x for x in nums]\n", "E113", "comprehensions are not supported yet; use a for loop", 1, 18),
+    ("d = {a: 1, k: v for k in xs}\n", "E111", "only one key: value pair can come before 'for'", 1, 6),
     ("x = {1, 2}\n", "E113", "set literals are not supported in Portun", 1, 5),
     ("from os import path\n", "E113", "`from ... import` is not supported in Portun", 1, 1),
     ("global count\n", "E113", "`global` is not supported in Portun", 1, 1),

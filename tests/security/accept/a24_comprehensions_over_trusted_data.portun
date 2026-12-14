@@ -1,0 +1,24 @@
+# Must be accepted: comprehensions over trusted data keep it trusted.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+lower = [c.lower() for c in contacts if c != ""]
+book = {c: c for c in contacts}
+pairs = [(a, b) for a in contacts for b in contacts if a != b]
+for to in lower:
+    send_email(to, "Hi", "Hello")
+send_email(book[contacts[0]], "Pairs", f"{len(pairs)} pairs")

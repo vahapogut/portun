@@ -4,6 +4,18 @@ All notable changes to Portun are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [PEP 440](https://peps.python.org/pep-0440/).
 
+## [Unreleased]
+
+### Added
+
+- List and dict comprehensions, with Python 3 scoping and the label rules of the loop they
+  stand for ([ADR-0062](docs/DECISIONS.md)). Generator expressions and set comprehensions are
+  still refused (`E113`) with a suggestion.
+
+### Changed
+
+- The checker refuses an expression kind it does not know instead of treating it as trusted.
+
 ## [0.1.0] - 2026-12-14
 
 The first release: a language whose checker refuses agent programs in which untrusted text
@@ -24,7 +36,7 @@ could steer a sensitive action.
 - Labels with integrity (trusted, untrusted) and confidentiality (public, private) on every
   value, with provenance.
 - A static checker (`portun check`) that rejects untrusted values in trusted parameters
-  (`S001`), sinks under untrusted control (`S002`) and private values in public sinks
+  (`S001`), private values in public sinks (`S002`) and sinks under untrusted control
   (`S003`), with the flow that leads there in every diagnostic.
 - The same rules enforced again at run time; a violation stops the program before the
   effect (`PortunSecurityError`), and `portun run` always checks first.

@@ -137,6 +137,8 @@ never made here: they go to the maintainers first.
   (`str.lstrip/rstrip/count/isdigit/isalpha/title/splitlines`, `list.insert/remove/count/
   reverse/sort`, `dict.pop/update`). Everything else outside §4.1 is rejected with `E113`
   and a suggestion (classes, `try`, `with`, `lambda`, comprehensions, bitwise operators, ...).
+- **Update (ADR-0062):** list and dict comprehensions are supported; generator expressions and
+  set comprehensions are still `E113`.
 - **Consequence:** None of these can lower a label; the Phase 2 checker treats each result as
   the join of its operands (a conditional expression also joins its condition).
 
@@ -811,3 +813,28 @@ never made here: they go to the maintainers first.
   mode is slower; integers over 4300 digits cannot be returned. On Windows and macOS the mode
   is unavailable; the default mode is unchanged everywhere.
 
+## ADR-0062: List and dict comprehensions follow the loop they stand for
+
+- **Context:** SPEC §4.1 makes comprehensions a stretch goal. Code written by people and models
+  uses them constantly, and rewriting each one as a loop is the most common E113 fix. A
+  comprehension hides a loop, a filter and an append inside one expression: its labels must be
+  exactly those of the statements it stands for, or a filter would launder an implicit flow.
+- **Decision:** `[e for t in xs if c ...]` and `{k: v for ...}` with any number of `for` and
+  `if` clauses, with Python 3 scoping: the first iterable is evaluated in the enclosing scope,
+  the rest in a scope of the comprehension's own variables, which do not leak. Labels, in the
+  checker and at run time alike: a variable gets its iterable's label (joined with the data-pc,
+  like any assignment); everything after a clause runs under a control-pc raised by the
+  iterables and the filters before it, and under a data-pc raised by those filters; the result
+  carries every iterable, every filter that was tested (whether it held or not, because the
+  result reveals it, as an `if` taints what either branch writes), and every element. Iterating
+  a Python object is a handle operation, as in a `for` loop. Nothing may change inside a
+  comprehension (E202, and R312 at run time): its own variables live in their own scope, so a
+  change could not reach the label of the variable it changes, and without changes every
+  iteration sees the same values, so one abstract pass is exact enough. Generator expressions
+  (lazy, interleaved with their consumer) and set comprehensions (Portun has no sets) stay
+  E113, with a suggestion. The checker now refuses an expression it does not know instead of
+  giving it the bottom label.
+- **Consequence:** a comprehension is never more permissive than the loop it replaces: the
+  security suites contain the comprehension versions of the loop cases (r49-r54, p05), and the
+  parity property test generates comprehensions. Code that changes things in a comprehension,
+  rare and poor style in Python, must be written as a loop.

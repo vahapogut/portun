@@ -1,0 +1,21 @@
+# Must be accepted: untrusted data built with a comprehension goes to a fixed destination.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+inbox = read_inbox(10)
+lines = [f"- {email.subject}" for email in inbox if email.subject != ""]
+counts = {email.sender: len(email.body) for email in inbox}
+send_email("me@example.com", "Digest", "\n".join(lines) + f"\n{len(counts)} senders")

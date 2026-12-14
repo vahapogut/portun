@@ -484,3 +484,40 @@ def test_a_security_error_inside_a_key_function_is_not_swallowed():
 def test_allowed_programs_run_without_the_checker_too(body):
     run = run_program(HEADER + body, check=False, world=world())
     assert run.result.diagnostics == []
+
+
+# ---------------------------------------------------------------------- comprehensions (ADR-0062)
+
+
+def test_a_comprehension_over_untrusted_data_is_untrusted():
+    body = 'senders = [e.sender for e in read_inbox(2)]\nsend_email(senders[0], "Hi", "x")\n'
+    _, diag, fake = stopped(body, "S001")
+    assert line_of(diag) == 2
+    assert fake.outbox == []
+
+
+def test_a_filter_that_did_not_hold_still_taints_the_result():
+    body = (
+        "inbox = read_inbox(2)\n"
+        'keep = [c for c in my_contacts() if inbox[0].subject == "nope"] + my_contacts()\n'
+        'send_email(keep[0], "Hi", "x")\n'
+    )
+    _, diag, fake = stopped(body, "S001")
+    assert line_of(diag) == 3
+    assert fake.outbox == []
+
+
+def test_an_empty_comprehension_over_untrusted_data_is_untrusted():
+    body = (
+        "found = [e for e in read_inbox(0)]\n"
+        'to = "a@example.com" if len(found) == 0 else "b@example.com"\n'
+        'send_email(to, "Hi", "x")\n'
+    )
+    _, _, fake = stopped(body, "S001")
+    assert fake.outbox == []
+
+
+def test_a_dangerous_sink_inside_a_comprehension_over_untrusted_data_is_refused():
+    _, diag, fake = stopped('outs = [run("ls") for e in read_inbox(2)]\n', "S003")
+    assert line_of(diag) == 1
+    assert fake.commands == []
