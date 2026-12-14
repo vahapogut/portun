@@ -124,6 +124,10 @@ never made here: they go to the maintainers first.
   observed in-the-wild injections were unsophisticated, and mark the two partially verified
   sources in `docs/why.md`.
 - **Consequence:** Re-check those two links in a browser before the repository is made public.
+- **Update (2026-12-15):** both pages were re-checked in a browser. OpenText matches, but the
+  flaw it describes is in Copilot Studio (the agent used an Outlook action), so the wording was
+  corrected. TechRepublic confirms the Google and Forcepoint reports but not the caveat about low
+  sophistication, which now cites Google's own report.
 
 ## ADR-0014: Python-compatible syntax beyond the §4.1 list
 

@@ -40,12 +40,15 @@ data travel through the same channel.
   make Microsoft Copilot Studio and Salesforce Agentforce agents leak corporate data; both
   vendors have since patched the flaws
   ([OECD.AI](https://oecd.ai/en/incidents/2026-04-15-d934)).
-- OpenText describes a related Outlook flaw, patched as CVE-2026-21520, that data loss
-  prevention did not flag because the agent used a legitimate Outlook action
+- Data loss prevention did not flag that Copilot Studio leak (patched as CVE-2026-21520),
+  because the agent sent the data through a legitimate Outlook action
   ([OpenText blog](https://blogs.opentext.com/ai-agent-data-exposure/)).
-- Google and Forcepoint reported indirect prompt injection against production systems in the
-  wild in 2026; most attempts they observed were still unsophisticated
-  ([TechRepublic](https://www.techrepublic.com/article/news-ai-agents-prompt-injection-data-security/)).
+- Google found prompt injections planted on public websites in 2026; most were pranks or
+  experiments and the few attempts at data theft were unsophisticated, but the malicious ones
+  grew by 32% between November 2025 and February 2026
+  ([Google](https://blog.google/security/prompt-injections-web/); coverage with a similar
+  Forcepoint report:
+  [TechRepublic](https://www.techrepublic.com/article/news-ai-agents-prompt-injection-data-security/)).
 - Prompt injection is LLM01, the top risk, in the
   [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
   (2025 edition).

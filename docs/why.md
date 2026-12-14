@@ -43,15 +43,18 @@ Prompt injection is no longer a laboratory curiosity:
   submitted through public web forms could make Microsoft Copilot Studio and Salesforce
   Agentforce agents exfiltrate corporate data. Both vendors have since patched the flaws
   [OECD-d934].
-- **Legitimate actions evade data loss prevention.** OpenText describes a related Outlook flaw,
-  patched as CVE-2026-21520, that data loss prevention tools did not flag because the agent
-  exfiltrated data through a legitimate Outlook action [OpenText]. This shows why monitoring
-  for "suspicious actions" is not enough: the action itself looked normal.
-- **Injection in the wild.** Google and Forcepoint reported in 2026 that indirect prompt
-  injection is being planted against production systems [TechRepublic]. To keep this factual:
-  both reports found that most attempts observed so far were low in sophistication or harm.
-  The trend matters more than any single attack: as agents gain more permissions, the payoff
-  for attackers grows.
+- **Legitimate actions evade data loss prevention.** OpenText describes how, in the Copilot
+  Studio flaw found by Capsule Security (patched as CVE-2026-21520 in January 2026), data loss
+  prevention did not flag the leak because the agent sent the data through a legitimate Outlook
+  action [OpenText]. This shows why monitoring for "suspicious actions" is not enough: the
+  action itself looked normal.
+- **Injection in the wild.** In April 2026, Google's threat intelligence teams reported prompt
+  injections planted on public websites to steer the AI systems that read them [Google-IPI];
+  TechRepublic covers this together with a similar report from Forcepoint [TechRepublic]. To
+  keep this factual: Google found mostly pranks and experiments, few attempts at data theft, and
+  low sophistication. The trend matters more than any single attack: Google saw the malicious
+  category grow by 32% between November 2025 and February 2026 and expects both scale and
+  sophistication to grow.
 - **The top risk on the OWASP list.** Prompt injection is LLM01, the first entry in the OWASP
   Top 10 for LLM Applications (2025 edition) [OWASP].
 
@@ -213,9 +216,8 @@ publish the numbers next to CaMeL and FIDES.
 
 ## Sources
 
-Checked on 2026-12-13. Two pages (OpenText and TechRepublic) refuse automated clients; their
-existence and content were confirmed through search results only, so re-check them in a browser
-before quoting them elsewhere.
+Checked on 2026-12-13. The OpenText and TechRepublic pages refuse automated clients; both were
+re-checked in a browser on 2026-12-15, together with Google's report.
 
 - **[OECD-d957]** OECD AI Incidents Monitor, "Widespread Prompt Injection Attacks Exploit
   Enterprise AI Systems". https://oecd.ai/en/incidents/2026-06-28-d957
@@ -223,8 +225,10 @@ before quoting them elsewhere.
   Microsoft and Salesforce AI Agents" (15 April 2026). https://oecd.ai/en/incidents/2026-04-15-d934
 - **[OpenText]** OpenText blog, "AI agent data exposure: what sensitive data can your agents
   reach?" (vendor blog). https://blogs.opentext.com/ai-agent-data-exposure/
+- **[Google-IPI]** Google, "AI threats in the wild: The current state of prompt injections on
+  the web" (23 April 2026). https://blog.google/security/prompt-injections-web/
 - **[TechRepublic]** TechRepublic, "Indirect Prompt Injection Is Now a Real-World AI Security
-  Threat" (May 2026).
+  Threat" (4 May 2026; an opinion piece by a data-security vendor's executive).
   https://www.techrepublic.com/article/news-ai-agents-prompt-injection-data-security/
 - **[OWASP]** OWASP GenAI Security Project, "LLM01:2025 Prompt Injection".
   https://genai.owasp.org/llmrisk/llm01-prompt-injection/ (all editions:
