@@ -1,0 +1,24 @@
+# Must be rejected: the same counting recursion, with comprehensions instead of loops.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+TEAMS = ["one@example.com", "two@example.com", "three@example.com", "four@example.com"]
+
+def climb(rest, k):
+    deeper = [climb(rest[1:], k + 1) for step in rest[:1]]
+    sent = [send_email(TEAMS[k], "Hi", "Hello") for done in [0][len(rest):]]  # expect: S001
+
+climb(read_inbox(3), 0)

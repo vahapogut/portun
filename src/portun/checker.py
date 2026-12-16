@@ -15,6 +15,10 @@ Labels follow §6:
   ``continue``, ``break`` or ``return`` the rest of the block runs under the raised label; a
   loop over untrusted data taints its loop variable and the variables it carries, and every
   variable assigned in its body at loop exit;
+* **parameters** (ADR-0070): a parameter is a variable written when the call happens, so it
+  holds ``argument ⊔ data_pc`` of the call. How deep a recursion went is decided by its
+  control flow, loops included, so a function that may be called while one of its calls is
+  still running (``blocks.recursive_functions``) gets ``argument ⊔ control_pc`` instead;
 * **control** (§6.3): ``control_pc`` joins every enclosing condition and iterable, through
   calls, and sinks under untrusted control are ``S003`` unless declared otherwise;
 * **declassifiers** (§6.4) and **sink checks** (§6.5): ``S001``, ``S002``, ``S003``,
@@ -74,17 +78,28 @@ from portun.abstract import (
     kind_shape,
     labels_only,
 )
-from portun.blocks import has_assert, mutated_names, written_names
+from portun.blocks import (
+    has_assert,
+    mutated_names,
+    recursive_functions,
+    sub_nodes,
+    written_names,
+)
 from portun.declarations import (
     Declarations,
     ExternInfo,
     RecordInfo,
     SinkKind,
-    children,
     match_call,
     type_text,
 )
-from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep, after_assert
+from portun.diagnostics import (
+    ERROR_CODES,
+    Diagnostic,
+    FlowStep,
+    after_assert,
+    call_decided_by_untrusted_data,
+)
 from portun.labels import BOTTOM, TOP, Confidentiality, Integrity, Label, SourceRef
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
 from portun.resolver import Resolution, comprehension_names, place_root
@@ -229,36 +244,8 @@ def names_read_in_functions(body: list[A.Stmt]) -> frozenset[str]:
             node = stack.pop()
             if isinstance(node, A.Name):
                 names.add(node.id)
-            stack.extend(_sub_nodes(node))
+            stack.extend(sub_nodes(node))
     return frozenset(names)
-
-
-def _sub_nodes(node: A.Node) -> list[A.Node]:
-    match node:
-        case A.ExprStmt(value=value):
-            return [value]
-        case A.Assign(targets=targets, value=value):
-            return [*targets, value]
-        case A.AugAssign(target=target, value=value):
-            return [target, value]
-        case A.If(test=test, body=body, orelse=orelse):
-            return [test, *body, *orelse]
-        case A.While(test=test, body=body):
-            return [test, *body]
-        case A.For(target=target, iter=iterable, body=body):
-            return [target, iterable, *body]
-        case A.Return(value=value):
-            return [] if value is None else [value]
-        case A.Assert(test=test, msg=msg):
-            return [test] if msg is None else [test, msg]
-        case A.FunctionDef(params=params, body=body):
-            return [*(p.default for p in params if p.default is not None), *body]
-        case A.Expr():
-            return list(children(node))
-        case A.Break() | A.Continue() | A.Pass() | A.Import() | A.RecordDef() | A.ExternBlock():
-            return []
-    # A new statement kind must be added here, or names read in it would be missed.
-    raise TypeError(f"unexpected node {type(node).__name__}")
 
 
 def _function_defs(body: list[A.Stmt]) -> Iterator[A.FunctionDef]:
@@ -309,6 +296,8 @@ class Checker:
         a recursive function is walked again when it grew, and a function summary is kept per
         abort label, with the label the call leaves behind."""
         self._python = any(isinstance(stmt, A.Import) for stmt in module.body)
+        self._recursive = recursive_functions(module.body)
+        """ADR-0070: functions whose parameters are bound under the control label."""
         self.source = source
         self.resolution = resolution
         self.decls = decls
@@ -1559,11 +1548,25 @@ class Checker:
                 if default is None:
                     return None
                 args[param.name] = default
+        # ADR-0070: a parameter is a variable written when the call happens, so it carries the
+        # decisions that led to the call, like any assignment (§6.2). For a function that may
+        # be running already, that is the whole control label: loops decide how deep the
+        # recursion goes without raising the data label. ADR-0029: so does the callee's label.
+        reached = state.control_pc if fn in self._recursive else state.data_pc
+        bound = labels_only([reached, callee])
+        given = args
+        args = {name: value.taint(bound) for name, value in given.items()}
         for param in params:
             value = args[param.name]
             if not (_is_trusted_param(param) and value.label.untrusted):
                 continue
             expr = exprs.get(param.name)
+            if expr is None:
+                help = []
+            elif given[param.name].label.untrusted:
+                help = self._trusted_help(expr, state)
+            else:
+                help = call_decided_by_untrusted_data()
             self._report(
                 "S001",
                 expr.span if expr is not None else call.span,
@@ -1571,7 +1574,7 @@ class Checker:
                 "requires a trusted value",
                 value=value,
                 final=self._text(expr if expr is not None else call),
-                help=self._trusted_help(expr, state) if expr is not None else [],
+                help=help,
             )
             # The call was reported, and the runtime refuses it before the body runs, so the
             # body is analysed under its contract (no cascading reports).

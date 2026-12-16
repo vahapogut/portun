@@ -468,6 +468,8 @@ never made here: they go to the maintainers first.
 - **Consequence:** Phase 3 must give defaults the same runtime label (data-pc at definition
   time) so that I8 holds. Each case has a regression test in `tests/security/reject/`
   (`r37`–`r48`) and the trusted versions stay accepted (`a21`).
+- **Extended by ADR-0070:** a default is also stored into its parameter when a call uses it,
+  so it carries the label of that call as well. `r47` therefore reports both definitions.
 
 ## ADR-0041: Runtime labels follow the checker step by step
 
@@ -1120,3 +1122,89 @@ never made here: they go to the maintainers first.
 - **Consequence:** A value in another script always carries the warning, which costs a few
   lines per value. Look-alikes inside ASCII (`rn` and `m`, `1` and `l`, `0` and `O`) are not
   detected.
+
+## ADR-0070: A parameter is stored under the label of its call
+
+- **Status:** accepted.
+- **Context:** An assignment stores `value ⊔ data-pc` (§6.2), so a variable written in a branch
+  on untrusted data is untrusted. Binding a parameter stored the argument as it was: the body
+  of the callee ran under the pcs of the call, but its parameters did not carry them. A
+  parameter is a variable, and which call wrote it can depend on untrusted data:
+
+  ```text
+  def deliver(to):
+      send_email(to, "Hi", "Hello")
+
+  if email.sender == "boss@example.com":
+      deliver("boss@example.com")
+  else:
+      deliver("team@example.com")
+  ```
+
+  Inside `deliver`, `to` is one of two addresses, chosen by the sender, and was trusted. With
+  recursion this was a complete way around I1: two functions that call each other compared
+  the characters of an untrusted string with an alphabet and passed the matching letter on in
+  a parameter, `emit(text, i + 1, out + ALPHABET[k])`. No variable is assigned anywhere, so
+  nothing was tainted; the checker accepted the program and the mail went to the address the
+  attacker wrote. A second form needs no condition at all. A `for` loop does not raise the
+  data-pc (a variable first assigned in an iteration is not tainted by the iterable,
+  ADR-0036), and loops can decide how deep a recursion goes:
+
+  ```text
+  def climb(rest, k):
+      for step in rest[:1]:
+          climb(rest[1:], k + 1)
+      for done in [0][len(rest):]:
+          send_email(TEAMS[k], "Hi", "Hello")
+  ```
+
+  `k` is the number of emails in the inbox.
+- **Decision:**
+  1. Every parameter of a Portun function, whether it is given by position, by name or by its
+     default, is stored as `argument ⊔ data-pc of the call ⊔ label of the function value`,
+     before a `trusted[...]` annotation is checked. This is the label an assignment at the
+     call would give it. The label of the function value belongs to it (ADR-0029): with
+     `one = first if flag else other` and `two = other if flag else first`, the calls
+     `one("a")` and `two("b")` run `first` with one argument or the other.
+  2. For a function that may be called while one of its calls is still running, the
+     control-pc of the call takes the place of the data-pc. The control-pc also holds the
+     iterables of the enclosing loops and comprehensions and the collections whose elements
+     a `key=` function is called on.
+  3. Which functions those are is decided from the program text alone, by
+     `portun.blocks.recursive_functions`, which the checker and the interpreter both call, so
+     the two cannot disagree (I8). It may name too many functions, never too few. A call by
+     name reaches every function defined under that name; a call of anything else (a
+     variable, a parameter, the result of an expression) and a call that hands a `key=`
+     function to `sorted`, `min`, `max` or `.sort` reach every function whose name is used as
+     a value somewhere in the program. Nothing else can call a function: other methods call
+     nothing back, and Portun functions never reach Python code.
+
+  Why the data-pc is enough for the other functions: a function that is not recursive can be
+  written out at each of its calls, and rule 1 gives its parameters exactly the labels that
+  the assignments `to = "boss@example.com"` would have there. In particular a helper called
+  in a `for` loop over untrusted data keeps trusted parameters, like a variable first
+  assigned in the loop body: the loop decides how often the call happens, not what it is
+  given, and the values it can be given are the ones written at its calls. A recursive
+  function cannot be written out. How deep the recursion went is a value of its own, with no
+  bound in the program text, and every decision on the way there shaped it, so its parameters
+  carry all of them.
+- **Alternatives:** The control-pc for every function: simplest, and it refuses the most
+  common honest program, a helper with a fixed destination called for each email of the
+  inbox. Raising the data-pc in `for` loops: the same refusals for plain variables (`a07`).
+  Deciding at run time whether the function is already on the call stack: the label of a
+  parameter would depend on the path taken, and the checker, whose summaries are keyed by
+  labels, could not predict it. Refusing recursion: `a10` and every tree walk would go.
+- **Consequence:** **programs that were accepted may now be rejected**: a helper called in a
+  branch on untrusted data with a value that reaches a `dest[...]`, `trusted[...]` or
+  `dangerous` parameter, and a recursive helper called in a loop over untrusted data with
+  such a value. The ways out are the usual ones: write the destination where the sink is
+  called, decide with trusted data (`allowlist.match`, `human.confirm`), or let a person
+  approve the value. When the argument itself is trusted and only the call depends on
+  untrusted data, `S001` on a `trusted[...]` parameter says so. No example, documentation
+  program or accept case had to change. `r47` pinned the old reading (a trusted default of a
+  function chosen by untrusted data was accepted): it now expects `S001` in both definitions
+  and is stopped at run time, so it left `NOT_STOPPED`. New: reject cases `r64` to `r68`,
+  accept cases `a30` and `a31`, `tests/security/test_parameter_binding.py`,
+  `tests/checker/test_recursive_functions.py`, and helpers in the parity generator that pass
+  a parameter on to a sink, directly and through a recursion; with rule 1 switched off in
+  the checker, the generator finds a program the runtime stops.

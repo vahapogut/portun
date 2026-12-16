@@ -20,6 +20,11 @@ Sink calls, declassifiers and LLM calls are checked here again (§6.4, §6.5) an
 audit log (I5). Defense in depth: the value-semantics rules (``E202``/``E203``) and the rule
 that only declared pure modules can be imported (``S010``, invariant I6) are checked again too.
 
+Parameters (ADR-0070). Binding a parameter is an assignment: it stores the argument joined
+with the data-pc of the call. A function that may be called while one of its calls is still
+running (``blocks.recursive_functions``, the same answer the checker uses) stores it joined
+with the control-pc, because loops decide how deep a recursion goes.
+
 Asserts (ADR-0068). An ``assert`` is an exit of the whole program: its label joins
 ``Interpreter.abort``, which every later sink check adds to the control label. An assert that
 did not run counts where it is written: in the branch of an ``if`` that was not taken, in a
@@ -49,6 +54,7 @@ from portun.blocks import (
     exit_kinds,
     has_assert,
     mutated_names,
+    recursive_functions,
     written_names,
 )
 from portun.declarations import (
@@ -59,7 +65,12 @@ from portun.declarations import (
     match_call,
     type_text,
 )
-from portun.diagnostics import ERROR_CODES, Diagnostic, after_assert
+from portun.diagnostics import (
+    ERROR_CODES,
+    Diagnostic,
+    after_assert,
+    call_decided_by_untrusted_data,
+)
 from portun.errors import (
     PortunApprovalDenied,
     PortunLLMError,
@@ -233,6 +244,9 @@ class Interpreter:
         whatever runs after an assert runs only because it did not stop the program. It
         follows the checker's ``Checker.abort`` rule by rule and is never above it (I8)."""
         self.module_frame = Frame({}, None, None)
+        self._recursive: frozenset[A.FunctionDef] = frozenset()
+        """ADR-0070: functions whose parameters are bound under the control-pc (set by
+        ``run``, from the program text)."""
         self.stack: list[tuple[str, int | None]] = []
         self._written_cache: dict[int, frozenset[str]] = {}
         self._exit_cache: dict[int, frozenset[str]] = {}
@@ -284,6 +298,7 @@ class Interpreter:
         needed = MAX_CALL_DEPTH * _PYTHON_FRAMES_PER_CALL + old_limit
         sys.setrecursionlimit(max(old_limit, needed))
         frame = self.module_frame
+        self._recursive = recursive_functions(module.body)
         # Fail closed without the checker too (I7): no statement runs in a program that could
         # reach its sources and sinks as pure functions (ADR-0066).
         for conflict in labelled_conflicts(module, self.services.pure.declared, self.source.path):
@@ -578,8 +593,15 @@ class Interpreter:
         if len(args) > len(params):
             required = sum(1 for p in params if p.default is None)
             raise Fault("R311", arity_message(name, required, len(params), len(args)))
+        # ADR-0070: a parameter is a variable written when the call happens, so it carries the
+        # decisions that led to the call, like any assignment (§6.2). For a function that may
+        # be running already, that is the whole control-pc: loops decide how deep the recursion
+        # goes without raising the data-pc. (Both pcs already hold the callee's label.)
+        bound = control_pc if definition in self._recursive else data_pc
+        given = {p.name: arg.label for p, arg in zip(params, args, strict=False)}
+        given.update((key, value.label) for key, value in kwargs.items())
         variables = {
-            p.name: Labeled(copy_value(arg.value), arg.label)
+            p.name: Labeled(copy_value(arg.value), arg.label | bound)
             for p, arg in zip(params, args, strict=False)
         }
         names = {p.name for p in params}
@@ -588,25 +610,31 @@ class Interpreter:
                 raise Fault("R311", f"{name}() got an unexpected keyword argument '{key}'")
             if key in variables:
                 raise Fault("R311", f"{name}() got multiple values for argument '{key}'")
-            variables[key] = Labeled(copy_value(value.value), value.label)
+            variables[key] = Labeled(copy_value(value.value), value.label | bound)
         for param in params:
             if param.name not in variables:
                 if param.name not in function.defaults:
                     raise Fault("R311", f"{name}() missing required argument '{param.name}'")
                 default = function.defaults[param.name]
-                variables[param.name] = Labeled(copy_value(default.value), default.label)
+                variables[param.name] = Labeled(copy_value(default.value), default.label | bound)
         for index, param in enumerate(params):
             # I1 for Portun functions: the body runs only under its declared contract.
             if not _is_trusted_param(param) or not variables[param.name].label.untrusted:
                 continue
             expr = _argument_expr(call, index, param.name) if not implicit else None
             span = expr.span if expr is not None else (call.span if call else definition.span)
+            if expr is None:
+                help = []
+            elif given[param.name].untrusted:
+                help = self._trusted_help(expr)
+            else:
+                help = call_decided_by_untrusted_data()
             raise self._security(
                 "S001",
                 span,
                 f"parameter `{param.name}: {type_text(param.annotation)}` requires a trusted value",
                 origin=variables[param.name].label,
-                help=self._trusted_help(expr) if expr is not None else [],
+                help=help,
             )
         frame = Frame(
             variables,

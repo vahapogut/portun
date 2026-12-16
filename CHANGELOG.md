@@ -6,6 +6,24 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- A parameter now carries the label of the call that stored it, like a variable assigned
+  there. Until now it held the argument as it was, so a function called in a branch on
+  untrusted data could receive one trusted value or another, chosen by that data, and two
+  functions that called each other could copy an untrusted string into a parameter letter by
+  letter, without a single assignment: the checker accepted the program and the mail went to
+  the address in the inbox. Every parameter is now stored joined with the data label of its
+  call and the label of the function value; for a function that may be called while one of
+  its calls is still running, with the whole control label, because the loops around a
+  recursion decide how deep it goes. The checker and the runtime take the list of such
+  functions from the same analysis of the program text. **Programs that 0.1.1 accepted may
+  now be rejected with `S001`:** a helper called under a condition on untrusted data, or a
+  recursive helper called in a loop over it, with a value that reaches a `dest[...]`,
+  `trusted[...]` or `dangerous` parameter. Write the destination where the sink is called,
+  or decide with `allowlist.match` or `human.confirm` first
+  ([ADR-0070](docs/DECISIONS.md)).
+
 ### Fixed
 
 - `SECURITY.md` listed implicit leaks of private data through control flow as out of scope

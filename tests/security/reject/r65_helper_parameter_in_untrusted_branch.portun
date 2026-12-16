@@ -1,0 +1,26 @@
+# Must be rejected: a parameter is a variable written when the call happens, so it carries the
+# condition that decided which call ran.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def deliver(to):
+    send_email(to, "Hi", "Hello")  # expect: S001
+
+for email in read_inbox(10):
+    if email.sender == "boss@example.com":
+        deliver("boss@example.com")
+    else:
+        deliver("team@example.com")

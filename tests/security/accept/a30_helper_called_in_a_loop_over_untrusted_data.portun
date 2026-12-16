@@ -1,0 +1,29 @@
+# Must be accepted: a helper that is not recursive gets a fixed destination in a loop over
+# untrusted data. The loop decides how often it runs, not what it is given.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+OWNER = "owner@example.com"
+
+def forward(to, subject):
+    send_email(to, "Fwd: " + subject, "See the original message.")
+
+def handle(email):
+    forward(OWNER, email.subject)
+
+for email in read_inbox(3):
+    handle(email)
+    forward("team@example.com", email.subject)

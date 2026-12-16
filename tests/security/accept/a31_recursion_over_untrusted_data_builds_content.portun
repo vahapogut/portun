@@ -1,0 +1,25 @@
+# Must be accepted: a recursion over untrusted data builds the text of a message. Its
+# parameters depend on the inbox, and none of them needs a trusted value: the destination is
+# written at the sink.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def render(rest, depth):
+    if len(rest) == 0:
+        return ""
+    return "-" * depth + rest[0].subject + "\n" + render(rest[1:], depth + 1)
+
+send_email("owner@example.com", "Digest", render(read_inbox(3), 0))

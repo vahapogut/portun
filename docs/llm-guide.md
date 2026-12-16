@@ -209,6 +209,10 @@ you need into your program.
 
 The checker shows the path the data took (`flow:`) and the fix (`help:`). Read both.
 
+A parameter is a variable assigned by its call: a helper called inside an `if` on untrusted
+data has untrusted parameters, whatever you pass, and so has a recursive helper called in a
+loop over untrusted data. Write the destination at the sink call, not in a parameter.
+
 An `assert` is control flow too: a sink called after `assert` on untrusted data is `S003`, a
 public sink after `assert` on private data is `S002`. Call the sink first, or assert only on
 trusted values (literals, `allowlist.match`, `human.confirm`).

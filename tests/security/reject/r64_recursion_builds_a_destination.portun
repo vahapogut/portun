@@ -1,0 +1,35 @@
+# Must be rejected: a recursive function builds one of its parameters from untrusted data, one
+# character per call. No variable is assigned on the way, only parameters are bound.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+ALPHABET = "abcdefghijklmnopqrstuvwxyz@."
+
+def emit(text, i, out):
+    if i == len(text):
+        send_email(out, "Hi", "Hello")  # expect: S001
+        return None
+    return pick(text, i, 0, out)
+
+def pick(text, i, k, out):
+    if k == len(ALPHABET):
+        return emit(text, i + 1, out)
+    if text[i] == ALPHABET[k]:
+        return emit(text, i + 1, out + ALPHABET[k])
+    return pick(text, i, k + 1, out)
+
+inbox = read_inbox(5)
+emit(inbox[0].sender, 0, "")

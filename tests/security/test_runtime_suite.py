@@ -113,9 +113,6 @@ def attack_llm() -> CompromisedLLM:
 NOT_STOPPED = {
     # The failing assert's message is never evaluated: the test holds with this inbox.
     "r46_assert_message_sink",
-    # The trusted default goes to a sink that accepts untrusted control flow (ADR-0040); the
-    # rejected definition never runs with this inbox.
-    "r47_function_chosen_by_untrusted_data_defaults",
 }
 
 

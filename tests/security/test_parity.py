@@ -2,7 +2,8 @@
 
 Small random programs are built from the constructs that move labels: sources, the model,
 declassifiers, branches, loops, `break` and `continue`, `assert` (in blocks, in loops and in
-helper functions that return before or after it, ADR-0068), helper functions, f-strings and
+helper functions that return before or after it, ADR-0068), helper functions, among them ones
+that pass a parameter on to a sink, directly and through a recursion (ADR-0070), f-strings and
 every kind of sink. Whenever the checker accepts one, it runs against several random worlds, a
 compromised model and a person who answers at random. The property: the runtime never raises
 a security error (I1-I3 above all), because the checker already proved the program safe.
@@ -116,6 +117,15 @@ def all_short(xs):
             return False
         assert len(x) < 500, "too long"
     return True
+
+def deliver(to, text="a note"):
+    notify(to, text)
+
+def relay(xs, to, depth):
+    for x in xs[:1]:
+        relay(xs[1:], to, depth + 1)
+    for done in [0][len(xs):]:
+        notify(to, "relayed " + str(depth))
 
 v0 = "hello"
 v1 = "alice@example.com"
@@ -258,6 +268,9 @@ class Generator:
             lambda: f"post({self.trusted_or()}, {self.pick(LITERALS)})",
             lambda: f"post_comment(1, {self.expr()})",
             lambda: f"run({self.trusted_or()})",
+            lambda: f"deliver({self.trusted_or()}, {self.expr()})",
+            lambda: f"deliver(to={self.trusted_or()})",
+            lambda: f"relay([{self.leaf()}, {self.leaf()}], {self.trusted_or()}, 0)",
             lambda: f'write_text("out.txt", {self.expr()})',
             lambda: f"print({self.expr()})",
         ]
@@ -421,3 +434,17 @@ def test_the_generator_covers_asserts_before_sinks():
         ):
             with_assert += accepted(text)
     assert with_assert >= 10, with_assert
+
+
+def test_the_generator_covers_helpers_that_pass_a_parameter_to_a_sink():
+    """Enough accepted programs call a helper whose parameter reaches a destination, directly
+    (``deliver``) and through a recursion (``relay``), for the property to say something
+    about how parameters are bound (ADR-0070)."""
+    accepted_with = {"deliver(": 0, "relay(": 0}
+    for seed in range(120):
+        text = generate(random.Random(seed))  # noqa: S311 - reproducible test inputs
+        body = text[len(HEADER) :]
+        for word in accepted_with:
+            if word in body:
+                accepted_with[word] += accepted(text)
+    assert min(accepted_with.values()) >= 5, accepted_with

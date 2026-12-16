@@ -544,6 +544,7 @@ only go up; only a declassifier lowers them. A container has one label for all i
 | a record with a `private[...]` field | private as a whole |
 | operators, built-ins, methods, f-strings | the join of their operands |
 | `container[index]` | the join of the container and the index |
+| a parameter of a `def` function | the argument or the default, joined with the data-pc of the call (the control-pc for a recursive function) and the label of the function value |
 | `llm.ask`, `llm.extract` | the join of every argument and the data-pc |
 | declassifiers | see [Built-in namespaces](#7-built-in-namespaces) |
 | anything that comes out of a Python object | the program-wide handle label (see [The Python bridge](#9-the-python-bridge)) |
@@ -564,6 +565,16 @@ it can `break` or `return`) taints the loop variable, the variables carried from
 to the next, and the variables assigned in the body once the loop ends; a variable first
 assigned in an iteration of a `for` loop is not tainted by the iterable within that iteration.
 Both pcs carry confidentiality too: values assigned under a private condition become private.
+
+A call stores its arguments into the parameters of the function, so a parameter is labelled
+like a variable assigned at the call: the argument (or the default), joined with the data-pc
+of the call and with the label of the function value that is called. A helper called in a
+branch on untrusted data has untrusted parameters, whatever it is given; write a destination
+where the sink is called, or decide with trusted data. For a function that may be called
+again while one of its calls is still running (it calls itself, directly, through other
+functions or through a function value), the control-pc of the call takes the place of the
+data-pc: the loops around its calls decide how deep the recursion goes, and its parameters can
+count that.
 
 An `assert` is an exit of the whole program: whatever runs after it runs only because its test
 held. The label of the test, joined with the control-pc at the `assert`, is therefore part of

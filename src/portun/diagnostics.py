@@ -149,6 +149,17 @@ def after_assert(code: str) -> tuple[str, list[str]]:
     return label, list(help)
 
 
+def call_decided_by_untrusted_data() -> list[str]:
+    """The help of an ``S001`` on a ``trusted[...]`` parameter whose argument is trusted: only
+    the call depends on untrusted data (ADR-0070). Shared by the checker and the runtime."""
+    return [
+        "the value is trusted, but untrusted data decided that this call happens, and a "
+        "parameter holds what its call stored",
+        "decide with trusted data first, for example allowlist.match(...) or "
+        "human.confirm(...), or write the value where it is used",
+    ]
+
+
 def render_text(diag: Diagnostic, source: Source | None) -> str:
     """Render a diagnostic in the Rust-like text format, ending with a newline."""
     span = diag.span

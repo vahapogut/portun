@@ -1,0 +1,27 @@
+# Must be rejected: loops over untrusted data decide how deep the recursion goes, so the
+# parameter that counts the calls depends on that data although no condition was tested.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+TEAMS = ["one@example.com", "two@example.com", "three@example.com", "four@example.com"]
+
+def climb(rest, k):
+    for step in rest[:1]:
+        climb(rest[1:], k + 1)
+    for done in [0][len(rest):]:
+        send_email(TEAMS[k], "Hi", "Hello")  # expect: S001
+
+climb(read_inbox(3), 0)

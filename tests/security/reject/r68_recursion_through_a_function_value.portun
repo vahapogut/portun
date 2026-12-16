@@ -1,0 +1,26 @@
+# Must be rejected: the function calls itself through a parameter, never by its own name.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+TEAMS = ["one@example.com", "two@example.com", "three@example.com", "four@example.com"]
+
+def climb(rest, k, again):
+    for step in rest[:1]:
+        again(rest[1:], k + 1, again)
+    for done in [0][len(rest):]:
+        send_email(TEAMS[k], "Hi", "Hello")  # expect: S001
+
+climb(read_inbox(3), 0, climb)

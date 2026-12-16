@@ -23,10 +23,10 @@ extern python "portun.std.http":
     @sink(external)
     def post(url: dest[str], data: str) -> int
 
-# The first default is stored under trusted control and goes to a sink that accepts untrusted
-# control flow, like `if c: send_email("alice@example.com", ...)`: accepted.
+# The first default is stored under trusted control, but `to` is bound when the call happens,
+# and untrusted data chose which function that call runs (ADR-0070).
 def notify(to="alice@example.com"):
-    send_email(to, "Hi", "Hello")
+    send_email(to, "Hi", "Hello")  # expect: S001
 
 if read_inbox(1)[0].subject == "urgent":
 

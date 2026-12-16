@@ -32,6 +32,10 @@ receives values whose integrity is `trusted`.*
   before the Python function is called; `src/portun/interpreter.py::Interpreter._call_function`
   checks trusted parameters before a function body runs. Extern defaults are literals, so an
   omitted argument is trusted (ADR-0060).
+- **Parameters:** both layers store a parameter under the label of its call, like an
+  assignment, and under the whole control label for the functions that
+  `src/portun/blocks.py::recursive_functions` finds in the program text (ADR-0070). Otherwise
+  a value could be chosen by untrusted data without ever being assigned.
 - **Tests:**
   - `tests/security/test_security_suite.py::test_rejected` (the must-reject programs in
     `tests/security/reject/`) and `tests/security/test_security_suite.py::test_accepted`
@@ -39,6 +43,10 @@ receives values whose integrity is `trusted`.*
   - `tests/runtime/test_enforcement.py::test_every_argument_of_a_dangerous_sink_must_be_trusted`
   - `tests/runtime/test_enforcement.py::test_an_untrusted_string_inside_an_fstring_url_is_refused`
   - `tests/runtime/test_enforcement.py::test_a_trusted_parameter_of_a_portun_function_is_checked_before_the_body`
+  - `tests/security/test_parameter_binding.py::test_a_recursion_that_copies_untrusted_text_into_a_parameter_is_rejected`,
+    `tests/security/test_parameter_binding.py::test_the_runtime_stops_that_recursion_without_the_checker`
+    and `tests/security/test_parameter_binding.py::test_loops_decide_how_deep_a_recursion_goes`
+  - `tests/checker/test_recursive_functions.py::test_a_call_through_a_parameter_reaches_every_function_used_as_a_value`
   - `tests/attacks/test_attacks.py::test_the_safe_program_runs_and_the_attacker_fails`
 
 ## I2: public sinks never get private values
@@ -224,6 +232,8 @@ example and attack suites.*
     (ADR-0062), whose labels must match the loops they stand for, and `assert` statements
     in blocks, in loops and in helper functions (ADR-0068). It found that comprehensions and
     `key=` functions, which the checker analysed once, needed a second pass for asserts.
+    Helpers that pass a parameter on to a sink, directly and through a recursion, cover the
+    way parameters are stored (ADR-0070).
 
 ## I9: `portun run` always checks first
 
@@ -270,6 +280,14 @@ invariant above.
 One finding of that review is not fixed: the results of several `allowlist.match` calls can
 be joined into text that the allow list never matched. It is a documented limit (see the
 [threat model](threat-model.md)), and ADR-0067 proposes a rule against it.
+
+## Fixed after v0.1.1
+
+- **A parameter did not carry the label of its call** (I1). A function called in a branch on
+  untrusted data received a trusted value chosen by that data, and two functions that called
+  each other copied an untrusted string into a parameter one letter at a time, without an
+  assignment that could be tainted. A parameter is now stored like a variable assigned at
+  the call (ADR-0070).
 
 ## Known limits
 
