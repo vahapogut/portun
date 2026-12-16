@@ -6,6 +6,16 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Releases are published to PyPI by GitHub Actions through trusted publishing, so no API
+  token is stored; the tag must name the built version.
+- A Sponsor button and a Support section that link to GitHub Sponsors.
+
+### Changed
+
+- The VS Code extension is published as `vahapogut1.portun`.
+
 ## [0.1.0] - 2026-12-16
 
 The first release: a language whose checker refuses agent programs in which untrusted text

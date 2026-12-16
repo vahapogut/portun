@@ -5,8 +5,8 @@ Any way around that guarantee is a vulnerability, and we want to hear about it.
 
 ## Supported versions
 
-Portun is pre-release software. Until v0.1.0 is tagged, only the latest commit on `main`
-receives security fixes. After that, the latest minor release is supported.
+Portun is alpha software. Security fixes go to the latest minor release (currently 0.1) and to
+`main`.
 
 ## Reporting a vulnerability privately
 
@@ -16,9 +16,6 @@ Use GitHub's private vulnerability reporting instead: open the repository's **Se
 and choose **Report a vulnerability**
 ([how it works](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)).
 Only the maintainers can see the report.
-
-> Maintainers: private vulnerability reporting must be enabled in the repository settings
-> before the repository is made public.
 
 A good report contains:
 

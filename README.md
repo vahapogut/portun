@@ -282,6 +282,11 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and coding standards.
 
 Please report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md).
 
+## Support
+
+Portun is built by volunteers. If it is useful to you, you can support its development
+through [GitHub Sponsors](https://github.com/sponsors/vahapogut).
+
 ## License
 
 [Apache License 2.0](LICENSE).
