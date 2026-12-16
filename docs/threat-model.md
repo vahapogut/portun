@@ -54,7 +54,7 @@ time stops the program; Portun code cannot catch it.
 |---|---|---|
 | I1 | A parameter typed `trusted[T]` or `dest[T]`, and every parameter of a `dangerous` sink, only receives trusted values. | `S001` |
 | I2 | A `public` sink never receives a private value. | `S002` |
-| I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. | `S003` |
+| I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
 | I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. | `S012`, `S013` |
 | I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. | `S010`, `S011`, `S015` |

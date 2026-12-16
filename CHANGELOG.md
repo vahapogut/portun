@@ -56,6 +56,16 @@ All notable changes to Portun are listed here. The format follows
 - Install hints in messages and docs use double quotes (`pip install "portun[lsp]"`), which
   work in Windows `cmd` as well as in PowerShell and POSIX shells.
 
+### Fixed
+
+- The security review named the wrong codes for two invariants (`S003` under I2 and `S002`
+  under I3); I2 is reported as `S002` and I3 as `S003`. It now also names `S011`, `S012` and
+  `S013` where their invariants are described.
+- The threat model's table of invariants says that `local` sinks accept untrusted control
+  flow by default (I3).
+- A test checks that the threat model, the specification, the security review and the error
+  pages agree on which code reports which invariant.
+
 ## [0.1.0] - 2026-12-16
 
 The first release: a language whose checker refuses agent programs in which untrusted text

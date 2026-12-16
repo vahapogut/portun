@@ -45,7 +45,7 @@ receives values whose integrity is `trusted`.*
 
 *A `public` sink never receives a value labeled `private`.*
 
-- **Checker:** `src/portun/checker.py::Checker._extern_call` (`S003`, including the
+- **Checker:** `src/portun/checker.py::Checker._extern_call` (`S002`, including the
   confidentiality of the control label, ADR-0035).
 - **Runtime:** `src/portun/interpreter.py::Interpreter._extern_call` checks each argument and
   the control label.
@@ -61,7 +61,7 @@ receives values whose integrity is `trusted`.*
 *A sink is never called while the control label is `untrusted`, unless the sink is declared
 with `allow_untrusted_control=True`.*
 
-- **Checker:** `src/portun/checker.py::Checker._extern_call` (`S002`). Branches, loops, early
+- **Checker:** `src/portun/checker.py::Checker._extern_call` (`S003`). Branches, loops, early
   exits and function values all raise the program-counter label:
   `src/portun/checker.py::Checker._if`, `src/portun/checker.py::Checker._while`,
   `src/portun/checker.py::Checker._for`.
@@ -129,7 +129,8 @@ everything passed into the call, plus the current data-pc.*
   `src/portun/interpreter.py::Interpreter._audit` first; if the entry cannot be written the
   program stops (`R315`). The log itself is `src/portun/runtime/audit.py::AuditLog`.
 - **Not declassifiers:** `allowlist.match` keeps confidentiality (a match on a private value
-  stays private); approval reasons and options written by an attacker are refused.
+  stays private); options and approval reasons written by an attacker are refused (`S012`,
+  `S013`).
 - **What the person sees:** `src/portun/runtime/approval.py::Interactive.decide` escapes
   every value (`src/portun/runtime/terminal.py::escape`) and, under a value with characters
   outside ASCII, names them and repeats the value in ASCII
@@ -159,7 +160,8 @@ window, where network access, subprocesses and file writes are blocked.*
 - **Runtime:** `src/portun/interpreter.py::Interpreter._import` asks
   `src/portun/runtime/python_bridge.py::PureModules.allows` again, and every operation on a
   Python object runs inside `src/portun/runtime/sandbox.py::PureWindow.run`, whose audit hook
-  (`src/portun/runtime/sandbox.py::_hook`) denies every event it does not know to be harmless.
+  (`src/portun/runtime/sandbox.py::_hook`) denies every event it does not know to be harmless
+  (`S011`).
   `src/portun/interpreter.py::Interpreter.run` applies the `S015` rule before the first
   statement.
 - **The boundary (ADR-0066):** every Python object that becomes a value of the program goes
