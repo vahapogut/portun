@@ -172,6 +172,15 @@ Even inside the model, some things stay the developer's responsibility:
 - **Allow lists and approvals are only as good as their content.** If the contact list
   contains the attacker, `allowlist.match` returns the attacker. A person can approve the wrong
   value; Portun shows them the value and a trusted reason, and logs the decision.
+- **An allow list bounds one choice, not a series of them.** One `allowlist.match` lets
+  untrusted data pick one of the N options, which is its purpose. Nothing counts the picks: a
+  value joined from k matches is one of N^k values, and all of them are trusted. With the
+  letters of the alphabet as options, a loop over the characters of an untrusted address
+  rebuilds that address as a trusted string, and the checker accepts it. Match whole values
+  (an address, a category, a command) and never assemble a destination from several matches;
+  to combine choices, match the result against a list of whole values or use
+  `human.approve`. Every match is in the audit log. A rule that would refuse such programs is
+  proposed, not decided ([ADR-0067](DECISIONS.md)).
 - **A model with trusted input gives a trusted answer.** The provider is trusted. If its
   answer must not be trusted, do not give the call only trusted input as a reason to act on it.
 - **A pure module is trusted with what it can reach.** The bridge keeps modules, functions

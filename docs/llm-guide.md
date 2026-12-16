@@ -238,7 +238,8 @@ person reads. Every declassification is written to the audit log.
 
 Use `allowlist.match` when the right answers are known in advance (contacts, categories,
 URLs); use `human.approve` when a person must decide; use `human.confirm` to let a person
-decide whether something happens.
+decide whether something happens. Options are whole values: never match pieces (letters,
+words) and join the results, which would rebuild untrusted text as trusted.
 
 ## 9. Model calls
 

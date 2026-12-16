@@ -21,6 +21,10 @@ All notable changes to Portun are listed here. The format follows
 
 ### Added
 
+- The threat model and the specification state a limit of `allowlist.match`: results joined
+  from several matches (one per character, for example) rebuild untrusted text as trusted.
+  A test pins today's behaviour, and [ADR-0067](docs/DECISIONS.md) proposes a rule against it
+  without changing the language yet.
 - Releases are published to PyPI by GitHub Actions through trusted publishing, so no API
   token is stored; the tag must name the built version.
 - A Sponsor button and a Support section that link to GitHub Sponsors.

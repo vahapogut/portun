@@ -493,7 +493,11 @@ call is visible to the checker by name. Arguments are checked like those of exte
   (`S013`).
 - `allowlist.match` compares `value` with each option using `==` (with `ignore_case=True`, two
   strings are compared case-insensitively) and returns the **option**, never the value.
-  `options` must be a list or tuple (`R303`) and trusted (`S012`).
+  `options` must be a list or tuple (`R303`) and trusted (`S012`). Each call lets `value` pick
+  one of the options and nothing more, but the calls are not counted: a value joined from k
+  results is one of N^k trusted values, so options that are pieces (letters, words) instead
+  of whole values let a program rebuild untrusted text as trusted. This is a
+  [known limit](threat-model.md#limits-of-the-protection).
 - `llm.script` and `human.script` only work in a test (`E214`); see [Tests](#10-tests).
 
 ```portun

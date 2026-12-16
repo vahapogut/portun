@@ -937,3 +937,64 @@ never made here: they go to the maintainers first.
   caller (`inspect`, `gc`, `operator.attrgetter`, `string.Formatter`) can return whatever it
   reaches as plain data. The pure-call window is unchanged, and what the Python code of a
   declared module does inside it is still limited only by the window (ADR-0047).
+
+## ADR-0067: A choice budget for allow list matches (proposed)
+
+- **Status:** proposed. Nothing in this ADR is implemented; the behaviour it describes as
+  today's is pinned by
+  `tests/security/test_known_limits.py::test_joined_allowlist_matches_rebuild_an_untrusted_string`
+  and documented as a limit in the threat model.
+- **Context:** `allowlist.match(value, options)` returns the option that equals `value`, with
+  the integrity of the options (I5). One call lets untrusted data pick one of N trusted
+  values, and the developer chose all N. But results can be combined, and nothing counts
+  them: k results joined into one value pick one of N^k values. With an alphabet as the
+  options, a loop over the characters of an untrusted string rebuilds the string as a trusted
+  value, which may then be a `dest[...]` argument. Every step is legal on its own: the options
+  are trusted literals, each result is trusted, and so is their concatenation. The loop is
+  written by the developer, who is trusted, so this is not an injection; it is a way to switch
+  the rule off without a person approving anything, and a model that writes Portun programs
+  may find it when asked to make the checker accept a program.
+- **Proposal:** give every label a third component, a *choice budget* with the values 0, 1 and
+  many: how many allow list choices made by untrusted data a value depends on.
+  - `allowlist.match` with an untrusted `value` (or under an untrusted control label) returns
+    budget 1; with trusted inputs, the join of their budgets.
+  - Copying or selecting a value keeps its budget. Combining values adds their budgets and
+    stops at many: `1 + 1 = many`. That covers operators, f-strings, containers and their
+    items, calls of pure Python code and model calls.
+  - Control flow carries it like the other components: a branch or loop on a value adds its
+    budget to the control label, and a value written there receives it. A variable that a
+    loop updates from itself and a budget-1 value reaches many at the fixed point.
+  - A `dest[...]` or `trusted[...]` parameter, and every parameter of a `dangerous` sink,
+    refuses budget many, with a new code.
+  - `human.approve` resets the budget to 0: a person saw the whole value. Matching an
+    assembled value against a list of whole values gives budget 1 again, which is the
+    one-line fix for an honest program.
+- **In favour:** the limit becomes a rule, enforced where the other rules are: an allow list
+  then bounds what reaches a trusted parameter to its own options. Laundering by pieces needs
+  two joined choices, so it is refused whatever the pieces are (letters, digits, words).
+- **Against:**
+  - *Parity.* The budget must be computed twice, by the checker and by the runtime, with the
+    same transfer functions (I8, ADR-0041): for every operator, method, built-in function and
+    container shape, for the program-wide handle label of Python objects (ADR-0050), where
+    two matches entering any Python object would make every value coming out of one many, and
+    for ordered test fakes (ADR-0059). It is a change to the label lattice itself, on the
+    scale of ADR-0035, and the parity generator has to learn it.
+  - *False positives.* Honest programs combine two choices: an address built from a matched
+    team and a matched domain, a command built from a matched verb and a matched target. Two
+    small lists are no weaker than one list of their products, but a budget cannot tell 2
+    joined choices from 30, and any larger threshold would be arbitrary. Such programs would
+    need a list of whole values or an approval.
+  - *Coarseness.* Containers and Python objects hold one budget for all their items, so a
+    list of two matched addresses would be many even when each is used alone.
+  - *Existing programs.* The three examples and the safe programs of the attack suite each
+    pass a single match to a parameter (five uses), so none should change. The accept suite
+    in `tests/security/accept` and the documentation examples have not been measured; that
+    needs a prototype.
+- **Alternatives:** leave it documented, which is the state today. Refuse matches inside loops
+  whose results accumulate: syntactic, and avoided by recursion or by writing the calls out.
+  Refuse short options: a heuristic, avoided with options of two characters. Allow a match
+  result only directly as an argument: too strict, since programs test it against `None`
+  and print it.
+- **Consequence if accepted:** programs like the pinned one are refused; the lattice, both
+  label implementations, the audit log format and the documentation of labels change, and
+  some programs that are accepted today need a second match or an approval.
