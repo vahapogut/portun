@@ -61,6 +61,7 @@ ERROR_CODES: dict[str, str] = {
     "S013": "approval reason is not trusted",
     "S014": "program too complex to check",
     "S015": "module with sources or sinks declared as pure",
+    "S016": "value assembled from several allow list choices",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",
@@ -114,8 +115,8 @@ class Diagnostic:
     severity: Severity = Severity.ERROR
     flow: list[FlowStep] = field(default_factory=list)
     flow_tag: str = ""
-    """The part of the label the flow explains (``untrusted`` or ``private``), shown after the
-    first step in the text format."""
+    """The part of the label the flow explains (``untrusted``, ``private`` or ``chosen``),
+    shown after the first step in the text format."""
 
     def __post_init__(self) -> None:
         if self.code not in ERROR_CODES:
@@ -158,6 +159,29 @@ def call_decided_by_untrusted_data() -> list[str]:
         "decide with trusted data first, for example allowlist.match(...) or "
         "human.confirm(...), or write the value where it is used",
     ]
+
+
+ASSEMBLED_LABEL = "cannot take a value put together from several choices"
+"""The end of the label of an ``S016``, after the parameter (ADR-0067)."""
+_ASSEMBLED_WIDTH = 39
+
+
+def assembled_help(text: str, *, given: bool = True) -> list[str]:
+    """The help of an ``S016`` on the expression ``text`` (ADR-0067). Shared by the checker
+    and the runtime. ``given`` is false when the argument itself was one choice and only the
+    call depends on another (ADR-0070)."""
+    lines = []
+    if not given:
+        lines.append(
+            "the value comes from one choice, but another choice decided that this call "
+            "happens, and a parameter holds what its call stored"
+        )
+    lines.append(
+        f"{'check the whole value against a list:':<{_ASSEMBLED_WIDTH}}"
+        f"allowlist.match({text}, <list of whole values>)"
+    )
+    lines.append(f'{"or ask a person:":<{_ASSEMBLED_WIDTH}}human.approve({text}, reason="...")')
+    return lines
 
 
 def render_text(diag: Diagnostic, source: Source | None) -> str:

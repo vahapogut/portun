@@ -1,0 +1,38 @@
+# Must be rejected: each match chooses a function, and each function appends its own letter.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+KEYS = ["a", "e", "t"]
+
+def add_a(out):
+    return out + "a"
+
+def add_e(out):
+    return out + "e"
+
+def add_t(out):
+    return out + "t"
+
+STEPS = {"a": add_a, "e": add_e, "t": add_t}
+
+sender = read_inbox(5)[0].sender
+padded = sender + "                              "
+out = ""
+for i in range(30):
+    m = allowlist.match(padded[i], KEYS)
+    if m is not None:
+        out = STEPS[m](out)
+send_email(out + "@example.com", "Hi", "Hello")  # expect: S016

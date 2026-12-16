@@ -32,6 +32,8 @@ receives values whose integrity is `trusted`.*
   before the Python function is called; `src/portun/interpreter.py::Interpreter._call_function`
   checks trusted parameters before a function body runs. Extern defaults are literals, so an
   omitted argument is trusted (ADR-0060).
+- **One choice per value:** a trusted value that may be put together from several results
+  of `allowlist.match` is refused by the same two functions on each side; see I5.
 - **Parameters:** both layers store a parameter under the label of its call, like an
   assignment, and under the whole control label for the functions that
   `src/portun/blocks.py::recursive_functions` finds in the program text (ADR-0070). Otherwise
@@ -136,6 +138,18 @@ everything passed into the call, plus the current data-pc.*
   lower label from a higher one. Each writes an entry through
   `src/portun/interpreter.py::Interpreter._audit` first; if the entry cannot be written the
   program stops (`R315`). The log itself is `src/portun/runtime/audit.py::AuditLog`.
+- **One choice, not a series:** a label carries a choice level
+  (`src/portun/labels.py::Choice`, ADR-0067). `allowlist.match` on untrusted data returns a
+  `picked` value; `src/portun/labels.py::combine` makes a value computed from one pick
+  `derived` and from two `assembled`, and `src/portun/labels.py::Label.stored` does the same
+  for a value stored where a pick decides. A `dest[...]` or `trusted[...]` parameter and
+  every parameter of a `dangerous` sink refuse an assembled value (`S016`):
+  `src/portun/checker.py::Checker._assembled` and, at run time,
+  `src/portun/interpreter.py::Interpreter._extern_call` and
+  `src/portun/interpreter.py::Interpreter._call_function`. Tests:
+  `tests/security/test_choice_level.py::test_the_checker_refuses_an_assembled_destination`,
+  `tests/security/test_choice_level.py::test_the_runtime_refuses_an_assembled_destination`
+  and `tests/security/test_choice_level.py::test_one_pick_per_destination_is_accepted_and_runs`.
 - **Not declassifiers:** `allowlist.match` keeps confidentiality (a match on a private value
   stays private); options and approval reasons written by an attacker are refused (`S012`,
   `S013`).
@@ -234,6 +248,9 @@ example and attack suites.*
     `key=` functions, which the checker analysed once, needed a second pass for asserts.
     Helpers that pass a parameter on to a sink, directly and through a recursion, cover the
     way parameters are stored (ADR-0070).
+    Allow list matches used alone, computed with, joined and used as conditions cover the
+    choice level (ADR-0067): fourteen ways of weakening one of the checker's rules for it
+    were each noticed by this test.
 
 ## I9: `portun run` always checks first
 
@@ -277,9 +294,9 @@ invariant above.
 - **The approval prompt showed look-alike letters without comment** (I5). It now names every
   character outside ASCII (ADR-0069).
 
-One finding of that review is not fixed: the results of several `allowlist.match` calls can
-be joined into text that the allow list never matched. It is a documented limit (see the
-[threat model](threat-model.md)), and ADR-0067 proposes a rule against it.
+One finding of that review was left open in v0.1.1: the results of several
+`allowlist.match` calls could be joined into text that the allow list never matched. It is
+fixed in the next section.
 
 ## Fixed after v0.1.1
 
@@ -288,6 +305,11 @@ be joined into text that the allow list never matched. It is a documented limit 
   each other copied an untrusted string into a parameter one letter at a time, without an
   assignment that could be tainted. A parameter is now stored like a variable assigned at
   the call (ADR-0070).
+- **Several allow list matches made one trusted value** (I5, and through it I1). With an
+  alphabet as the options, a loop matched an address from the inbox letter by letter and
+  sent mail to it; no person approved anything. Labels now carry a choice level, and a value
+  that may be put together from several matches is refused where a trusted value is
+  required (`S016`, ADR-0067).
 
 ## Known limits
 
@@ -303,7 +325,10 @@ be joined into text that the allow list never matched. It is a documented limit 
   data (ADR-0066).
 - **The checker is conservative.** Some safe programs are refused (for example, a sink placed
   after an early `return` or `break` that depends on untrusted data, even when it was not
-  taken); declassifiers are the way out.
+  taken); declassifiers are the way out. The choice level counts matches without knowing
+  which is which, so a value computed from one match and stored after a check on that match
+  is refused like a value made from two
+  (`tests/security/test_choice_level.py::test_honest_programs_that_the_rule_refuses`).
 - **Only `assert` is tracked as a stop.** A runtime error (`R3xx`) stops a program as well,
   and untrusted data can cause one; the sinks after it are not labelled for that
   (`tests/security/test_known_limits.py::test_a_runtime_error_decided_by_untrusted_data_is_not_tracked`).

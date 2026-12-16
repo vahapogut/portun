@@ -1,0 +1,29 @@
+# Must be rejected: no condition is tested. A loop runs once or not at all, depending on a
+# match, and what it adds counts the matches.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+LETTERS = ["a", "e", "t"]
+TEAMS = ["zero@example.com", "one@example.com", "two@example.com", "three@example.com"]
+
+sender = read_inbox(5)[0].sender
+padded = sender + "                              "
+count = 0
+for i in range(30):
+    m = allowlist.match(padded[i], LETTERS)
+    for hit in ([m] if m is not None else []):
+        count = count + 1
+send_email(TEAMS[count % 4], "Hi", "Hello")  # expect: S016

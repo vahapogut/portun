@@ -496,10 +496,9 @@ call is visible to the checker by name. Arguments are checked like those of exte
 - `allowlist.match` compares `value` with each option using `==` (with `ignore_case=True`, two
   strings are compared case-insensitively) and returns the **option**, never the value.
   `options` must be a list or tuple (`R303`) and trusted (`S012`). Each call lets `value` pick
-  one of the options and nothing more, but the calls are not counted: a value joined from k
-  results is one of N^k trusted values, so options that are pieces (letters, words) instead
-  of whole values let a program rebuild untrusted text as trusted. This is a
-  [known limit](threat-model.md#limits-of-the-protection).
+  one of the options and nothing more. A value put together from several results is one of
+  many values that no list holds, so it cannot reach a trusted parameter (`S016`, see
+  [Choice levels](#choice-levels)): match the whole value against a list of whole values.
 - `llm.script` and `human.script` only work in a test (`E214`); see [Tests](#10-tests).
 
 ```portun
@@ -524,15 +523,18 @@ protect against and what they do not.
 
 ### The label lattice
 
-Every value has a label with two parts:
+Every value has a label with three parts:
 
 - **integrity:** `trusted` or `untrusted` (who could have influenced the value);
-- **confidentiality:** `public` or `private` (who may see it).
+- **confidentiality:** `public` or `private` (who may see it);
+- **choice level:** `none`, `picked`, `derived` or `assembled` (how many results of
+  `allowlist.match` the value may be made of; see [Choice levels](#choice-levels)).
 
 Labels also record their provenance (the sources a value came from), which explains decisions
 in diagnostics and the audit log but never changes one. The **join** of two labels takes the
-higher integrity (`untrusted` wins) and the higher confidentiality (`private` wins). Labels
-only go up; only a declassifier lowers them. A container has one label for all its items.
+higher integrity (`untrusted` wins), the higher confidentiality (`private` wins) and the
+higher choice level. Labels only go up; only a declassifier lowers them. A container has one
+label for all its items.
 
 ### Where labels come from
 
@@ -575,6 +577,50 @@ again while one of its calls is still running (it calls itself, directly, throug
 functions or through a function value), the control-pc of the call takes the place of the
 data-pc: the loops around its calls decide how deep the recursion goes, and its parameters can
 count that.
+
+### Choice levels
+
+`allowlist.match` lets untrusted data pick one of its options, and the result is trusted. One
+pick is what an allow list is for; several picks in one value choose among values that no
+list holds (with an alphabet as the options, any text). The choice level counts them:
+
+| Level | The value is | Example |
+|---|---|---|
+| `none` | not decided by any match | `"owner@example.com"` |
+| `picked` | one whole value, selected by matches | `allowlist.match(sender, contacts)`, `to or "owner@example.com"` |
+| `derived` | computed from one such value | `team + "@example.com"`, `ADDRESS[team]` |
+| `assembled` | possibly put together from several | `f"{user}@{domain}"`, `out + match` in a loop |
+
+- `allowlist.match` returns a `picked` value when its `value` is untrusted or itself depends
+  on a match, whatever that value was made of. `human.approve` returns `none`.
+- An operation (operator, f-string, container, subscript, method, built-in, extern or model
+  call) gives `none` without an operand that depends on a match, `derived` with one, and
+  `assembled` with two or more.
+- A value stored where a match decides (an assignment under the data-pc, a branch of
+  `a if c else b`, an operand of `and`/`or`, a parameter or a result of a call, a `return`)
+  becomes `picked` if it was `none` or `picked`, and `assembled` if it was `derived` or
+  `assembled`: the match it was computed from and the match that decided may be two.
+- A variable written in a `for` loop is stored under the loop's iteration label, so a counter
+  in a loop whose length a match decides is `assembled`.
+- A Python object, the results of a `key=` function and the filters and elements of a
+  comprehension hold many values under one label: a value there that depends on a match
+  counts as `assembled`.
+
+A `dest[...]` or `trusted[...]` parameter and every parameter of a `dangerous` sink refuse an
+`assembled` value (`S016`). Other parameters, `print` and conditions take it. The level does
+not know which match a value depends on, so some honest programs are refused, above all a
+value computed from a match and stored *after* a check on it:
+
+```text
+team = allowlist.match(subject, TEAMS)
+if team is not None:
+    send_email(team + "@example.com", "s", "b")     # accepted: computed in the call
+    to = team + "@example.com"                      # stored under a check on a match
+    send_email(to, "s", "b")                        # S016
+```
+
+Compute the value where it is used or before the check, or match the final value against a
+list of whole values.
 
 An `assert` is an exit of the whole program: whatever runs after it runs only because its test
 held. The label of the test, joined with the control-pc at the `assert`, is therefore part of
@@ -769,7 +815,8 @@ send_email(reply_to, "Re: " + email.subject, summary)
 
 `portun run` appends one JSON object per line to the audit log for every sink call (allowed or
 blocked), declassification, approval and LLM call, with the time, the location, the decision and
-the labels of the values involved. Values are cut to 32 characters, and prompts and answers are
+the labels of the values involved (with `"choice"` for a value that depends on a match).
+Values are cut to 32 characters, and prompts and answers are
 left out, unless `--audit-content` is given. If an entry cannot be written, the program stops
 before the action (`R315`). Calls to `print` and to sources are not logged.
 
@@ -1057,13 +1104,13 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
 | [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
 | [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
-| [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
-| [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
-| [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
-| [`R307`](errors/R307.md) | assertion failed | [`R308`](errors/R308.md) | recursion too deep |
-| [`R309`](errors/R309.md) | invalid value | [`R310`](errors/R310.md) | unknown attribute or method |
-| [`R311`](errors/R311.md) | wrong arguments | [`R312`](errors/R312.md) | cannot modify this value |
-| [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
-| [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
-| [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
-| [`R319`](errors/R319.md) | LLM call failed | | |
+| [`S016`](errors/S016.md) | value assembled from several allow list choices | [`R301`](errors/R301.md) | missing record field |
+| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
+| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
+| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
+| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
+| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
+| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
+| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
+| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
+| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |

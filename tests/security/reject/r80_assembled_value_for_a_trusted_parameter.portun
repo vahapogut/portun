@@ -1,0 +1,29 @@
+# Must be rejected: a `trusted[...]` parameter of a function refuses an assembled value too.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+ALPHABET = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r",
+    "s", "t", "u", "v", "w", "x", "y", "z", "@", ".", " ",
+]
+
+def deliver(to: trusted[str]):
+    send_email(to, "Hi", "Hello")
+
+sender = read_inbox(5)[0].sender
+first = allowlist.match(sender[0], ALPHABET)
+second = allowlist.match(sender[1], ALPHABET)
+deliver(str(first) + str(second) + "@example.com")  # expect: S016

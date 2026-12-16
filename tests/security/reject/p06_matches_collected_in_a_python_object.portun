@@ -1,0 +1,31 @@
+# Must be rejected: the matches are collected in a Python object and read back.
+import portun_test_labels as m
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+ALPHABET = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r",
+    "s", "t", "u", "v", "w", "x", "y", "z", "@", ".", " ",
+]
+
+sender = read_inbox(5)[0].sender
+padded = sender + "                              "
+box = m.Box()
+for i in range(30):
+    piece = allowlist.match(padded[i], ALPHABET)
+    if piece is not None:
+        box.put(piece)
+send_email(str(box.get()), "Hi", "Hello")  # expect: S016

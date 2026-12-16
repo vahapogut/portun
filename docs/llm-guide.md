@@ -206,6 +206,7 @@ you need into your program.
 | `S001` | untrusted value in a `dest[...]`, `trusted[...]` or `dangerous` parameter | `allowlist.match(value, trusted_options)` or `human.approve(value, reason="...")` |
 | `S002` | private value in a `public` sink (or a public sink called under private control) | publish only data that is not private, or a fixed text |
 | `S003` | sink called while the control flow depends on untrusted data | move the call out of the branch or loop; decide with `human.confirm(...)`; or declare the sink with `allow_untrusted_control=True` if each call is safe on its own |
+| `S016` | trusted parameter given a value put together from several `allowlist.match` results | `allowlist.match(whole_value, list_of_whole_values)` or `human.approve(...)` |
 
 The checker shows the path the data took (`flow:`) and the fix (`help:`). Read both.
 
@@ -246,8 +247,11 @@ person reads. Every declassification is written to the audit log.
 
 Use `allowlist.match` when the right answers are known in advance (contacts, categories,
 URLs); use `human.approve` when a person must decide; use `human.confirm` to let a person
-decide whether something happens. Options are whole values: never match pieces (letters,
-words) and join the results, which would rebuild untrusted text as trusted.
+decide whether something happens. Options are whole values: a destination built from
+several matches (`f"{user}@{domain}"`, letters joined in a loop) is refused with `S016`.
+Match the final value against a list of whole values, and compute a value from a match
+where it is used: `send_email(team + "@example.com", ...)`, not a variable set after
+`if team is not None:`.
 
 ## 9. Model calls
 
@@ -396,6 +400,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S013` | write the `reason` of `human.approve` (and the `human.confirm` question) yourself; show untrusted data with `show=` |
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |
 | `S015` | a module has sources or sinks and is also in `[python] pure`: take it off the list, or split it |
+| `S016` | match the whole value against a list of whole values; compute from one match in the sink call itself |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |

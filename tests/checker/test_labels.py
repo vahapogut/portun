@@ -1,4 +1,4 @@
-"""The label lattice of SPEC §5: integrity, confidentiality and provenance."""
+"""The label lattice of SPEC §5: integrity, confidentiality, choice level and provenance."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from hypothesis import strategies as st
 from portun.labels import (
     BOTTOM,
     TOP,
+    Choice,
     Confidentiality,
     Integrity,
     Label,
     SourceRef,
+    combine,
     join_all,
 )
 
@@ -23,6 +25,7 @@ labels = st.builds(
     st.sampled_from(list(Integrity)),
     st.sampled_from(list(Confidentiality)),
     st.frozensets(st.sampled_from([INBOX, CONTACTS]), max_size=2),
+    st.sampled_from(list(Choice)),
 )
 
 
@@ -89,3 +92,116 @@ def test_top_absorbs_integrity_and_confidentiality(a: Label):
     joined = a | TOP
     assert joined.untrusted
     assert joined.private
+
+
+# --------------------------------------------------------------------------- choice level
+#
+# ADR-0067: how many results of ``allowlist.match`` a value may be made of.
+
+NONE, PICKED, DERIVED, ASSEMBLED = Choice.NONE, Choice.PICKED, Choice.DERIVED, Choice.ASSEMBLED
+
+
+def level(choice: Choice) -> Label:
+    return Label(choice=choice)
+
+
+def test_the_choice_levels_are_ordered_and_join_is_the_maximum():
+    assert NONE < PICKED < DERIVED < ASSEMBLED
+    assert (level(PICKED) | level(DERIVED)).choice is DERIVED
+    assert (level(PICKED) | level(PICKED)).choice is PICKED
+    assert not BOTTOM.influenced
+    assert level(PICKED).influenced
+    assert level(ASSEMBLED).assembled
+    assert not level(DERIVED).assembled
+
+
+def test_the_top_label_is_assembled():
+    """What the checker cannot follow fails closed for ``S016`` as well."""
+    assert TOP.assembled
+
+
+def test_a_level_alone_does_not_flow_down():
+    assert BOTTOM.flows_to(level(PICKED))
+    assert not level(DERIVED).flows_to(level(PICKED))
+
+
+def test_combining_counts_the_operands_that_depend_on_a_pick():
+    assert combine([]) == BOTTOM
+    assert combine([BOTTOM, BOTTOM]).choice is NONE
+    assert combine([level(PICKED)]).choice is DERIVED
+    assert combine([level(PICKED), BOTTOM]).choice is DERIVED
+    assert combine([level(DERIVED), BOTTOM]).choice is DERIVED
+    assert combine([level(PICKED), level(PICKED)]).choice is ASSEMBLED
+    assert combine([level(ASSEMBLED), BOTTOM]).choice is ASSEMBLED
+
+
+def test_storing_under_a_pick_selects_a_whole_value_or_assembles_a_computed_one():
+    pc = level(PICKED)
+    assert BOTTOM.stored(pc).choice is PICKED
+    assert level(PICKED).stored(pc).choice is PICKED
+    assert level(DERIVED).stored(pc).choice is ASSEMBLED
+    assert level(ASSEMBLED).stored(pc).choice is ASSEMBLED
+    for choice in Choice:  # a pc without a pick changes nothing
+        assert level(choice).stored(BOTTOM).choice is choice
+        assert level(choice).stored(Label(Integrity.UNTRUSTED)).choice is choice
+
+
+def test_revealing_only_marks_a_value_that_had_no_level():
+    pc = level(DERIVED)
+    assert BOTTOM.revealed(pc).choice is PICKED
+    assert level(PICKED).revealed(pc).choice is PICKED
+    assert level(DERIVED).revealed(pc).choice is DERIVED
+    assert level(DERIVED).revealed(BOTTOM).choice is DERIVED
+    assert BOTTOM.revealed(BOTTOM) == BOTTOM
+
+
+def test_pooling_treats_every_pick_as_one_of_several():
+    assert BOTTOM.pooled() == BOTTOM
+    assert level(PICKED).pooled().choice is ASSEMBLED
+    assert level(DERIVED).pooled().choice is ASSEMBLED
+
+
+def test_the_level_can_be_set_and_removed():
+    assert TOP.without_choice().choice is NONE
+    assert TOP.without_choice().untrusted
+    assert BOTTOM.with_choice(DERIVED).choice is DERIVED
+    assert level(DERIVED).without_provenance().choice is DERIVED
+
+
+@given(labels, labels)
+def test_the_three_operations_keep_integrity_confidentiality_and_provenance(a: Label, pc: Label):
+    """They are the join for the other parts: the level is all they add."""
+    joined = (a | pc).without_choice()
+    assert a.stored(pc).without_choice() == joined
+    assert a.revealed(pc).without_choice() == joined
+    assert combine([a, pc]).without_choice() == joined
+    assert a.pooled().without_choice() == a.without_choice()
+
+
+@given(labels, labels)
+def test_revealing_never_gives_more_than_storing(a: Label, pc: Label):
+    """The runtime may reveal where the checker stores, never the other way round."""
+    assert a.choice <= a.revealed(pc).choice <= a.stored(pc).choice
+
+
+@given(labels, labels, labels)
+def test_the_operations_are_monotone(a: Label, b: Label, pc: Label):
+    """A higher input never gives a lower result: what makes a fixed point of the checker an
+    upper bound of every run (I8)."""
+    higher = a | b
+    assert a.stored(pc).flows_to(higher.stored(pc))
+    assert pc.flows_to(BOTTOM) or a.stored(pc).flows_to(a.stored(pc | b))
+    assert a.revealed(pc).flows_to(higher.revealed(pc))
+    assert a.pooled().flows_to(higher.pooled())
+    assert combine([a, pc]).flows_to(combine([higher, pc]))
+
+
+@given(st.lists(labels, max_size=4), labels)
+def test_one_more_operand_never_lowers_a_combination(operands: list[Label], extra: Label):
+    assert combine(operands).flows_to(combine([*operands, extra]))
+
+
+@given(st.lists(labels, max_size=3), st.lists(labels, max_size=3))
+def test_a_nested_combination_is_never_below_the_flat_one(inner: list[Label], outer: list[Label]):
+    """``(a + b) + c`` is at least what ``a``, ``b`` and ``c`` give in one step."""
+    assert combine([*inner, *outer]).flows_to(combine([combine(inner), *outer]))

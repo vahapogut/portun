@@ -1,0 +1,24 @@
+# Must be accepted: one match, and a destination computed from it where the sink is called.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+TEAMS = ["billing", "support", "sales"]
+
+for email in read_inbox(5):
+    team = allowlist.match(email.subject.lower(), TEAMS)
+    if team is None:
+        continue
+    send_email(team + "@example.com", "Fwd: " + email.subject, email.body)

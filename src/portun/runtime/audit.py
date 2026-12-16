@@ -52,7 +52,10 @@ def timestamp(moment: datetime) -> str:
 
 
 def label_json(label: Label) -> dict[str, Any]:
-    return {
+    """A label as the log shows it. ``choice`` is there only for a value that depends on a
+    pick of ``allowlist.match`` (``picked``, ``derived`` or ``assembled``, ADR-0067), so an
+    entry without picks reads as it always did."""
+    entry: dict[str, Any] = {
         "integrity": label.integrity.name.lower(),
         "confidentiality": label.confidentiality.name.lower(),
         "provenance": [
@@ -60,6 +63,9 @@ def label_json(label: Label) -> dict[str, Any]:
             for ref in sorted(label.provenance)
         ],
     }
+    if label.influenced:
+        entry["choice"] = label.choice.name.lower()
+    return entry
 
 
 def value_text(value: Any, *, content: bool) -> str:

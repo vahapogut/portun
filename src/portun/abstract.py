@@ -7,9 +7,10 @@ An :class:`AValue` describes every value an expression can have at run time:
 * its :class:`Shape`, a small static summary of what the value can be. The checker needs it
   to know which functions a call can reach (functions are values in Portun), which record
   types a field access can see (``private[...]`` fields) and what a loop iterates over;
-* two *flows*: the def-use chains that explain why the value is untrusted and why it is
-  private. Flows only feed diagnostics (SPEC §9); they never change a decision, so they are
-  excluded from equality and hashing and the analysis converges on labels and shapes alone.
+* three *flows*: the def-use chains that explain why the value is untrusted, why it is
+  private and which ``allowlist.match`` it depends on. Flows only feed diagnostics (SPEC §9);
+  they never change a decision, so they are excluded from equality and hashing and the
+  analysis converges on labels and shapes alone.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from portun import ast as A
-from portun.labels import BOTTOM, Label
+from portun.labels import BOTTOM, Label, combine
 
 MAX_SHAPE_DEPTH = 4
 MAX_FLOW_STEPS = 12
@@ -161,30 +162,61 @@ class AValue:
     shape: Shape = EMPTY
     integrity_flow: Flow = field(default=(), compare=False, hash=False)
     privacy_flow: Flow = field(default=(), compare=False, hash=False)
+    choice_flow: Flow = field(default=(), compare=False, hash=False)
+    """From an ``allowlist.match`` to this value, for ``S016`` (ADR-0067)."""
+
+    def _with(self, other: AValue, label: Label, shape: Shape) -> AValue:
+        """``label`` and ``shape`` with the flows of ``self``, or of ``other`` for the parts of
+        the label that ``self`` does not explain."""
+        return AValue(
+            label,
+            shape,
+            self.integrity_flow if self.label.untrusted else other.integrity_flow,
+            self.privacy_flow if self.label.private else other.privacy_flow,
+            self.choice_flow if self.label.influenced else other.choice_flow,
+        )
 
     def join(self, other: AValue) -> AValue:
         if other is self:
             return self
-        return AValue(
-            self.label | other.label,
-            self.shape.join(other.shape),
-            self.integrity_flow if self.label.untrusted else other.integrity_flow,
-            self.privacy_flow if self.label.private else other.privacy_flow,
-        )
+        return self._with(other, self.label | other.label, self.shape.join(other.shape))
 
     __or__ = join
 
     def taint(self, other: AValue) -> AValue:
         """Join only the label (and flows) of ``other``, keeping this shape."""
-        return AValue(
-            self.label | other.label,
-            self.shape,
-            self.integrity_flow if self.label.untrusted else other.integrity_flow,
-            self.privacy_flow if self.label.private else other.privacy_flow,
-        )
+        return self._with(other, self.label | other.label, self.shape)
 
     def with_shape(self, shape: Shape) -> AValue:
-        return AValue(self.label, shape, self.integrity_flow, self.privacy_flow)
+        return self._with(self, self.label, shape)
+
+    def with_label(self, label: Label) -> AValue:
+        return AValue(label, self.shape, self.integrity_flow, self.privacy_flow, self.choice_flow)
+
+    def stored(self, pc: AValue) -> AValue:
+        """:meth:`taint` for a value kept, returned or selected under ``pc``
+        (:meth:`Label.stored`)."""
+        return self._with(pc, self.label.stored(pc.label), self.shape)
+
+    def revealed(self, pc: AValue) -> AValue:
+        """:meth:`taint` for a variable that shows how ``pc`` went (:meth:`Label.revealed`)."""
+        return self._with(pc, self.label.revealed(pc.label), self.shape)
+
+    def operated(self, *others: AValue) -> AValue:
+        """This value as the result of one operation on itself and ``others``, keeping this
+        shape (:func:`portun.labels.combine`)."""
+        result = self
+        for other in others:
+            result = result.taint(other)
+        return result.with_label(combine([self.label, *(o.label for o in others)]))
+
+    def pooled(self) -> AValue:
+        return self.with_label(self.label.pooled())
+
+    def without_choice(self) -> AValue:
+        return AValue(
+            self.label.without_choice(), self.shape, self.integrity_flow, self.privacy_flow
+        )
 
     def step(self, expr: str, line: int, kind: str) -> AValue:
         """Record that the value passed through ``expr`` (a variable, call or condition)."""
@@ -194,6 +226,7 @@ class AValue:
             self.shape,
             extend(self.integrity_flow, step),
             extend(self.privacy_flow, step),
+            extend(self.choice_flow, step),
         )
 
     def element(self) -> AValue:
@@ -216,3 +249,10 @@ def labels_only(values: Iterable[AValue]) -> AValue:
     for value in values:
         result = result.taint(value)
     return result
+
+
+def combined(values: Iterable[AValue]) -> AValue:
+    """The label and flows of one operation on ``values`` (:func:`portun.labels.combine`),
+    with an empty shape."""
+    values = list(values)
+    return labels_only(values).with_label(combine(value.label for value in values))

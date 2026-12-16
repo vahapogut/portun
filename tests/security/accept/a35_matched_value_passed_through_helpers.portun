@@ -1,0 +1,35 @@
+# Must be accepted: a matched value keeps being one of the options when it is stored again,
+# passed to a helper and returned, also after the check that it matched.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+def reply(to, email):
+    subject = "Re: " + email.subject
+    send_email(to, subject, "We received your message.")
+
+def or_owner(to):
+    if to is None:
+        return "owner@example.com"
+    return to
+
+contacts = my_contacts()
+for email in read_inbox(5):
+    to = allowlist.match(email.sender, contacts)
+    if to is None:
+        continue
+    reply_to = to
+    reply(reply_to, email)
+    send_email(or_owner(to), "Copy", email.subject)

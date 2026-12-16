@@ -942,66 +942,105 @@ never made here: they go to the maintainers first.
   reaches as plain data. The pure-call window is unchanged, and what the Python code of a
   declared module does inside it is still limited only by the window (ADR-0047).
 
-## ADR-0067: A choice budget for allow list matches (proposed)
+## ADR-0067: A choice level for allow list matches
 
-- **Status:** proposed. Nothing in this ADR is implemented; the behaviour it describes as
-  today's is pinned by
-  `tests/security/test_known_limits.py::test_joined_allowlist_matches_rebuild_an_untrusted_string`
-  and documented as a limit in the threat model.
+- **Status:** accepted and implemented (`S016`). It was written as a proposal with a budget
+  of 0, 1 and many; the rule below is what the prototype turned it into.
 - **Context:** `allowlist.match(value, options)` returns the option that equals `value`, with
   the integrity of the options (I5). One call lets untrusted data pick one of N trusted
-  values, and the developer chose all N. But results can be combined, and nothing counts
+  values, and the developer chose all N. But results can be combined, and nothing counted
   them: k results joined into one value pick one of N^k values. With an alphabet as the
-  options, a loop over the characters of an untrusted string rebuilds the string as a trusted
-  value, which may then be a `dest[...]` argument. Every step is legal on its own: the options
-  are trusted literals, each result is trusted, and so is their concatenation. The loop is
-  written by the developer, who is trusted, so this is not an injection; it is a way to switch
-  the rule off without a person approving anything, and a model that writes Portun programs
-  may find it when asked to make the checker accept a program.
-- **Proposal:** give every label a third component, a *choice budget* with the values 0, 1 and
-  many: how many allow list choices made by untrusted data a value depends on.
-  - `allowlist.match` with an untrusted `value` (or under an untrusted control label) returns
-    budget 1; with trusted inputs, the join of their budgets.
-  - Copying or selecting a value keeps its budget. Combining values adds their budgets and
-    stops at many: `1 + 1 = many`. That covers operators, f-strings, containers and their
-    items, calls of pure Python code and model calls.
-  - Control flow carries it like the other components: a branch or loop on a value adds its
-    budget to the control label, and a value written there receives it. A variable that a
-    loop updates from itself and a budget-1 value reaches many at the fixed point.
-  - A `dest[...]` or `trusted[...]` parameter, and every parameter of a `dangerous` sink,
-    refuses budget many, with a new code.
-  - `human.approve` resets the budget to 0: a person saw the whole value. Matching an
-    assembled value against a list of whole values gives budget 1 again, which is the
-    one-line fix for an honest program.
-- **In favour:** the limit becomes a rule, enforced where the other rules are: an allow list
-  then bounds what reaches a trusted parameter to its own options. Laundering by pieces needs
-  two joined choices, so it is refused whatever the pieces are (letters, digits, words).
-- **Against:**
-  - *Parity.* The budget must be computed twice, by the checker and by the runtime, with the
-    same transfer functions (I8, ADR-0041): for every operator, method, built-in function and
-    container shape, for the program-wide handle label of Python objects (ADR-0050), where
-    two matches entering any Python object would make every value coming out of one many, and
-    for ordered test fakes (ADR-0059). It is a change to the label lattice itself, on the
-    scale of ADR-0035, and the parity generator has to learn it.
-  - *False positives.* Honest programs combine two choices: an address built from a matched
-    team and a matched domain, a command built from a matched verb and a matched target. Two
-    small lists are no weaker than one list of their products, but a budget cannot tell 2
-    joined choices from 30, and any larger threshold would be arbitrary. Such programs would
-    need a list of whole values or an approval.
-  - *Coarseness.* Containers and Python objects hold one budget for all their items, so a
-    list of two matched addresses would be many even when each is used alone.
-  - *Existing programs.* The three examples and the safe programs of the attack suite each
-    pass a single match to a parameter (five uses), so none should change. The accept suite
-    in `tests/security/accept` and the documentation examples have not been measured; that
-    needs a prototype.
-- **Alternatives:** leave it documented, which is the state today. Refuse matches inside loops
-  whose results accumulate: syntactic, and avoided by recursion or by writing the calls out.
-  Refuse short options: a heuristic, avoided with options of two characters. Allow a match
-  result only directly as an argument: too strict, since programs test it against `None`
-  and print it.
-- **Consequence if accepted:** programs like the pinned one are refused; the lattice, both
-  label implementations, the audit log format and the documentation of labels change, and
-  some programs that are accepted today need a second match or an approval.
+  options, a loop over the characters of an untrusted string rebuilt the string as a trusted
+  value, which could then be a `dest[...]` argument. Every step was legal on its own: the
+  options are trusted literals, each result is trusted, and so is their concatenation. The
+  loop is written by the developer, who is trusted, so this is not an injection; it is a way
+  to switch the rule off without a person approving anything, and a model that writes Portun
+  programs may find it when asked to make the checker accept a program.
+- **Decision:** every label has a third part, the *choice level*, with four values in order:
+  `none` (no match decided the value), `picked` (one whole value, selected by matches),
+  `derived` (computed from one such value) and `assembled` (possibly put together from
+  several). The join is the maximum. A level other than `none` is called *influenced*.
+  - *A pick.* `allowlist.match` whose `value` or `ignore_case` is untrusted or influenced
+    returns a `picked` value, whatever the level of its arguments was. A match of the
+    program's own values is no pick. `human.approve` returns `none`: a person saw the whole
+    value. These two are the ways out, and matching an assembled value against a list of
+    whole values is the one-line fix for an honest program.
+  - *Combining* (`labels.combine`). The result of an operation on values (operators,
+    f-strings, containers and their items, subscripts and attributes, methods and built-in
+    functions, extern results, model calls) is `none` with no influenced operand, at least
+    `derived` with one, and `assembled` with two or more. `team + "@example.com"` is derived;
+    `f"{user}@{domain}"` is assembled.
+  - *Storing* (`Label.stored`). A value written under a label that is influenced (the
+    data-pc of an assignment, the condition of `a if c else b`, the earlier operands of
+    `and`/`or`, the label of a call for a parameter and for a result, the pc of a `return`)
+    becomes `picked` if it was `none` or `picked`, and `assembled` if it was `derived` or
+    `assembled`. A constant chosen by a match is a pick; a derived value chosen by a match
+    may depend on two matches, and nothing says they are the same one.
+  - *Revealing* (`Label.revealed`). Where another path already stored under the label (the
+    merge after an `if`, the rest of a block after a `continue`, the head and exit of a
+    `while`), a variable only gains `picked` if it had `none`.
+  - *Loops.* The body of a `for` loop does not run under its iteration label, so the
+    variables it writes are *stored* under that label at the head and after the loop: a
+    counter in a loop whose length a match decides is assembled. The loop variable is
+    computed from the iterable (combined), then revealed.
+  - *Pooling* (`Label.pooled`). Where one label stands for many values that code may join,
+    an influenced value counts as `assembled`: everything that enters a Python object (the
+    handle label, ADR-0050), the results of a `key=` function, and the filters, elements and
+    later iterables of a comprehension.
+  - *The check.* A `dest[...]` or `trusted[...]` parameter (of an extern or of a Portun
+    function, defaults included) and every parameter of a `dangerous` sink refuses an
+    `assembled` value with `S016`. An untrusted value is still `S001`, which is reported
+    first. Nothing else looks at the level: subjects, bodies, `print` and conditions take
+    assembled values.
+  - *Functions: no reset at the call.* A parameter is stored under the label of its call
+    (ADR-0070) by the rule above, and the body sees it as it is. The alternative, to treat a
+    parameter as a fresh `picked` value inside the callee, would accept more programs, and a
+    helper that joins its two parameters would then launder two picks. The strict form was
+    chosen.
+  - *The abort label* (ADR-0068) carries no level in the checker, and the runtime reads only
+    the integrity and confidentiality of its own; an `assert` on a match does not decide what
+    a later value is made of.
+  - *The top label* is `assembled`: whatever the checker cannot follow fails closed.
+  - *Audit log.* A label is written with `"choice"` when it is influenced, so the log shows
+    the picks and where they were assembled; entries without picks are unchanged.
+- **Both sides.** The checker and the runtime compute the level with the same four
+  operations at the same places, as for the other two parts (I8, ADR-0041). The handle label
+  now has three two-valued parts that matter, so four analysis rounds still reach its fixed
+  point. The parity generator builds matches, values derived and assembled from them, and
+  helpers and loops around them.
+- **Honest programs that are refused.** The level does not know *which* match a value depends
+  on, so it cannot tell one match used twice from two matches:
+  - a value computed from a match and then stored, returned or passed as a parameter after a
+    check on that match (`if team is not None: to = team + "@example.com"`). Compute it
+    where the sink is called, or before the check;
+  - `for member in ROSTER[team]:` inside `if team is not None:`. `ROSTER.get(team, [])`
+    without the check is accepted;
+  - a list, tuple, dict or record that holds two matches, even when each is used alone;
+  - any value that passed through a Python object or a pure module together with a pick;
+  - a value updated in a loop whose length depends on a match (`counts[kind] += 1`).
+
+  Each of them is fixed by matching the final value against a list of whole values, or by
+  `human.approve`. `tests/security/test_choice_level.py` pins three of them.
+- **What it does not bound.** A program can still write one sink call per combination
+  (`if second == "a": send(first + "a")`), which is one choice among the calls the developer
+  wrote out. And a pick is as good as its list: the rule bounds what reaches a trusted
+  parameter to values that some list or person accepted as a whole, or that the program
+  computes from one of them.
+- **Alternatives:** the budget of 0, 1 and many as first proposed: it could not say whether a
+  value chosen in a branch was a constant (a pick) or computed (possibly two), so it either
+  refused `to = match or "owner@example.com"` or accepted digits chosen by matches. Refusing
+  matches inside loops whose results accumulate: syntactic, and avoided by recursion or by
+  writing the calls out. Refusing short options: a heuristic, avoided with options of two
+  characters. Allowing a match result only directly as an argument: too strict, since
+  programs test it against `None` and print it. Tracking *which* match a value depends on (a
+  set of match sites): precise for the cases above, but a set per value on both sides, and a
+  loop makes one site stand for many matches anyway.
+- **Consequence:** **programs that were accepted may now be rejected with `S016`**, where a
+  destination, a `trusted[...]` value or an argument of a `dangerous` sink depends on more
+  than one match. The three examples, the safe programs of the attack suite and every
+  program in the documentation pass a single match and did not change. The pinned test
+  `test_joined_allowlist_matches_rebuild_an_untrusted_string` was removed with the limit it
+  described, and two audit log tests learned the new field.
 
 ## ADR-0068: An assert is an exit of the whole program
 

@@ -1,0 +1,28 @@
+# Must be accepted: a person sees the whole assembled value and approves it.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+USERS = ["alice", "bob"]
+DOMAINS = ["example.com", "example.org"]
+
+for email in read_inbox(5):
+    parts = email.sender.split("@")
+    user = allowlist.match(parts[0], USERS)
+    domain = allowlist.match(parts[-1], DOMAINS)
+    if user is None or domain is None:
+        continue
+    to = human.approve(f"{user}@{domain}", reason="An address built from two lists.")
+    send_email(to, "Hi", "Hello")

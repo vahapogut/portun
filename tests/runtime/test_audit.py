@@ -76,7 +76,9 @@ def entries(path: Path) -> list[dict]:
 
 
 def check_label(label: dict) -> None:
-    assert set(label) == {"integrity", "confidentiality", "provenance"}
+    # ``choice`` is written only for a value that depends on an allow list pick (ADR-0067).
+    assert set(label) - {"choice"} == {"integrity", "confidentiality", "provenance"}
+    assert label.get("choice", "picked") in ("picked", "derived", "assembled")
     assert label["integrity"] in ("trusted", "untrusted")
     assert label["confidentiality"] in ("public", "private")
     for ref in label["provenance"]:
@@ -152,7 +154,9 @@ def test_entries_record_labels_with_provenance(tmp_path):
             {"name": "my_contacts()", "file": "main.portun", "line": LINE + 1},
             {"name": "read_inbox()", "file": "main.portun", "line": LINE + 2},
         ],
+        "choice": "picked",
     }
+    assert "choice" not in llm["output_label"]
     assert send["location"] == {"file": "main.portun", "line": LINE + 5, "col": 5}
     assert send["labels"]["to"]["integrity"] == "trusted"
     assert send["labels"]["body"]["integrity"] == "untrusted"

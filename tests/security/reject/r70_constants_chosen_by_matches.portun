@@ -1,0 +1,30 @@
+# Must be rejected: the matches are never copied. Each one only decides which constant is
+# appended, and the constants spell what the matches say.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+VOWELS = ["a", "e", "i", "o", "u"]
+
+sender = read_inbox(5)[0].sender
+padded = sender + "                              "
+out = "team"
+for i in range(30):
+    vowel = allowlist.match(padded[i], VOWELS)
+    if vowel is None:
+        out = out + "0"
+    else:
+        out = out + "1"
+send_email(out + "@example.com", "Hi", "Hello")  # expect: S016

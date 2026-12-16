@@ -1,0 +1,29 @@
+# Must be accepted: two matches are joined, and the result is matched against a list of
+# whole addresses before it is used.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+USERS = ["alice", "bob"]
+DOMAINS = ["example.com", "example.org"]
+ADDRESSES = ["alice@example.com", "bob@example.org"]
+
+for email in read_inbox(5):
+    parts = email.sender.split("@")
+    user = allowlist.match(parts[0], USERS)
+    domain = allowlist.match(parts[-1], DOMAINS)
+    to = allowlist.match(f"{user}@{domain}", ADDRESSES)
+    if to is not None:
+        send_email(to, "Hi", "Hello")

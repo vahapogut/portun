@@ -56,7 +56,7 @@ time stops the program; Portun code cannot catch it.
 | I2 | A `public` sink never receives a private value. | `S002` |
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
-| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. | `S012`, `S013` |
+| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016` |
 | I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. | `S010`, `S011`, `S015` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
@@ -188,15 +188,14 @@ Even inside the model, some things stay the developer's responsibility:
   value; Portun shows them the value and a trusted reason, and logs the decision. The warning
   about characters outside ASCII says that a value is not what it looks like, not what it
   should be, and it does not see look-alikes inside ASCII (`rn` for `m`, `1` for `l`).
-- **An allow list bounds one choice, not a series of them.** One `allowlist.match` lets
-  untrusted data pick one of the N options, which is its purpose. Nothing counts the picks: a
-  value joined from k matches is one of N^k values, and all of them are trusted. With the
-  letters of the alphabet as options, a loop over the characters of an untrusted address
-  rebuilds that address as a trusted string, and the checker accepts it. Match whole values
-  (an address, a category, a command) and never assemble a destination from several matches;
-  to combine choices, match the result against a list of whole values or use
-  `human.approve`. Every match is in the audit log. A rule that would refuse such programs is
-  proposed, not decided ([ADR-0067](DECISIONS.md)).
+- **An allow list bounds one choice, and the checker is strict about several.** One
+  `allowlist.match` lets untrusted data pick one of the N options, which is its purpose. A
+  value put together from several matches (a user and a domain, or thirty letters of an
+  alphabet) is refused where a trusted value is required (`S016`,
+  [ADR-0067](DECISIONS.md)). The rule counts matches, not which ones: an address computed
+  from one match and stored after a check on the same match is refused too, and has to be
+  computed where the sink is called. What remains possible is one sink call per combination,
+  written out by the developer, and a list that contains more than it should.
 - **Only `assert` counts as a decision to stop.** A runtime error stops a program too (an
   index that does not exist, a division by zero, a failed conversion, a model that keeps
   answering invalidly), and untrusted data can cause one. The sinks after an expression that

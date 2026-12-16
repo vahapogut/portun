@@ -1,0 +1,33 @@
+# Must be rejected: a helper joins the matches, one call at a time.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+ALPHABET = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r",
+    "s", "t", "u", "v", "w", "x", "y", "z", "@", ".", " ",
+]
+
+def add(out, piece):
+    return out + piece
+
+sender = read_inbox(5)[0].sender
+padded = sender + "                              "
+out = ""
+for i in range(30):
+    m = allowlist.match(padded[i], ALPHABET)
+    if m is not None:
+        out = add(out, m)
+send_email(out.strip(), "Hi", "Hello")  # expect: S016

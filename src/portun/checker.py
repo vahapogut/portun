@@ -73,6 +73,7 @@ from portun.abstract import (
     Shape,
     Step,
     Target,
+    combined,
     container,
     join_values,
     kind_shape,
@@ -94,13 +95,24 @@ from portun.declarations import (
     type_text,
 )
 from portun.diagnostics import (
+    ASSEMBLED_LABEL,
     ERROR_CODES,
     Diagnostic,
     FlowStep,
     after_assert,
+    assembled_help,
     call_decided_by_untrusted_data,
 )
-from portun.labels import BOTTOM, TOP, Confidentiality, Integrity, Label, SourceRef
+from portun.labels import (
+    BOTTOM,
+    TOP,
+    Choice,
+    Confidentiality,
+    Integrity,
+    Label,
+    SourceRef,
+    combine,
+)
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
 from portun.resolver import Resolution, comprehension_names, place_root
 from portun.source import Source, Span
@@ -119,7 +131,10 @@ _TOO_COMPLEX_HELP = [
 ]
 _RECURSION_LIMIT = 20_000
 MAX_HANDLE_ROUNDS = 4
-"""Runs of the whole analysis until the handle label is stable; three always suffice."""
+"""Runs of the whole analysis until the handle label is stable; four always suffice."""
+PICK = Label(choice=Choice.PICKED)
+"""What ``allowlist.match`` adds to its result when the matched value is not the program's own
+(ADR-0067)."""
 HANDLE_SHAPE = kind_shape("handle")
 """A Python object, such as an imported module."""
 PY_SHAPE = Shape(
@@ -172,6 +187,12 @@ class State:
         return State(
             self.env, self.data_pc.taint(value), self.control_pc.taint(value), self.iter_pc
         )
+
+
+def _operation(*operands: AValue) -> AValue:
+    """The result of one operation: the joined shape, and the label of
+    :func:`portun.labels.combine` (ADR-0067)."""
+    return join_values(operands).with_label(combine(operand.label for operand in operands))
 
 
 def _join_pc(a: AValue | None, b: AValue | None) -> AValue | None:
@@ -379,6 +400,7 @@ class Checker:
     def _aborts(self, reason: AValue) -> None:
         """ADR-0068: an ``assert`` ran, or could have run, under ``reason``: what follows only
         runs because it did not stop the program."""
+        reason = reason.without_choice()  # the abort label only decides S002 and S003
         if not reason.label.flows_to(self.abort.label):
             self.abort = self.abort.taint(reason)
 
@@ -438,7 +460,9 @@ class Checker:
         The code may store any input in the objects, or change them under ``control_pc``, so
         all of them flow into the program-wide handle label; the result carries that label.
         The runtime's ``Interpreter._touch`` is the same rule, per alias group."""
-        contribution = labels_only(inputs).taint(control_pc)
+        # ADR-0067: picks that meet in a Python object may be joined there, so any
+        # dependence on a pick makes the shared label assembled.
+        contribution = labels_only(inputs).taint(control_pc).pooled()
         if not contribution.label.flows_to(self.handle_seen.label):
             contribution = contribution.step(self._text(node), node.span.line, "call")
             self.handle_seen = self.handle_seen.taint(contribution)
@@ -468,10 +492,15 @@ class Checker:
         flow: list[FlowStep] = []
         tag = ""
         if value is not None:
-            steps = value.integrity_flow if component == "integrity" else value.privacy_flow
+            steps, tag = {
+                "integrity": (value.integrity_flow, "untrusted"),
+                "privacy": (value.privacy_flow, "private"),
+                "choice": (value.choice_flow, "chosen"),
+            }[component]
             if steps:
                 flow = self._flow(steps, final, span.line, value.label.describe())
-                tag = "untrusted" if component == "integrity" else "private"
+            else:
+                tag = ""
         text = message or ERROR_CODES[code]
         self.diagnostics[(code, span, text)] = Diagnostic(
             code=code,
@@ -581,7 +610,7 @@ class Checker:
                 exit_pc = state.data_pc.taint(state.iter_pc)
                 return Outcome(
                     None,
-                    returns=[result.taint(exit_pc)],
+                    returns=[result.stored(exit_pc)],
                     return_envs=[state.env],
                     return_pc=exit_pc,
                 )
@@ -599,7 +628,7 @@ class Checker:
             case A.Import(module=name, alias=alias):
                 # §8.2: a pure module is a Python object (top level only, E114).
                 bound = alias or name.split(".")[0]
-                module = AValue(shape=HANDLE_SHAPE).taint(state.data_pc)
+                module = AValue(shape=HANDLE_SHAPE).stored(state.data_pc)
                 state.env[bound] = module.step(bound, stmt.span.line, "var")
         return Outcome(state)
 
@@ -610,8 +639,14 @@ class Checker:
                 continue
             # A default is stored when the function is defined, like an assignment, so it
             # carries the data-pc of that point (ADR-0040).
-            value = self._eval(param.default, state).taint(state.data_pc)
+            value = self._eval(param.default, state).stored(state.data_pc)
             defaults.append(value)
+            if _is_trusted_param(param) and not value.label.untrusted and value.label.assembled:
+                self._assembled(
+                    param.default,
+                    f"parameter `{param.name}: {type_text(param.annotation)}` {ASSEMBLED_LABEL}",
+                    value,
+                )
             if _is_trusted_param(param) and value.label.untrusted:
                 self._report(
                     "S001",
@@ -625,17 +660,18 @@ class Checker:
         self._def_scopes.setdefault(stmt, self.scope)
         target = Target(stmt, self.scope.id, tuple(defaults))
         function = AValue(shape=Shape(funcs=frozenset({target}), kinds=frozenset({"func"})))
-        state.env[stmt.name] = function.taint(state.data_pc).step(stmt.name, stmt.span.line, "var")
+        state.env[stmt.name] = function.stored(state.data_pc).step(stmt.name, stmt.span.line, "var")
 
     def _assign(self, target: A.Expr, value: AValue, state: State, line: int) -> None:
-        value = value.taint(state.data_pc)
         match target:
             case A.Name(id=name):
-                state.env[name] = value.step(name, line, "var")
+                # The one place where a value is stored: the other targets end here (the
+                # items of a tuple) or in ``_mutate``.
+                state.env[name] = value.stored(state.data_pc).step(name, line, "var")
             case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
                 if self._may_be_handle(value):  # unpacking a Python object iterates it
                     value = value | self._python_op([value], state.control_pc, target)
-                element = value.element()
+                element = value.element().operated()
                 for elt in elts:
                     self._assign(elt, element, state, line)
             case _:
@@ -646,24 +682,24 @@ class Checker:
                         container = self._eval(target.value, state)
                         if self._may_be_handle(container):  # ``obj[k] = v`` runs Python code
                             self._python_op([container, keys, value], state.control_pc, target)
-                    self._mutate(root.id, value.taint(keys), state, line, value.shape)
+                    self._mutate(root.id, value.operated(keys), state, line, value.shape)
 
     def _place_keys(self, target: A.Expr, state: State) -> AValue:
         """The labels of the indexes along a place such as ``d[k].items[i]``."""
-        keys = BOTTOM_VALUE
+        keys = []
         node = target
         while isinstance(node, A.Attribute | A.Subscript):
             if isinstance(node, A.Subscript):
-                keys = keys.taint(self._eval(node.index, state))
+                keys.append(self._eval(node.index, state))
             node = node.value
-        return keys
+        return combined(keys) if len(keys) > 1 else labels_only(keys)
 
     def _mutate(
         self, name: str, delta: AValue, state: State, line: int, item: Shape | None = None
     ) -> None:
         """§6.1: mutating a collection joins it with the value, the key and ``data_pc``."""
         old = state.env.get(name, BOTTOM_VALUE)
-        new = old.taint(delta).taint(state.data_pc)
+        new = old.operated(delta).stored(state.data_pc)
         if item is not None:
             new = new.with_shape(old.shape.join(Shape(items=item)))
         state.env[name] = new.step(name, line, "var")
@@ -674,7 +710,7 @@ class Checker:
         line = stmt.span.line
         if isinstance(target, A.Name):
             old = self._lookup(target.id, state)
-            result = old | value
+            result = _operation(old, value)
             if self._may_be_handle(old) or self._may_be_handle(value):
                 result = result | self._python_op([old, value], state.control_pc, stmt)
             self._assign(target, result, state, line)
@@ -689,7 +725,7 @@ class Checker:
                 if any(self._may_be_handle(part) for part in parts):
                     extra = self._python_op([*parts, keys], state.control_pc, stmt)
                     current = current.taint(extra)
-            self._mutate(root.id, value.taint(current).taint(keys), state, line, value.shape)
+            self._mutate(root.id, value.operated(current, keys), state, line, value.shape)
 
     def _if(self, stmt: A.If, state: State) -> Outcome:
         cond = self._truth(self._eval(stmt.test, state), state, stmt.test).step(
@@ -715,7 +751,9 @@ class Checker:
             env = join_envs([s.env for s in live])
             for name in self._written(stmt.body) | self._written(stmt.orelse):
                 if name in env:
-                    env[name] = env[name].taint(cond)
+                    # What a branch wrote was stored under ``cond`` there; what the other
+                    # branch left alone only shows which branch ran.
+                    env[name] = env[name].revealed(cond)
             out.state = State(env, state.data_pc, state.control_pc, state.iter_pc)
         return out
 
@@ -734,7 +772,7 @@ class Checker:
                 state.iter_pc.taint(iteration),
             )
             for name in written & test_state.env.keys():
-                test_state.env[name] = test_state.env[name].taint(iteration)
+                test_state.env[name] = test_state.env[name].revealed(iteration)
             cond = self._truth(self._eval(stmt.test, test_state), test_state, stmt.test)
             cond = cond.step(text, line, "cond")
             current = iteration.taint(cond)
@@ -742,7 +780,7 @@ class Checker:
             # Values that come from an earlier iteration (or from before the loop) reveal how
             # many iterations ran.
             for name in written & body_env.keys():
-                body_env[name] = body_env[name].taint(current)
+                body_env[name] = body_env[name].revealed(current)
             body_state = State(
                 body_env,
                 state.data_pc.taint(current),
@@ -785,10 +823,11 @@ class Checker:
                 state.iter_pc.taint(iteration),
             )
             for name in body_written & body_state.env.keys():
-                body_state.env[name] = body_state.env[name].taint(iteration)
+                body_state.env[name] = body_state.env[name].stored(iteration)
             if python:  # each step of the iterator, under the loop's pcs
                 self._python_op([iteration], body_state.control_pc, stmt.iter)
-            self._assign(stmt.target, element.taint(iteration), body_state, line)
+            # An item is computed from the iterable; which item it is, the position decides.
+            self._assign(stmt.target, element.operated().revealed(iteration), body_state, line)
             body_out = self._block(stmt.body, body_state)
             return (
                 body_out,
@@ -876,9 +915,14 @@ class Checker:
             # runtime's ``Interpreter._loop_exit``).
             self._aborts(state.control_pc.taint(iteration))
         env = join_envs([exit_env, *(s.env for s in body_out.breaks)])
+        # ADR-0067: the body of a ``while`` stores under the iteration label, so here a
+        # variable only shows how often it ran. The body of a ``for`` does not (its data-pc
+        # is not raised), so what it carries is stored under that label here and at its head.
+        selected = isinstance(stmt, A.For)
         for name in written:
             if name in env:
-                env[name] = env[name].taint(iteration)
+                value = env[name]
+                env[name] = value.stored(iteration) if selected else value.revealed(iteration)
         out = Outcome(State(env, state.data_pc, state.control_pc, state.iter_pc))
         out.returns = body_out.returns
         out.return_envs = body_out.return_envs
@@ -901,19 +945,19 @@ class Checker:
                         values.append(value)
                         if self._may_hold_handle(value):  # formatting runs ``__format__``
                             values.append(self._python_op([value], state.control_pc, part.value))
-                return labels_only(values).with_shape(STR)
+                return combined(values).with_shape(STR)
             case A.ListExpr(elts=elts) | A.TupleExpr(elts=elts):
                 values = [self._eval(elt, state) for elt in elts]
                 kind = "list" if isinstance(expr, A.ListExpr) else "tuple"
                 items = join_values(values).shape if values else None
-                return labels_only(values).with_shape(container(kind, items))
+                return combined(values).with_shape(container(kind, items))
             case A.DictExpr(keys=keys, values=items):
                 values = [self._eval(node, state) for node in (*keys, *items)]
                 shape = container("dict", join_values(values).shape if values else None)
-                return labels_only(values).with_shape(shape)
+                return combined(values).with_shape(shape)
             case A.UnaryOp(op=op, operand=operand):
                 value = self._eval(operand, state)
-                result = value.with_shape(BOOL) if op == "not" else value
+                result = (value.with_shape(BOOL) if op == "not" else value).operated()
                 if self._may_be_handle(value):
                     extra = self._python_op([value], state.control_pc, expr)
                     result = result.taint(extra) if op == "not" else result | extra
@@ -921,7 +965,7 @@ class Checker:
             case A.BinOp(left=left, right=right):
                 left_value = self._eval(left, state)
                 right_value = self._eval(right, state)
-                result = left_value | right_value
+                result = _operation(left_value, right_value)
                 if self._may_be_handle(left_value) or self._may_be_handle(right_value):
                     result = result | self._python_op(
                         [left_value, right_value], state.control_pc, expr
@@ -934,7 +978,8 @@ class Checker:
             case A.IfExp(test=test, body=body, orelse=orelse):
                 cond = self._truth(self._eval(test, state), state, test)
                 branch = state.raised(cond)
-                return (self._eval(body, branch) | self._eval(orelse, branch)).taint(cond)
+                # The condition selects the branch: `"a" if picked else "b"` is a pick.
+                return (self._eval(body, branch) | self._eval(orelse, branch)).stored(cond)
             case A.Call():
                 return self._call(expr, state)
             case A.Attribute():
@@ -943,9 +988,9 @@ class Checker:
                 container_value = self._eval(value, state)
                 key = self._eval(index, state)
                 if isinstance(index, A.Slice):
-                    result = container_value.taint(key)
+                    result = container_value.operated(key)
                 else:
-                    result = container_value.element().taint(key)
+                    result = container_value.element().operated(key)
                 if self._may_be_handle(container_value):
                     result = result | self._python_op(
                         [container_value, key], state.control_pc, expr
@@ -953,7 +998,7 @@ class Checker:
                 return result
             case A.Slice(lower=lower, upper=upper, step=step):
                 parts = [self._eval(p, state) for p in (lower, upper, step) if p is not None]
-                return labels_only(parts)
+                return combined(parts) if len(parts) > 1 else labels_only(parts)
             case A.ListComp() | A.DictComp():
                 return self._comprehension(expr, state)
         # Fail closed: an expression the checker does not know must never pass as trusted.
@@ -1002,12 +1047,15 @@ class Checker:
         body = State(state.env, state.data_pc, state.control_pc.taint(iteration), state.iter_pc)
         if python:  # each step of the iterator, under the loop's pcs
             self._python_op([iteration], body.control_pc, gen.iter)
-        self._assign(gen.target, iterable.element().taint(iteration), body, line)
-        result = iteration
+        self._assign(gen.target, iterable.element().operated().revealed(iteration), body, line)
+        # ADR-0067: the result is computed from the first iterable (one operation on it).
+        # Everything else is decided or computed once per item, so a pick in a later
+        # iterable, a filter or an element makes the result a collection of several picks.
+        result = iteration.operated() if index == 0 else iteration.pooled()
         for cond in gen.ifs:
             # Tested whether it holds or not: the result reveals it, and the rest runs under it.
             value = self._truth(self._eval(cond, body), body, cond)
-            result = result.taint(value)
+            result = result.taint(value.pooled())
             body = body.raised(value)
         if index + 1 < len(expr.generators):
             following = self._eval(expr.generators[index + 1].iter, body)
@@ -1017,7 +1065,8 @@ class Checker:
             values = [self._eval(expr.elt, body)]
         else:
             values = [self._eval(expr.key, body), self._eval(expr.value, body)]
-        return labels_only([result, *values]), join_values(values).shape
+        pooled = [value.pooled() for value in values]
+        return labels_only([result, *pooled]), join_values(values).shape
 
     def _bool_op(self, operands: list[A.Expr], state: State) -> AValue:
         result = BOTTOM_VALUE
@@ -1028,7 +1077,8 @@ class Checker:
             value = self._eval(operand, inner)
             if index < last:  # the last operand is the result, without a truth test
                 value = self._truth(value, inner, operand)
-            result = result | value
+            # Any operand can be the result, selected by the ones tested before it.
+            result = result | value.stored(guard)
             guard = guard.taint(value)
         return result
 
@@ -1051,11 +1101,11 @@ class Checker:
                     values.append(self._python_op(values, inner.control_pc, expr))
                 python = True
             left = right
-        return labels_only(values).with_shape(BOOL.join(PY_SHAPE) if python else BOOL)
+        return combined(values).with_shape(BOOL.join(PY_SHAPE) if python else BOOL)
 
     def _attribute(self, expr: A.Attribute, state: State) -> AValue:
         obj = self._eval(expr.value, state)
-        value = obj.element()
+        value = obj.element().operated()
         if self._may_be_handle(obj):
             value = value | self._python_op([obj], state.control_pc, expr)
         records = self._records_of(obj.shape)
@@ -1116,7 +1166,7 @@ class Checker:
 
     def _record_call(self, call: A.Call, record: RecordInfo, state: State) -> AValue:
         positional, keywords = self._arguments(call, state)
-        value = labels_only([*positional, *keywords.values()])
+        value = combined([*positional, *keywords.values()])
         line = call.span.line
         private = next((f for f in record.fields.values() if f.private), None)
         if private is not None or self.decls.type_is_private(
@@ -1166,6 +1216,12 @@ class Checker:
                     final=self._text(expr),
                     help=self._trusted_help(expr, state),
                 )
+            elif param.requires_trusted and value.label.assembled:  # I1, ADR-0067
+                if param.qualifier is None:
+                    text = f"parameter {ptype} of a dangerous sink"
+                else:
+                    text = f"parameter {ptype}"
+                self._assembled(expr, f"{text} {ASSEMBLED_LABEL}", value)
             if sink is not None and sink.kind is SinkKind.PUBLIC and value.label.private:  # I2
                 text = self._text(expr)
                 self._report(
@@ -1219,8 +1275,22 @@ class Checker:
                 )
         return self._extern_result(info, values, call)
 
+    def _assembled(self, expr: A.Expr, label: str, value: AValue, *, given: bool = True) -> None:
+        """``S016``: a trusted value that several picks of ``allowlist.match`` may have put
+        together reaches a parameter that needs a trusted value (ADR-0067)."""
+        text = self._text(expr)
+        self._report(
+            "S016",
+            expr.span,
+            label=label,
+            value=value,
+            component="choice",
+            final=text,
+            help=assembled_help(text, given=given),
+        )
+
     def _extern_result(self, info: ExternInfo, values: dict[str, AValue], call: A.Call) -> AValue:
-        arguments = labels_only(values.values())
+        arguments = combined(values.values())
         shape = self._type_shape(info.returns)
         line = call.span.line
         private = info.source_private or self.decls.type_is_private(info.returns)
@@ -1279,13 +1349,13 @@ class Checker:
             floor = self._queue(state, call)
         if name == "llm.ask":
             # I4: the output is the join of every input plus data_pc.
-            result = labels_only(values.values()).taint(state.data_pc).taint(floor)
+            result = combined(values.values()).stored(state.data_pc).taint(floor)
             return result.with_shape(STR).step("llm.ask(...)", line, "call")
         if name == "llm.extract":
             record_expr = exprs.get("record_type")
             record_name = record_expr.id if isinstance(record_expr, A.Name) else ""
             inputs = [v for k, v in values.items() if k != "record_type"]
-            result = labels_only(inputs).taint(state.data_pc).taint(floor)
+            result = combined(inputs).stored(state.data_pc).taint(floor)
             record = A.TypeExpr(span=call.span, name=record_name, args=[])
             if self.decls.type_is_private(record):
                 label = Label(
@@ -1341,9 +1411,15 @@ class Checker:
         # Integrity comes from the options only. Which option matched still depends on the
         # value, so the value's confidentiality is kept (ADR-0031).
         result = options.element().with_shape(options.shape.element().join(NONE))
+        picked = False
         for key in ("value", "ignore_case"):
             other = values.get(key)
-            if other is not None and other.label.private:
+            if other is None:
+                continue
+            # ADR-0067: with a value that untrusted data or an earlier pick decides, the
+            # result is a pick: one of the options, whatever the value was assembled from.
+            picked = picked or other.label.untrusted or other.label.influenced
+            if other.label.private:
                 private = AValue(
                     Label(
                         confidentiality=Confidentiality.PRIVATE, provenance=other.label.provenance
@@ -1351,7 +1427,17 @@ class Checker:
                     privacy_flow=other.privacy_flow,
                 )
                 result = result.taint(private)
-        return result.step("allowlist.match(...)", line, "call")
+        result = result.step("allowlist.match(...)", line, "call")
+        if picked:
+            origin = Step("allowlist.match(...)", line, result.label.describe(), "source")
+            result = AValue(
+                result.label.stored(PICK),
+                result.shape,
+                result.integrity_flow,
+                result.privacy_flow,
+                result.choice_flow or (origin,),
+            )
+        return result
 
     # ------------------------------------------------------------------ values and methods
 
@@ -1365,24 +1451,22 @@ class Checker:
             # A Python method, or a method of a Portun value that may run code of Python
             # objects inside it (``items.sort()``, ``items.extend(obj)``).
             python = self._python_op(inputs, state.control_pc, call)
-        arguments = labels_only([*positional, *keywords.values()]).taint(python)
+        arguments = combined([*positional, *keywords.values()]).taint(python)
         extra = BOTTOM_VALUE
         key = _argument(positional, keywords, 0, "key") if attr == "sort" else None
         if key is not None:
             extra = self._key_results(key, receiver, call, state)
-        result = (
-            receiver.taint(arguments)
-            .taint(extra)
-            .with_shape(_method_shape(receiver.shape, attr, positional, keywords))
+        result = receiver.operated(arguments, extra).with_shape(
+            _method_shape(receiver.shape, attr, positional, keywords)
         )
         if self._may_be_handle(receiver):
             result = result | python
         if attr in MUTATING_METHODS:
             root = place_root(func.value)
             if root is not None:
-                extra = extra.taint(self._place_keys(func.value, state))
+                keys = self._place_keys(func.value, state)
                 item = _stored_shape(attr, positional, keywords)
-                self._mutate(root.id, arguments.taint(extra), state, call.span.line, item)
+                self._mutate(root.id, arguments.operated(extra, keys), state, call.span.line, item)
         return result
 
     def _key_results(self, key: AValue, items: AValue, call: A.Call, state: State) -> AValue:
@@ -1402,7 +1486,8 @@ class Checker:
                 break
         if self._may_hold_handle(result):  # key results are compared: Python code may run
             result = result.taint(self._python_op([result], inner.control_pc, call))
-        return labels_only([result])
+        # One result per element decides the order: several picks may meet in it.
+        return labels_only([result]).pooled()
 
     def _call_value(
         self,
@@ -1414,7 +1499,7 @@ class Checker:
         *,
         implicit: bool = False,
     ) -> AValue:
-        arguments = labels_only([*positional, *keywords.values(), callee])
+        arguments = combined([*positional, *keywords.values(), callee])
         if self._may_be_handle(callee):
             inner = state.raised(callee)
             python = self._python_op([arguments], inner.control_pc, call)
@@ -1438,7 +1523,8 @@ class Checker:
             results.append(arguments.with_shape(PY_SHAPE))
         if not results:
             return arguments
-        return join_values(results).taint(callee)
+        # The callee's label selects the function that ran, and so its result.
+        return join_values(results).stored(callee)
 
     def _builtin(
         self,
@@ -1455,7 +1541,7 @@ class Checker:
             extra = self._python_op(given, state.control_pc, call)
             positional = [value.taint(extra) for value in positional]
             keywords = {key: value.taint(extra) for key, value in keywords.items()}
-        arguments = labels_only([*positional, *keywords.values()])
+        arguments = combined([*positional, *keywords.values()])
         if name == "print":
             return AValue(shape=NONE)  # a local sink: accepts any data under any control (§6.5)
         # Arguments are bound by position or by name exactly as ``bind`` in runtime/builtins.py
@@ -1470,7 +1556,7 @@ class Checker:
                 items = (
                     positional[0]
                     if len(positional) == 1
-                    else labels_only(positional).with_shape(
+                    else combined(positional).with_shape(
                         container("list", join_values(positional).shape)
                     )
                 )
@@ -1482,7 +1568,7 @@ class Checker:
             if "default" in keywords:
                 element = element.join(keywords["default"].shape)
             shape = container("list", element) if name == "sorted" else element
-            return arguments.taint(extra).with_shape(shape)
+            return arguments.operated(extra).with_shape(shape)
         start = _argument(positional, keywords, 1, "start")
         shapes = {
             "len": INT,
@@ -1555,12 +1641,23 @@ class Checker:
         reached = state.control_pc if fn in self._recursive else state.data_pc
         bound = labels_only([reached, callee])
         given = args
-        args = {name: value.taint(bound) for name, value in given.items()}
+        args = {name: value.stored(bound) for name, value in given.items()}
         for param in params:
             value = args[param.name]
-            if not (_is_trusted_param(param) and value.label.untrusted):
+            if not _is_trusted_param(param):
                 continue
             expr = exprs.get(param.name)
+            if not value.label.untrusted:
+                if value.label.assembled:  # ADR-0067
+                    self._assembled(
+                        expr if expr is not None else call,
+                        f"parameter `{param.name}: {type_text(param.annotation)}` "
+                        f"{ASSEMBLED_LABEL}",
+                        value,
+                        given=expr is None or given[param.name].label.assembled,
+                    )
+                    args[param.name] = _endorsed(value)
+                continue
             if expr is None:
                 help = []
             elif given[param.name].label.untrusted:
@@ -1732,7 +1829,7 @@ class Checker:
         returns = list(out.returns)
         envs = list(out.return_envs)
         if out.state is not None:
-            returns.append(AValue(shape=NONE).taint(out.state.data_pc))
+            returns.append(AValue(shape=NONE).stored(out.state.data_pc))
             envs.append(out.state.env)
         if self._has_assert(fn.body):
             # ADR-0068: the function may have returned before one of its asserts. The runtime
@@ -1876,8 +1973,10 @@ def analyze_labels(
     (ADR-0059).
 
     With pure modules, the analysis runs again until the handle label it assumed covers every
-    operation on a Python object it found: a least fixed point. The lattice has height two,
-    so three runs always suffice; ``TOP`` is a fixed point for any program."""
+    operation on a Python object it found: a least fixed point. The label of the objects
+    has three parts with two values each (the choice level is ``none`` or ``assembled``
+    there, ADR-0067), so four runs always suffice; ``TOP`` is a fixed point for any
+    program."""
     ordered = {"ordered_llm": ordered_llm, "ordered_human": ordered_human}
     limit = sys.getrecursionlimit()
     sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))

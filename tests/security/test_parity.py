@@ -3,7 +3,8 @@
 Small random programs are built from the constructs that move labels: sources, the model,
 declassifiers, branches, loops, `break` and `continue`, `assert` (in blocks, in loops and in
 helper functions that return before or after it, ADR-0068), helper functions, among them ones
-that pass a parameter on to a sink, directly and through a recursion (ADR-0070), f-strings and
+that pass a parameter on to a sink, directly and through a recursion (ADR-0070), allow list
+matches whose results are used alone, computed with or put together (ADR-0067), f-strings and
 every kind of sink. Whenever the checker accepts one, it runs against several random worlds, a
 compromised model and a person who answers at random. The property: the runtime never raises
 a security error (I1-I3 above all), because the checker already proved the program safe.
@@ -127,6 +128,19 @@ def relay(xs, to, depth):
     for done in [0][len(xs):]:
         notify(to, "relayed " + str(depth))
 
+NAMES = ["alice", "bob"]
+HOSTS = ["example.com", "example.org"]
+DESK = {"alice": "alice@example.com", "bob": "bob@example.com"}
+
+def one_of(s, options):
+    found = allowlist.match(s, options)
+    if found is None:
+        return options[0]
+    return found
+
+def address(name, host):
+    return name + "@" + host
+
 v0 = "hello"
 v1 = "alice@example.com"
 v2 = "report"
@@ -177,6 +191,45 @@ class Generator:
             lambda: f"announce({e()})",
             lambda: f'sorted(["b", "a", {e()}], key=announce)[0]',
             lambda: f'"-".join([announce({e()}) for r{depth} in ["a", "b"]])',
+            lambda: self.choice(depth + 1),
+            lambda: self.choice(depth + 1),
+        ]
+        return self.rng.choice(options)()
+
+    def one(self, depth: int, options: str = "NAMES") -> str:
+        """One allow list pick. The first five characters of an address are a name, so both
+        outcomes of the match happen."""
+        roll = self.rng.random()
+        if roll < 0.6:  # untrusted text, so that the match is a pick
+            value = self.pick(["read_inbox(2)[0].sender", "read_inbox(2)[1].sender", *self.scope])
+            value += "[0:5]"
+        elif roll < 0.8:
+            value = f"{self.leaf()}[0:5]"
+        else:
+            value = self.expr(depth + 1)
+        if self.chance(0.5):
+            return f"one_of({value}, {options})"
+        return f'(allowlist.match({value}, {options}) or "bob")'
+
+    def choice(self, depth: int) -> str:
+        """A value made of allow list picks: one of them, computed from one, or put together
+        from two (ADR-0067). The checker refuses the last kind for a trusted parameter, and
+        the runtime must not find one where the checker saw none."""
+        one = lambda: self.one(depth)  # noqa: E731
+        options = [
+            one,
+            lambda: f"DESK[{one()}]",
+            lambda: f'{one()} + "@example.com"',
+            lambda: f'({one()} if {self.cond(depth + 1)} else "alice")',
+            lambda: f'(DESK[{one()}] if {self.cond(depth + 1)} else "alice@example.com")',
+            lambda: f'address({one()}, "example.com")',
+            lambda: f"address({one()}, {self.one(depth, 'HOSTS')})",
+            lambda: f"f'{{{one()}}}@{{{self.one(depth, 'HOSTS')}}}'",
+            lambda: f'"".join([DESK[{one()}] for k{depth} in [0]])',
+            lambda: (
+                f"(allowlist.match(address({one()}, {self.one(depth, 'HOSTS')}), "
+                f'["alice@example.com", "bob@example.org"]) or "alice@example.com")'
+            ),
         ]
         return self.rng.choice(options)()
 
@@ -225,6 +278,8 @@ class Generator:
                     f"len({self.leaf()}) > 5",
                     f'"a" in {self.leaf()}',
                     f"{self.leaf()} == {self.leaf()}",
+                    f'{self.one(depth)} == "alice"',
+                    f'{self.one(depth, "HOSTS")} == "example.org"',
                     'human.confirm("Go on?")',
                     f'human.confirm("Send it?", show={self.leaf()})',
                 ]
@@ -256,8 +311,11 @@ class Generator:
 
     def trusted_or(self) -> str:
         """An argument for a parameter that needs trusted data: mostly safe choices."""
-        if self.chance(0.6):
+        roll = self.rng.random()
+        if roll < 0.45:
             return self.pick(['"alice@example.com"', "v1", "v3"])
+        if roll < 0.8:
+            return self.choice(1)
         return self.expr()
 
     def sink(self) -> str:
@@ -441,10 +499,42 @@ def test_the_generator_covers_helpers_that_pass_a_parameter_to_a_sink():
     (``deliver``) and through a recursion (``relay``), for the property to say something
     about how parameters are bound (ADR-0070)."""
     accepted_with = {"deliver(": 0, "relay(": 0}
-    for seed in range(120):
+    for seed in range(200):
         text = generate(random.Random(seed))  # noqa: S311 - reproducible test inputs
         body = text[len(HEADER) :]
         for word in accepted_with:
             if word in body:
                 accepted_with[word] += accepted(text)
     assert min(accepted_with.values()) >= 5, accepted_with
+
+
+TRUSTED_PARAMETERS = ("to", "url", "issue_id", "cmd")
+
+
+def test_the_generator_covers_allow_list_choices():
+    """Enough programs are refused because a trusted parameter gets a value assembled from
+    several picks, and enough accepted ones really give a trusted parameter a value that is
+    a pick or computed from one, for the property to say something about the choice level
+    (ADR-0067)."""
+    refused = 0
+    reached = {"picked": 0, "derived": 0}
+    for seed in range(200):
+        rng = random.Random(seed)  # noqa: S311 - reproducible test inputs
+        text = generate(rng)
+        diagnostics = check_source(Source(text, path="parity.portun")).diagnostics
+        refused += any(d.code == "S016" for d in diagnostics)
+        if any(d.severity is Severity.ERROR for d in diagnostics):
+            continue
+        levels = set()
+        for approve in (0.0, 1.0):
+            for entry in run_once(text, rng, approve, False).audit:
+                if (entry["event"], entry["decision"]) != ("sink", "allowed"):
+                    continue
+                for name in TRUSTED_PARAMETERS:
+                    label = entry["labels"].get(name, {})
+                    assert label.get("choice") != "assembled", text
+                    levels.add(label.get("choice"))
+        for level in reached:
+            reached[level] += level in levels
+    assert refused >= 5, refused
+    assert min(reached.values()) >= 4, reached

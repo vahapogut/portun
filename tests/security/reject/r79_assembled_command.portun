@@ -1,0 +1,23 @@
+# Must be rejected: a command put together from two matches. Every parameter of a dangerous
+# sink needs a value that no series of choices assembled.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+VERBS = ["status", "restart", "rm"]
+TARGETS = ["web", "db", "-rf"]
+
+words = read_inbox(5)[0].subject.split(" ")
+verb = allowlist.match(words[0], VERBS)
+target = allowlist.match(words[0], TARGETS)
+run(f"service {verb} {target}")  # expect: S016

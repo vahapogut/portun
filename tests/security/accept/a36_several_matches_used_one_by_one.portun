@@ -1,0 +1,28 @@
+# Must be accepted: several matches, and each destination comes from exactly one of them.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+for email in read_inbox(5):
+    to = allowlist.match(email.sender, contacts)
+    copy = allowlist.match(email.subject, contacts)
+    if to is not None:
+        send_email(to, "Thanks", "We got your message.")
+    if copy is not None:
+        send_email(copy, "For your information", email.subject)
+    fallback = "owner@example.com"
+    if to is None and copy is None:
+        send_email(fallback, "Unknown sender", email.subject)

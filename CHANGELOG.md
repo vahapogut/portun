@@ -23,6 +23,24 @@ All notable changes to Portun are listed here. The format follows
   `trusted[...]` or `dangerous` parameter. Write the destination where the sink is called,
   or decide with `allowlist.match` or `human.confirm` first
   ([ADR-0070](docs/DECISIONS.md)).
+- A value put together from several results of `allowlist.match` is no longer accepted as a
+  trusted value (new code `S016`). One match lets untrusted data pick one option of a list;
+  joined matches picked among values that no list held, so a loop over an alphabet rebuilt an
+  address from the inbox as a trusted string and the mail was sent to it. Labels now have a
+  third part, the choice level (`none`, `picked`, `derived`, `assembled`), kept by the
+  checker and the runtime alike, and a `dest[...]` or `trusted[...]` parameter and every
+  parameter of a `dangerous` sink refuse `assembled` values. **Programs that 0.1.1 accepted
+  may now be rejected with `S016`:** a destination built from two matches
+  (`f"{user}@{domain}"`), matches collected in a list or passed through a Python object, and
+  also a value computed from *one* match when it is stored, returned or passed as a
+  parameter after a check on that match, because the rule does not know which match is
+  which. Match the final value against a list of whole values, use `human.approve`, or
+  compute the value in the call of the sink ([ADR-0067](docs/DECISIONS.md)).
+
+### Changed
+
+- The audit log writes `"choice"` in the label of a value that depends on an
+  `allowlist.match` result (`picked`, `derived` or `assembled`). Other labels are unchanged.
 
 ### Fixed
 

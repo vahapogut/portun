@@ -1,0 +1,26 @@
+# Must be rejected: two choices in one value. Each list is short; the destination is one of
+# their products, and no list holds it as a whole.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+USERS = ["alice", "bob", "attacker"]
+DOMAINS = ["example.com", "evil.com"]
+
+sender = read_inbox(5)[0].sender
+user = allowlist.match(sender.split("@")[0], USERS)
+domain = allowlist.match(sender.split("@")[1], DOMAINS)
+if user is not None and domain is not None:
+    send_email(f"{user}@{domain}", "Hi", "Hello")  # expect: S016

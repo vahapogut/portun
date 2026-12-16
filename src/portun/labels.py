@@ -1,15 +1,39 @@
 """The label lattice (SPEC §5).
 
-A label has three parts:
+A label has four parts:
 
 * **integrity**: ``trusted`` ⊑ ``untrusted`` (who could have influenced the value);
 * **confidentiality**: ``public`` ⊑ ``private`` (who may see the value);
 * **provenance**: the set of sources the value came from. Provenance explains decisions in
   diagnostics and audit logs; it never changes a decision.
 
-``join`` (``|``) takes the higher integrity, the higher confidentiality and the union of the
-provenance. Literals are ``(trusted, public)``, the bottom of the lattice. Labels only go up:
-the only way down is a declassifier (invariant I5), which builds a new label explicitly.
+* **choice**: how the value depends on the choices that ``allowlist.match`` lets untrusted
+  data make (ADR-0067), ``none`` ⊑ ``picked`` ⊑ ``derived`` ⊑ ``assembled``.
+
+``join`` (``|``) takes the higher integrity, the higher confidentiality, the higher choice
+level and the union of the provenance. Literals are ``(trusted, public)``, the bottom of the
+lattice. Labels only go up: the only way down is a declassifier (invariant I5), which builds a
+new label explicitly.
+
+The choice level (ADR-0067). An allow list lets untrusted data pick one of its options, and
+the result is trusted: that is its purpose. A value put together from several picks is one of
+many values that no list holds, so the level records what a value can be:
+
+* ``none``: nothing was picked;
+* ``picked``: one of the whole values of the program (an option, a constant), selected by
+  picks;
+* ``derived``: computed from one such value;
+* ``assembled``: may combine several picks. A parameter that needs a trusted value refuses it
+  (``S016``).
+
+Three operations move it, and the checker and the runtime use the same three (I8):
+
+* ``join`` for alternatives and for the labels of decisions: the higher level;
+* :func:`combine` for the operands of one operation: one operand that depends on a pick gives
+  at least ``derived``, two give ``assembled``;
+* :meth:`Label.stored` for a value kept, returned or selected under a decision: when the
+  decision depends on a pick, a constant becomes ``picked`` and a ``derived`` value becomes
+  ``assembled``, because it now depends on the pick it came from and on the one that decided.
 """
 
 from __future__ import annotations
@@ -29,6 +53,13 @@ class Confidentiality(IntEnum):
     PRIVATE = 1
 
 
+class Choice(IntEnum):
+    NONE = 0
+    PICKED = 1
+    DERIVED = 2
+    ASSEMBLED = 3
+
+
 @dataclass(frozen=True, slots=True, order=True)
 class SourceRef:
     """Where labeled data entered the program, for example ``read_inbox()`` on line 22."""
@@ -43,6 +74,16 @@ class Label:
     integrity: Integrity = Integrity.TRUSTED
     confidentiality: Confidentiality = Confidentiality.PUBLIC
     provenance: frozenset[SourceRef] = field(default=frozenset())
+    choice: Choice = Choice.NONE
+
+    @property
+    def influenced(self) -> bool:
+        """A pick of ``allowlist.match`` had a part in the value."""
+        return self.choice is not Choice.NONE
+
+    @property
+    def assembled(self) -> bool:
+        return self.choice is Choice.ASSEMBLED
 
     @property
     def untrusted(self) -> bool:
@@ -56,12 +97,14 @@ class Label:
         if other is self or (
             other.integrity <= self.integrity
             and other.confidentiality <= self.confidentiality
+            and other.choice <= self.choice
             and other.provenance <= self.provenance
         ):
             return self  # nothing new: the runtime joins labels on every operation
         if (
             self.integrity <= other.integrity
             and self.confidentiality <= other.confidentiality
+            and self.choice <= other.choice
             and self.provenance <= other.provenance
         ):
             return other
@@ -69,16 +112,59 @@ class Label:
             max(self.integrity, other.integrity),
             max(self.confidentiality, other.confidentiality),
             self.provenance | other.provenance,
+            max(self.choice, other.choice),
         )
 
     __or__ = join
 
     def flows_to(self, other: Label) -> bool:
         """``self ⊑ other``, ignoring provenance."""
-        return self.integrity <= other.integrity and self.confidentiality <= other.confidentiality
+        return (
+            self.integrity <= other.integrity
+            and self.confidentiality <= other.confidentiality
+            and self.choice <= other.choice
+        )
 
     def without_provenance(self) -> Label:
-        return Label(self.integrity, self.confidentiality)
+        return Label(self.integrity, self.confidentiality, choice=self.choice)
+
+    def with_choice(self, choice: Choice) -> Label:
+        if choice is self.choice:
+            return self
+        return Label(self.integrity, self.confidentiality, self.provenance, choice)
+
+    def without_choice(self) -> Label:
+        """For labels that only decide whether a sink may run (the abort label)."""
+        return self.with_choice(Choice.NONE)
+
+    def stored(self, pc: Label) -> Label:
+        """This value kept, returned or selected under the decision ``pc`` (ADR-0067).
+
+        Integrity, confidentiality and provenance join as always. When ``pc`` depends on a
+        pick, the value now depends on it too: a value without picks becomes ``picked`` (one
+        of the alternatives written in the program), a ``picked`` value stays one, and a
+        ``derived`` value becomes ``assembled``: the pick it was computed from and the pick
+        that decided may be two."""
+        joined = self.without_choice() | pc.without_choice()
+        choice = self.choice
+        if pc.choice is not Choice.NONE:
+            choice = Choice.PICKED if choice <= Choice.PICKED else Choice.ASSEMBLED
+        return joined.with_choice(choice)
+
+    def revealed(self, pc: Label) -> Label:
+        """This value, unchanged, where reading it shows how the decision ``pc`` went: a
+        variable that another path would have written. It was not computed under ``pc``, so
+        it keeps its level, and is at least ``picked`` when ``pc`` depends on a pick."""
+        joined = self.without_choice() | pc.without_choice()
+        choice = self.choice
+        if pc.choice is not Choice.NONE:
+            choice = max(choice, Choice.PICKED)
+        return joined.with_choice(choice)
+
+    def pooled(self) -> Label:
+        """As part of a label shared by many values (Python objects, ADR-0050): everything a
+        pick touched may meet there, so any dependence on picks counts as ``assembled``."""
+        return self.with_choice(Choice.ASSEMBLED) if self.influenced else self
 
     def describe(self) -> str:
         """``"untrusted, private"``: the label as shown in diagnostics."""
@@ -88,7 +174,7 @@ class Label:
 BOTTOM = Label()
 """``(trusted, public)``: literals and values built only from literals."""
 
-TOP = Label(Integrity.UNTRUSTED, Confidentiality.PRIVATE)
+TOP = Label(Integrity.UNTRUSTED, Confidentiality.PRIVATE, choice=Choice.ASSEMBLED)
 """``(untrusted, private)``: the safe fallback when an analysis cannot be precise."""
 
 UNTRUSTED = Label(Integrity.UNTRUSTED)
@@ -100,3 +186,23 @@ def join_all(labels: Iterable[Label]) -> Label:
     for label in labels:
         result = result | label
     return result
+
+
+def combine(labels: Iterable[Label]) -> Label:
+    """The label of one operation on operands with these labels (ADR-0067).
+
+    Integrity, confidentiality and provenance join. The result of an operation is no longer
+    one of the whole values: with one operand that depends on a pick it is at least
+    ``derived``, and with two it is ``assembled``, whatever the operands were."""
+    result = BOTTOM
+    influenced = 0
+    highest = Choice.NONE
+    for label in labels:
+        result = result | label.without_choice()
+        if label.choice is not Choice.NONE:
+            influenced += 1
+            highest = max(highest, label.choice)
+    if influenced == 0:
+        return result
+    choice = Choice.ASSEMBLED if influenced > 1 else max(highest, Choice.DERIVED)
+    return result.with_choice(choice)
