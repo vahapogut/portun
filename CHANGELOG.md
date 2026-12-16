@@ -29,6 +29,11 @@ All notable changes to Portun are listed here. The format follows
   `assert` are not affected; runtime errors that stop a program are still not tracked.
   **Programs that were accepted may now be rejected:** call the sink before the `assert`, or
   assert on trusted data.
+- The approval prompt warns about look-alike letters. An address that starts with the
+  Cyrillic letter U+0430 reads `alice@example.com` and was shown without comment. Under
+  every value with characters outside ASCII, the prompt now lists them by code point and
+  Unicode name and repeats the value in ASCII ([ADR-0069](docs/DECISIONS.md)). `print` and
+  the audit log are unchanged.
 
 ### Added
 

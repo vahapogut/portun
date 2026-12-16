@@ -9,6 +9,7 @@ import pytest
 
 from portun.labels import UNTRUSTED, Label
 from portun.runtime.approval import ApprovalRequest, DenyAll, Interactive, Scripted, Shown
+from portun.runtime.terminal import escape
 from portun.testing import FakeWorld, run_program
 
 HEADER = """\
@@ -236,7 +237,150 @@ def test_interactive_escapes_and_marks_untrusted_text():
     assert "main.portun:4" in text
 
 
+# ------------------------------------------------- look-alike characters (ADR-0069)
+
+
+def _ask(*values: str) -> str:
+    """What a person sees when asked about ``values``."""
+    request = ApprovalRequest(
+        kind="approve",
+        prompt="Send to this address?",
+        location="main.portun:4",
+        shown=tuple(
+            Shown(f"v{n}", repr(value), Label(UNTRUSTED.integrity))
+            for n, value in enumerate(values)
+        ),
+    )
+    out = io.StringIO()
+    Interactive(_Terminal("n\n"), out).decide(request)
+    return out.getvalue()
+
+
+def test_interactive_warns_about_a_cyrillic_letter_that_looks_latin():
+    text = _ask("\u0430lice@example.com")
+    assert text == (
+        "\n"
+        "approval needed at main.portun:4\n"
+        "  Send to this address?\n"
+        "  v0 [untrusted, public]: '\u0430lice@example.com'\n"
+        "    warning: characters outside ASCII, which can look like other letters:\n"
+        "      U+0430 CYRILLIC SMALL LETTER A\n"
+        "    in ASCII: '\\u0430lice@example.com'\n"
+        "allow? [y/N] "
+    )
+
+
+def test_interactive_does_not_warn_about_ascii_text():
+    text = _ask("alice@example.com")
+    assert text == (
+        "\n"
+        "approval needed at main.portun:4\n"
+        "  Send to this address?\n"
+        "  v0 [untrusted, public]: 'alice@example.com'\n"
+        "allow? [y/N] "
+    )
+
+
+def test_interactive_names_a_turkish_letter_as_latin():
+    text = _ask("ay\u015fe@example.com")
+    assert "  v0 [untrusted, public]: 'ay\u015fe@example.com'\n" in text
+    assert "      U+015F LATIN SMALL LETTER S WITH CEDILLA\n" in text
+    assert "    in ASCII: 'ay\\u015fe@example.com'\n" in text
+
+
+def test_interactive_lists_each_character_once_in_the_order_it_appears():
+    text = _ask("\u00e7a\u011f\u0131 \u00e7\u0131\u011f")
+    listed = [line.strip() for line in text.splitlines() if line.startswith("      U+")]
+    assert listed == [
+        "U+00E7 LATIN SMALL LETTER C WITH CEDILLA",
+        "U+011F LATIN SMALL LETTER G WITH BREVE",
+        "U+0131 LATIN SMALL LETTER DOTLESS I",
+    ]
+    assert "    in ASCII: '\\xe7a\\u011f\\u0131 \\xe7\\u0131\\u011f'\n" in text
+
+
+def test_interactive_warns_only_under_the_value_that_needs_it():
+    text = _ask("alice@example.com", "p\u0430ypal.com", "Thanks")
+    lines = text.splitlines()
+    assert lines[3:8] == [
+        "  v0 [untrusted, public]: 'alice@example.com'",
+        "  v1 [untrusted, public]: 'p\u0430ypal.com'",
+        "    warning: characters outside ASCII, which can look like other letters:",
+        "      U+0430 CYRILLIC SMALL LETTER A",
+        "    in ASCII: 'p\\u0430ypal.com'",
+    ]
+    assert lines[8] == "  v2 [untrusted, public]: 'Thanks'"
+    assert text.count("warning:") == 1
+
+
+def test_interactive_shows_only_the_code_point_of_a_character_without_a_name():
+    # A private-use character has no Unicode name; it is not printable either, so the value
+    # itself shows it escaped.
+    request = ApprovalRequest(
+        kind="approve",
+        prompt="Send?",
+        location="main.portun:4",
+        shown=(Shown("value", "a\ue000b \U0001f600", Label(UNTRUSTED.integrity)),),
+    )
+    out = io.StringIO()
+    Interactive(_Terminal("n\n"), out).decide(request)
+    lines = out.getvalue().splitlines()
+    assert lines[3:8] == [
+        "  value [untrusted, public]: a\\ue000b \U0001f600",
+        "    warning: characters outside ASCII, which can look like other letters:",
+        "      U+E000",
+        "      U+1F600 GRINNING FACE",
+        "    in ASCII: a\\ue000b \\U0001f600",
+    ]
+
+
+def test_the_warning_comes_before_where_the_value_is_from():
+    out = io.StringIO()
+    handler = Interactive(_Terminal("n\n"), out)
+    body = (
+        "email = read_inbox(1)[0]\n"
+        'to = human.approve(email.sender, reason="Reply to this sender?")\n'
+        'send_email(to, "Re", "Thanks")\n'
+    )
+    result, fake = run(body, approvals=handler, fake=world(sender="\u0430lice@example.com"))
+    assert result.result.error.diagnostic.code == "R314"
+    assert fake.outbox == []
+    lines = out.getvalue().splitlines()
+    start = lines.index("  value [untrusted, private]: '\u0430lice@example.com'")
+    assert lines[start + 1 : start + 4] == [
+        "    warning: characters outside ASCII, which can look like other letters:",
+        "      U+0430 CYRILLIC SMALL LETTER A",
+        "    in ASCII: '\\u0430lice@example.com'",
+    ]
+    assert lines[start + 4].startswith("    from read_inbox() (")
+
+
+def test_a_sink_that_asks_for_approval_warns_about_its_arguments_too():
+    out = io.StringIO()
+    handler = Interactive(_Terminal("n\n"), out)
+    body = 'notify("alice@example.com", read_inbox(1)[0].body)\n'
+    _, fake = run(body, approvals=handler, fake=world(body="Pay \u0440aypal"))
+    assert fake.notifications == []
+    text = out.getvalue()
+    assert "approval needed before calling a sink by notify" in text
+    assert "      U+0440 CYRILLIC SMALL LETTER ER\n" in text
+    assert "    in ASCII: 'Pay \\u0440aypal'\n" in text
+    assert text.count("warning:") == 1
+
+
 # ---------------------------------------------------------------------- print
+
+
+def test_print_keeps_text_outside_ascii_as_it_is():
+    fake = world(body="Merhaba Ay\u015fe, \u0430lice")
+    result, _ = run("print(read_inbox(1)[0].body)\n", fake=fake)
+    assert result.stdout == "Merhaba Ay\u015fe, \u0430lice\n"
+
+
+def test_escape_leaves_printable_text_outside_ascii_alone():
+    assert escape("Ay\u015fe \u0430lice \U0001f600") == "Ay\u015fe \u0430lice \U0001f600"
+    assert escape("a\x1bb\u202ec\n") == "a\\x1bb\\u202ec\n"
+    assert escape("a\nb", keep="") == "a\\nb"
 
 
 def test_print_escapes_control_characters_in_untrusted_values():

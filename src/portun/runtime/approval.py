@@ -11,6 +11,12 @@ answer is written to the audit log by the interpreter (invariant I5).
 
 Everything a handler shows can come from an attacker (the values, their provenance), so it is
 escaped (:func:`portun.runtime.terminal.escape`) and labeled with its security label.
+
+Escaping is not enough for a person: an address whose first letter is the Cyrillic letter
+U+0430 is printable and reads ``alice@example.com``, the address they know. Under every value
+that has a character outside ASCII, :class:`Interactive` names those characters and shows the
+value in ASCII (ADR-0069). The value itself is shown as it is, so text in other scripts
+stays readable.
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ from dataclasses import dataclass
 from typing import Final, Protocol, TextIO
 
 from portun.labels import Label
-from portun.runtime.terminal import escape
+from portun.runtime.terminal import ascii_form, describe_character, escape, outside_ascii
 
 YES: Final = frozenset({"y", "yes"})
 
@@ -101,6 +107,8 @@ class Interactive:
         for shown in request.shown:
             name = escape(shown.name, keep="")
             out.write(f"  {name} [{shown.label.describe()}]: {escape(shown.text, keep='')}\n")
+            for line in _look_alike_warning(shown.text):
+                out.write(f"    {line}\n")
             for ref in sorted(shown.label.provenance):
                 origin = escape(f"{ref.name} ({ref.file}:{ref.line})", keep="")
                 out.write(f"    from {origin}\n")
@@ -115,6 +123,21 @@ class Interactive:
         except (OSError, UnicodeDecodeError):
             return False
         return answer.strip().lower() in YES
+
+
+def _look_alike_warning(text: str) -> list[str]:
+    """ADR-0069: the lines under a shown value that has characters outside ASCII. Each
+    distinct character is named, because the name tells a Cyrillic letter that looks like
+    ``a`` from a Latin one, and from a Turkish letter that belongs there, and the value is
+    repeated in ASCII, where look-alikes cannot hide. Everything written here is ASCII."""
+    strange = outside_ascii(text)
+    if not strange:
+        return []
+    return [
+        "warning: characters outside ASCII, which can look like other letters:",
+        *(f"  {describe_character(ch)}" for ch in strange),
+        f"in ASCII: {ascii_form(text)}",
+    ]
 
 
 def _is_terminal(stream: TextIO) -> bool:

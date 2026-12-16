@@ -1081,3 +1081,42 @@ never made here: they go to the maintainers first.
   each rule out in turn and running the tests showed which rules no test needed yet: that
   found the `continue` case, which the runtime alone had missed, and the tests for loops,
   recursion and reused summaries whose assert label grows late.
+
+## ADR-0069: The approval prompt names characters outside ASCII
+
+- **Status:** accepted.
+- **Context:** Before a prompt reaches the terminal, `escape` replaces every character that
+  is not printable (ADR-0045). A printable character passes, and many of them look like
+  another one: an address that starts with the Cyrillic letter U+0430 reads
+  `alice@example.com`. `human.approve` exists so that a person judges a value the program
+  cannot judge, and here the person is shown something they cannot judge either.
+- **Decision:** In the interactive approval prompt, under every shown value that has a
+  character outside ASCII, a warning lists each distinct such character once, in the order
+  it appears, with its code point and Unicode name (the code point alone when it has no
+  name), and repeats the value in ASCII, with backslash escapes for everything else:
+
+  ```text
+    value [untrusted, private]: 'аlice@example.com'
+      warning: characters outside ASCII, which can look like other letters:
+        U+0430 CYRILLIC SMALL LETTER A
+      in ASCII: '\u0430lice@example.com'
+      from read_inbox() (main.portun:14)
+  ```
+
+  - The value itself is still shown as it is. A warning that made Turkish, Greek or
+    Chinese text unreadable would be answered with `y` without reading.
+  - The warning does not depend on the label. A contact list is trusted and can hold a
+    look-alike address just as well; the person is the last check either way.
+  - It applies to every value an approval shows: `human.approve`, the `show` of
+    `human.confirm`, and the arguments of a sink that asks for approval.
+  - `print`, diagnostics and the audit log are not changed, and neither is `escape`. Only
+    where a person decides is the difference between two letters a security matter.
+- **Alternatives:** Escape every character outside ASCII in the prompt: unambiguous, and
+  unreadable for most of the world. Warn only about mixed scripts or known confusable
+  pairs: that needs Unicode's confusables data, which the standard library does not ship
+  (`unicodedata` has names and categories only), and a table that is out of date misses
+  exactly the new cases. Naming the characters needs no table and leaves the judgment to
+  the person, who knows whether a Turkish name should be there.
+- **Consequence:** A value in another script always carries the warning, which costs a few
+  lines per value. Look-alikes inside ASCII (`rn` and `m`, `1` and `l`, `0` and `O`) are not
+  detected.

@@ -130,7 +130,16 @@ everything passed into the call, plus the current data-pc.*
   program stops (`R315`). The log itself is `src/portun/runtime/audit.py::AuditLog`.
 - **Not declassifiers:** `allowlist.match` keeps confidentiality (a match on a private value
   stays private); approval reasons and options written by an attacker are refused.
+- **What the person sees:** `src/portun/runtime/approval.py::Interactive.decide` escapes
+  every value (`src/portun/runtime/terminal.py::escape`) and, under a value with characters
+  outside ASCII, names them and repeats the value in ASCII
+  (`src/portun/runtime/terminal.py::ascii_form`, ADR-0069), so a Cyrillic letter in an
+  address cannot pass for a Latin one.
 - **Tests:**
+  - `tests/runtime/test_declassifiers.py::test_interactive_escapes_and_marks_untrusted_text`
+  - `tests/runtime/test_declassifiers.py::test_interactive_warns_about_a_cyrillic_letter_that_looks_latin`
+  - `tests/runtime/test_declassifiers.py::test_interactive_does_not_warn_about_ascii_text`
+  - `tests/runtime/test_declassifiers.py::test_a_sink_that_asks_for_approval_warns_about_its_arguments_too`
   - `tests/runtime/test_declassifiers.py::test_an_approved_value_becomes_trusted_and_public`
   - `tests/runtime/test_declassifiers.py::test_a_denied_approval_stops_the_program`
   - `tests/runtime/test_declassifiers.py::test_allowlist_match_returns_one_of_the_options`

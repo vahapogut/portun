@@ -129,6 +129,11 @@ affected.
   an append-only JSON Lines log with the labels and their provenance.
 - **Terminals are protected.** Untrusted text is escaped before it is printed, so an email
   cannot clear the screen, move the cursor or forge an approval prompt.
+- **Look-alike letters are named.** An address that starts with the Cyrillic letter U+0430
+  reads `alice@example.com` on the screen. When an approval shows a value with characters
+  outside ASCII, it lists them by code point and Unicode name and repeats the value in
+  ASCII (`'\u0430lice@example.com'`). `print` is not changed: text in any script prints as
+  it is.
 - **Python is contained.** A program only holds Python objects of the modules its project
   declared: a module that a pure module imported, such as `json.codecs`, is not handed over,
   so no path leads from a handle to the functions behind the sinks. Values that go into a
@@ -180,7 +185,9 @@ Even inside the model, some things stay the developer's responsibility:
   *whether* they happen, not from appearing in content.
 - **Allow lists and approvals are only as good as their content.** If the contact list
   contains the attacker, `allowlist.match` returns the attacker. A person can approve the wrong
-  value; Portun shows them the value and a trusted reason, and logs the decision.
+  value; Portun shows them the value and a trusted reason, and logs the decision. The warning
+  about characters outside ASCII says that a value is not what it looks like, not what it
+  should be, and it does not see look-alikes inside ASCII (`rn` for `m`, `1` for `l`).
 - **An allow list bounds one choice, not a series of them.** One `allowlist.match` lets
   untrusted data pick one of the N options, which is its purpose. Nothing counts the picks: a
   value joined from k matches is one of N^k values, and all of them are trusted. With the

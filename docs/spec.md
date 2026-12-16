@@ -487,7 +487,9 @@ call is visible to the checker by name. Arguments are checked like those of exte
   See [`llm.md`](llm.md).
 - `human.approve` shows the value with its label and the developer's `reason`, and returns the
   value if the person approves. A denial stops the program with `R314`. The `reason` must be
-  trusted (`S013`).
+  trusted (`S013`). Under a value that has characters outside ASCII, the prompt names each of
+  them (`U+0430 CYRILLIC SMALL LETTER A`) and repeats the value in ASCII, because letters of
+  different scripts can look the same; this holds for every value an approval shows.
 - `human.confirm` asks a yes or no question and returns the answer; a denial returns `False`.
   `show` is a value shown with the question and may be untrusted; the `question` must be trusted
   (`S013`).

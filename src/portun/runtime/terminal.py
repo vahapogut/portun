@@ -5,10 +5,18 @@ rewrite earlier lines, a carriage return that overwrites a line, or bidirectiona
 that make text read differently than it is stored. An attacker could use them to hide output
 or to fake an approval prompt. :func:`escape` replaces every character that is not printable
 with the escape sequence Python's ``repr`` would show, so the text stays readable and inert.
+
+Printable text outside ASCII is left as it is: a program that prints Turkish, Greek or
+Chinese prints it. Such text can still mislead a person who has to judge it, because letters
+of different scripts look alike: with the Cyrillic letter U+0430 in place of its first
+letter, an address reads ``alice@example.com``. Where a person decides, in the approval
+prompt, the helpers below say which characters are outside ASCII and show the value in ASCII
+(ADR-0069).
 """
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Final
 
 KEEP_LAYOUT: Final = "\n\t"
@@ -20,3 +28,24 @@ def escape(text: str, *, keep: str = KEEP_LAYOUT) -> str:
     if text.isprintable():
         return text
     return "".join(ch if ch.isprintable() or ch in keep else repr(ch)[1:-1] for ch in text)
+
+
+def outside_ascii(text: str) -> list[str]:
+    """The distinct characters of ``text`` outside ASCII, in the order they first appear."""
+    if text.isascii():
+        return []
+    return list(dict.fromkeys(ch for ch in text if ord(ch) > 127))
+
+
+def describe_character(ch: str) -> str:
+    """``U+0430 CYRILLIC SMALL LETTER A``: the code point and the Unicode name of ``ch``, or
+    the code point alone when Unicode has no name for it."""
+    point = f"U+{ord(ch):04X}"
+    name = unicodedata.name(ch, "")
+    return f"{point} {name}" if name else point
+
+
+def ascii_form(text: str) -> str:
+    """``text`` in printable ASCII only: every other character as a backslash escape, so
+    that two texts that look the same and are not the same are written differently."""
+    return escape(text, keep="").encode("ascii", "backslashreplace").decode("ascii")
