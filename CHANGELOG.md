@@ -15,6 +15,11 @@ All notable changes to Portun are listed here. The format follows
   that would parse differently ([ADR-0063](docs/DECISIONS.md)); the language server offers it as
   Format Document.
 
+### Fixed
+
+- The VS Code extension could not start the language server: the client appended `--stdio`,
+  which `portun lsp` refused. The client no longer adds it, and `portun lsp` accepts it.
+
 ### Changed
 
 - The checker refuses an expression kind it does not know instead of treating it as trusted.

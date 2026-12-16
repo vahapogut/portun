@@ -101,3 +101,15 @@ def test_builtins_and_namespaces_are_highlighted():
 def test_the_extension_keeps_build_output_out_of_git():
     ignored = (EXTENSION / ".gitignore").read_text(encoding="utf-8").split()
     assert {"node_modules/", "out/"} <= set(ignored)
+
+
+def test_the_server_command_line_is_accepted_by_the_cli():
+    """The client must not append `--stdio` (vscode-languageclient does for TransportKind.stdio),
+    and `portun lsp` accepts it anyway, as other editors pass it."""
+    from portun.cli import build_parser
+
+    source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+    assert "TransportKind" not in source
+    args = MANIFEST["contributes"]["configuration"]["properties"]["portun.server.args"]["default"]
+    assert build_parser().parse_args(args).command == "lsp"
+    assert build_parser().parse_args([*args, "--stdio"]).command == "lsp"

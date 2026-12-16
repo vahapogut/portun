@@ -880,7 +880,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 | `portun test [paths ...]` | checks programs, then runs their `test` blocks; with no path, the current directory is searched |
 | `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
-| `portun lsp` | starts the language server on stdin and stdout (needs the `lsp` extra: `pip install "portun[lsp]"`) |
+| `portun lsp [--stdio]` | starts the language server on stdin and stdout, its only transport (`--stdio`, which many editors pass, changes nothing; needs the `lsp` extra: `pip install "portun[lsp]"`) |
 | `portun version` | prints the version (also `portun --version`) |
 
 Options of `portun run`:

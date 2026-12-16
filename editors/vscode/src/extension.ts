@@ -5,12 +5,7 @@
 // editor start a different executable.
 
 import * as vscode from "vscode";
-import {
-  LanguageClient,
-  LanguageClientOptions,
-  ServerOptions,
-  TransportKind,
-} from "vscode-languageclient/node";
+import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 
 let client: LanguageClient | undefined;
 
@@ -32,7 +27,9 @@ async function startServer(): Promise<void> {
   const settings = vscode.workspace.getConfiguration("portun");
   const command = settings.get<string>("server.command", "portun");
   const args = settings.get<string[]>("server.args", ["lsp"]);
-  const serverOptions: ServerOptions = { command, args, transport: TransportKind.stdio };
+  // stdio is the default transport. Naming it in a `transport` option would make the client
+  // append `--stdio` to the arguments.
+  const serverOptions: ServerOptions = { command, args };
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "portun" }],
   };

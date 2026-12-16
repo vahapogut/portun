@@ -531,6 +531,11 @@ def build_parser() -> argparse.ArgumentParser:
             "diagnostics when a file is opened, changed or saved, and never runs a program."
         ),
     )
+    lsp_cmd.add_argument(
+        "--stdio",
+        action="store_true",
+        help="communicate over stdin and stdout (the default and only transport)",
+    )
     lsp_cmd.set_defaults(handler=_cmd_lsp)
 
     return parser
