@@ -49,7 +49,7 @@ def words(rule: str) -> set[str]:
 def test_the_manifest_matches_the_language():
     assert MANIFEST["name"] == LANGUAGE_ID
     assert MANIFEST["displayName"] == LANGUAGE_NAME
-    assert MANIFEST["version"] == __version__.replace(".dev", "-dev.")
+    assert re.fullmatch(r"\d+\.\d+\.\d+", MANIFEST["version"]), "the Marketplace needs x.y.z"
     [language] = MANIFEST["contributes"]["languages"]
     assert language["id"] == LANGUAGE_ID
     assert language["extensions"] == [FILE_EXTENSION]
@@ -58,6 +58,25 @@ def test_the_manifest_matches_the_language():
     assert grammar["scopeName"] == GRAMMAR["scopeName"] == f"source.{LANGUAGE_ID}"
     for path in (language["configuration"], grammar["path"], "src/extension.ts"):
         assert (EXTENSION / path).is_file()
+
+
+def test_the_extension_version_follows_the_minor_version_of_the_package():
+    """ADR-0065: the extension only starts `portun lsp`, so either can ship a patch release alone."""
+    assert MANIFEST["version"].split(".")[:2] == __version__.split(".")[:2]
+
+
+def test_the_readme_sets_up_the_extension_without_building_it():
+    """The README is the Marketplace page: setup needs pip and VS Code, not a Node toolchain.
+
+    Double quotes around the extra work in cmd, PowerShell and POSIX shells alike.
+    """
+    readme = (EXTENSION / "README.md").read_text(encoding="utf-8")
+    setup = readme.split("\n## Setup\n", 1)[1].split("\n## ", 1)[0]
+    assert 'pip install "portun[lsp]"' in setup
+    assert f"{MANIFEST['publisher']}.{MANIFEST['name']}" in setup
+    assert "npm" not in setup
+    settings = MANIFEST["contributes"]["configuration"]["properties"]
+    assert 'pip install "portun[lsp]"' in settings["portun.server.command"]["description"]
 
 
 def test_the_server_command_cannot_come_from_a_workspace():

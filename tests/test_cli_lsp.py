@@ -21,4 +21,4 @@ def test_lsp_without_pygls_explains_the_install(monkeypatch, capsys):
     assert main(["lsp"]) == EXIT_FAILURE
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "error: `portun lsp` needs pygls: pip install 'portun[lsp]'\n"
+    assert captured.err == 'error: `portun lsp` needs pygls: pip install "portun[lsp]"\n'

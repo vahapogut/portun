@@ -2,7 +2,7 @@
   "name": "portun",
   "displayName": "Portun",
   "description": "Portun language support: syntax highlighting and the checker's security diagnostics while you type.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "vahapogut1",
   "license": "Apache-2.0",
   "repository": {
@@ -61,7 +61,7 @@
           "type": "string",
           "default": "portun",
           "scope": "machine",
-          "description": "The `portun` executable that runs the language server (`portun lsp`). Install it with `pip install 'portun[lsp]'`."
+          "description": "The `portun` executable that runs the language server (`portun lsp`). Install it with `pip install \"portun[lsp]\"`."
         },
         "portun.server.args": {
           "type": "array",

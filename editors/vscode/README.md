@@ -6,22 +6,22 @@ the fix. **Format Document** formats a file like `portun fmt`.
 
 ## Setup
 
-1. Install Portun with the language server: `pip install 'portun[lsp]'`.
-2. Build and install the extension from this folder:
+Install Portun with its language server (Python 3.11 or newer), then this extension:
 
-   ```bash
-   npm install
-   npm run compile
-   npx @vscode/vsce package
-   code --install-extension portun-*.vsix
-   ```
+```bash
+pip install "portun[lsp]"
+code --install-extension vahapogut1.portun
+```
 
-3. Open a `.portun` file. Diagnostics appear when a file is opened, changed or saved.
+You can also find the extension by searching for **Portun** in the Extensions view. Open a
+`.portun` file: diagnostics appear when a file is opened, changed or saved.
 
 If `portun` is not on your `PATH` (for example, it lives in a virtual environment), set
-`portun.server.command` in your user settings to the full path of the executable. The command
-can only be set in user settings, so a workspace you open cannot change which program the
-editor starts.
+`portun.server.command` in your user settings to the full path of the executable, such as
+`C:\path\to\.venv\Scripts\portun.exe` on Windows or `/path/to/.venv/bin/portun` elsewhere. The
+command can only be set in user settings, so a workspace you open cannot change which program
+the editor starts. Run **Portun: Restart Language Server** from the command palette after
+changing it.
 
 ## What the server does
 
@@ -29,4 +29,24 @@ editor starts.
 never runs a program, imports its Python modules or calls a sink. Formatting only parses the
 file; a file with a syntax error is left as it is.
 
-Run **Portun: Restart Language Server** from the command palette after changing the settings.
+## Learn the language
+
+- [Portun on GitHub](https://github.com/vahapogut/portun): what it protects against, with
+  examples.
+- [Guide for language models](https://github.com/vahapogut/portun/blob/main/docs/llm-guide.md):
+  the whole language in one file.
+- [Error codes](https://github.com/vahapogut/portun/tree/main/docs/errors), also shown by
+  `portun explain <code>`.
+- [Report a problem](https://github.com/vahapogut/portun/issues), or a
+  [security issue](https://github.com/vahapogut/portun/security/policy) privately.
+
+## Building from source
+
+From a clone of the repository, in `editors/vscode`:
+
+```bash
+npm install
+npm run compile
+npx @vscode/vsce package
+code --install-extension portun-*.vsix
+```

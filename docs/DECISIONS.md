@@ -23,6 +23,7 @@ never made here: they go to the maintainers first.
   the CLI program name are derived from it.
 - **Consequence:** A smoke test checks that installed metadata matches the source version.
 - **Update (Phase 7):** the version is `0.1.0`; the VS Code extension carries the same number.
+- **Update (ADR-0065):** the extension now shares only the major and minor version.
 
 ## ADR-0003: The wheel ships `portun` and `portun_demo`
 
@@ -876,3 +877,15 @@ never made here: they go to the maintainers first.
   lists the repository, documentation, changelog, issue and security links for the PyPI sidebar.
 - **Consequence:** the README stays written for GitHub, and a test applies the same
   substitutions and fails if the PyPI page would still contain a relative link.
+
+## ADR-0065: The extension's patch version is its own
+
+- **Context:** the Marketplace never replaces a published version, and the extension's page
+  there is its README. Fixing that page needs a new extension version while the Python package
+  has not changed, but ADR-0002 gave both the same number.
+- **Decision:** the extension's version shares the package's major and minor version; its patch
+  number moves on its own. The extension contains no checker: it starts `portun lsp`, whose
+  command line stays compatible within a minor version. The Marketplace accepts only `x.y.z`,
+  so the extension never carries a pre-release suffix.
+- **Consequence:** extension 0.1.1 works with portun 0.1.0. A new minor version of the package
+  needs a matching extension release; a test compares the first two parts of the numbers.

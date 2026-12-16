@@ -90,7 +90,7 @@ def test_a_real_provider_from_portun_toml_is_used_without_a_fixture(tmp_path, ca
     assert main(["run", str(program)]) == EXIT_FAILURE
     err = capsys.readouterr().err
     assert "error[R319]: the anthropic package is not installed" in err
-    assert "help: install it with: pip install 'portun[anthropic]'" in err
+    assert 'help: install it with: pip install "portun[anthropic]"' in err
     [entry] = audit(tmp_path)
     assert (entry["provider"], entry["model"], entry["decision"]) == (
         "anthropic",

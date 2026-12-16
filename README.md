@@ -170,6 +170,7 @@ attacker gets nothing. More examples: [`research_notes`](examples/research_notes
 ## Write your own
 
 ```bash
+pip install portun          # Python 3.11 or newer
 portun init my-agent        # portun.toml, main.portun and the starter definitions in defs/
 cd my-agent
 portun check                # security errors, with the data flow and the fix
@@ -183,8 +184,10 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
   500 lines. Give it to a coding agent and it can write Portun and fix its own errors.
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).
-- [VS Code extension](editors/vscode): syntax highlighting, the checker's diagnostics as you
-  type and Format Document, through `portun lsp` (`pip install -e ".[lsp]"`).
+- [VS Code extension](editors/vscode)
+  ([Marketplace](https://marketplace.visualstudio.com/items?itemName=vahapogut1.portun)): syntax
+  highlighting, the checker's diagnostics as you type and Format Document, through `portun lsp`
+  (`pip install "portun[lsp]"`).
 
 ## Who it is for
 

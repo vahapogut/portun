@@ -93,7 +93,7 @@ def config_text(name: str) -> str:
         "\n"
         "[llm]\n"
         '# "fake" needs `portun run --llm-fixture`. For "anthropic" or "openai", install the\n'
-        "# extra (pip install 'portun[anthropic]'); the SDK finds its own credentials.\n"
+        '# extra (pip install "portun[anthropic]"); the SDK finds its own credentials.\n'
         'provider = "fake"\n'
     )
 

@@ -175,7 +175,7 @@ def test_a_missing_sdk_says_how_to_install_it(monkeypatch):
     diagnostic = run.result.error.diagnostic
     assert diagnostic.code == "R319"
     assert diagnostic.message == "the anthropic package is not installed"
-    assert diagnostic.help == ["install it with: pip install 'portun[anthropic]'"]
+    assert diagnostic.help == ['install it with: pip install "portun[anthropic]"']
 
 
 def test_requests_with_any_other_parameter_are_refused():

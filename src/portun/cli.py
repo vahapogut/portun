@@ -394,7 +394,7 @@ def _cmd_lsp(args: argparse.Namespace) -> int:
         from portun.lsp.server import main as serve
     except ImportError:
         package = LANGUAGE_NAME.lower()
-        print(f"error: `{package} lsp` needs pygls: pip install '{package}[lsp]'", file=sys.stderr)
+        print(f'error: `{package} lsp` needs pygls: pip install "{package}[lsp]"', file=sys.stderr)
         return EXIT_FAILURE
     serve()
     return EXIT_OK

@@ -15,6 +15,13 @@ All notable changes to Portun are listed here. The format follows
 ### Changed
 
 - The VS Code extension is published as `vahapogut1.portun`.
+- Extension 0.1.1: its README, which is its Marketplace page, sets it up with
+  `pip install "portun[lsp]"` and the Marketplace instead of a build from source. The
+  extension now shares only the major and minor version of the package
+  ([ADR-0065](docs/DECISIONS.md)).
+- The README starts with `pip install portun`.
+- Install hints in messages and docs use double quotes (`pip install "portun[lsp]"`), which
+  work in Windows `cmd` as well as in PowerShell and POSIX shells.
 
 ## [0.1.0] - 2026-12-16
 

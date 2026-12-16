@@ -186,6 +186,16 @@ def test_doc_command_is_real(where: str, command: str):
         assert set(filter(None, (extras.group(1) or "").split(","))) <= set(optional)
     elif words[0] == "python" and words[1].endswith(".py"):
         assert (ROOT / words[1]).is_file(), command
+    elif words[:2] == ["pip", "install"]:
+        extras = re.fullmatch(r"portun(?:\[([\w,]+)\])?", words[-1])
+        assert extras is not None, command
+        declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        optional = declared["project"]["optional-dependencies"]
+        assert set(filter(None, (extras.group(1) or "").split(","))) <= set(optional)
+    elif words[:2] == ["code", "--install-extension"]:
+        manifest = json.loads((ROOT / "editors/vscode/package.json").read_text(encoding="utf-8"))
+        marketplace_id = f"{manifest['publisher']}.{manifest['name']}"
+        assert words[2] == marketplace_id or words[2].endswith(".vsix"), command
 
 
 def test_the_llm_guide_is_one_short_file_that_covers_every_security_code():

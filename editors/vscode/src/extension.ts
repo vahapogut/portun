@@ -41,7 +41,7 @@ async function startServer(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     void vscode.window.showErrorMessage(
       `Portun: cannot start \`${command} ${args.join(" ")}\` (${message}). ` +
-        "Install it with `pip install 'portun[lsp]'` or set `portun.server.command`.",
+        'Install it with `pip install "portun[lsp]"` or set `portun.server.command`.',
     );
   }
 }

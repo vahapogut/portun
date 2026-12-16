@@ -64,7 +64,7 @@ def _import_sdk(module: str, extra: str) -> Any:
         raise Fault(
             CALL_FAILED,
             f"the {module} package is not installed",
-            [f"install it with: pip install 'portun[{extra}]'"],
+            [f'install it with: pip install "portun[{extra}]"'],
         ) from None
 
 
