@@ -55,6 +55,11 @@ All notable changes to Portun are listed here. The format follows
 - The README starts with `pip install portun`.
 - Install hints in messages and docs use double quotes (`pip install "portun[lsp]"`), which
   work in Windows `cmd` as well as in PowerShell and POSIX shells.
+- `docs/why.md` discusses two close works, "Language-Based Agent Control" (arXiv:2605.12863)
+  and "The LLMbda Calculus" (arXiv:2602.20064), and no longer says that no other approach
+  refuses a program before it runs. It says what Portun adds (information-flow rules checked
+  statically on a program a developer wrote, and again at runtime) and what it lacks (a formal
+  proof, benchmark numbers, plans written by the model during the run).
 
 ### Fixed
 

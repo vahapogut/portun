@@ -2,8 +2,8 @@
 
 This document explains the problem Portun solves, why existing defenses are not enough, how
 Portun relates to other work, and why it is a programming language rather than a library. It
-is the long version of the pitch in the [README](../README.md). Sources are listed at the end;
-they were last checked on 2026-12-13.
+is the long version of the pitch in the [README](../README.md). Sources are listed at the end,
+with the dates they were checked.
 
 ## 1. The problem: indirect prompt injection
 
@@ -104,6 +104,41 @@ it as an experimental middleware feature inside Microsoft Agent Framework, with 
 enforces at runtime (so problems appear while the agent runs), and it cannot see calls made
 outside the framework.
 
+**Language-Based Agent Control** [LBAC] (Zhou, D'Antoni and Polikarpova, 2026) lets the model
+write the program and lets a type checker judge it. The developer writes the surrounding code
+in a pure typed language. While the agent runs, the model generates a program of an expected
+type; the type checker of the host language refuses a program that does not fit, before it
+runs, and the type error goes back to the model for another attempt. The policies of the
+surrounding code therefore apply to the generated program as well. The paper's case studies
+are file-system capabilities, data provenance and information-flow control. Its
+implementation, Elba, is written in Haskell and is compared with CaMeL on the Slack suite of
+AgentDojo. Of the work listed here, this is the closest to Portun's idea that an unsafe agent
+program is refused before it runs. Two differences matter. The program that is checked is
+written by the model during the run; Portun v0.1 checks a program that a developer wrote ahead
+of time (section 8). And information-flow policies are enforced there through the LIO library
+for Haskell, which the paper describes as a dynamic system whose policies are not checked
+statically: a flow that breaks one is found while the program runs, as a runtime error.
+
+**The LLMbda calculus** [LLMbda] (Garby, Gordon and Sands, 2026) is a formal model, not a tool
+for developers. It is an untyped lambda calculus that adds conversations with a model (they
+can be forked and cleared), code generation, and dynamic information-flow control: every value
+carries a label, and every reduction step propagates it. Changing a label on purpose is an
+explicit construct that can be audited. The main result is a noninterference theorem
+(termination-insensitive and probabilistic) for the whole calculus, including agents that
+generate code. The proofs are written in Lean, and so is the harness that calls the model. On
+the banking suite of AgentDojo the authors report that an agent built in the calculus resists
+all but two of 1296 attacked runs. Enforcement is dynamic, and the paper says why: the
+programs it tracks are the model's own responses, generated and run on the fly. Static
+analysis of plans before they run is named as future work.
+
+Two points of that paper concern Portun directly. LLMbda has what Portun lacks: a
+machine-checked proof. Portun's evidence that its checker and its runtime agree is a test
+suite (attack scenarios and randomly generated programs), not a theorem. And the paper shows
+with an example that a purely dynamic monitor cannot taint an assignment in a branch it never
+runs. Portun meets that case twice: the checker analyses both branches before the program
+runs, and the runtime taints what the branch that did not run would have written (see the
+[security review](security-review.md), I3).
+
 **BAML** [BAML] is a domain-specific language for typed LLM functions with structured,
 type-safe outputs. It makes LLM calls reliable, but it does not track trust or enforce
 information flow.
@@ -113,8 +148,16 @@ information flow.
 [NanoLang], optimize for agents *writing* and repairing code. They do not track whether data is
 trusted and do not address prompt injection.
 
-**The gap.** None of these makes prompt-injection safety a *compile-time property of the
-program* that is:
+**The gap.** Refusing an unsafe agent program before it runs is not new, and Portun does not
+claim to be the first to do it. LBAC does it with a type checker, and the LLMbda paper cites
+further work that tracks capabilities in a type system or analyses plans statically (cited
+there as Odersky et al., 2026, and Li et al., 2025), which this document has not reviewed.
+
+What differs is where the information-flow rules are checked. In the work reviewed above,
+labels are followed while the program runs: by CaMeL's interpreter, by FIDES inside its
+framework, by LIO under LBAC, and by the semantics of LLMbda. Portun checks these rules
+statically, on a program that a developer wrote, and then again at runtime. That makes
+prompt-injection safety a *compile-time property of the program* that is:
 
 - visible in the editor, with the full data-flow path and a suggested fix;
 - enforced again at runtime (defense in depth);
@@ -122,7 +165,9 @@ program* that is:
 - auditable, with every declassification logged;
 - able to use the whole Python ecosystem through a controlled boundary.
 
-That is what Portun sets out to provide.
+That combination is what Portun sets out to provide. What it does not have is as plain: no
+formal proof, no benchmark numbers yet (section 10), and no support for a plan that the model
+writes during the run (section 8).
 
 ## 5. Who it is for
 
@@ -187,12 +232,14 @@ the model produced.
 
 ## 9. Why a language and not a library
 
-- **A library can always be bypassed.** In ordinary Python, any line of code can call
+- **A Python library can always be bypassed.** In ordinary Python, any line of code can call
   `requests.post` and leak data without the library noticing. A taint-tracking library only
   protects the paths that remember to use it. In Portun, the only way to touch the outside
   world is through declared `extern` functions, so the guarantee holds for the whole program.
 - **Errors arrive at compile time.** A language can report the problem in the editor, with the
-  full data-flow path and a suggested fix, instead of as a failure in production.
+  full data-flow path and a suggested fix, instead of as a failure in production. In a host
+  language with a strong static type system a library can borrow the host's type checker, as
+  LBAC does in Haskell [LBAC]; Python, which Portun's users already know, offers no such check.
 - **Policy becomes code.** Security decisions are part of the source (`dest[...]`,
   `@sink(public)`, `human.approve`), so code review *is* security review. A reviewer can see
   every place where trust is granted.
@@ -217,7 +264,9 @@ publish the numbers next to CaMeL and FIDES.
 ## Sources
 
 Checked on 2026-12-13. The OpenText and TechRepublic pages refuse automated clients; both were
-re-checked in a browser on 2026-12-15, together with Google's report.
+re-checked in a browser on 2026-12-15, together with Google's report. The two papers [LBAC] and
+[LLMbda] were read on 2026-12-16, in the versions named below; what this document says about
+them is limited to what those versions state.
 
 - **[OECD-d957]** OECD AI Incidents Monitor, "Widespread Prompt Injection Attacks Exploit
   Enterprise AI Systems". https://oecd.ai/en/incidents/2026-06-28-d957
@@ -243,6 +292,11 @@ re-checked in a browser on 2026-12-15, together with Google's report.
 - **[AgentDojo]** E. Debenedetti et al., "AgentDojo: A Dynamic Environment to Evaluate Prompt
   Injection Attacks and Defenses for LLM Agents", arXiv:2406.13352.
   https://arxiv.org/abs/2406.13352 and https://github.com/ethz-spylab/agentdojo
+- **[LBAC]** T. Zhou, L. D'Antoni and N. Polikarpova, "Language-Based Agent Control",
+  arXiv:2605.12863 (v3, 7 November 2026). https://arxiv.org/abs/2605.12863
+- **[LLMbda]** Z. Garby, A. D. Gordon and D. Sands, "The LLMbda Calculus: AI Agents,
+  Conversations, and Information Flow", arXiv:2602.20064 (v2, 10 July 2026).
+  https://arxiv.org/abs/2602.20064
 - **[BAML]** BoundaryML, BAML. https://github.com/BoundaryML/baml
 - **[Zero]** Vercel Labs, Zero (experimental). https://github.com/vercel-labs/zerolang
 - **[NanoLang]** J. Hubbard, NanoLang (experimental). https://github.com/jordanhubbard/nanolang
