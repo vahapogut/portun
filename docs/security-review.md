@@ -1,6 +1,6 @@
-# Security review (v0.1.0)
+# Security review (v0.1.1)
 
-This is the v0.1.0 review of Portun's security invariants. It lists, for each invariant,
+This is the review of Portun's security invariants as of v0.1.1. It lists, for each invariant,
 where the code enforces it, which tests check it, and what is known not to be covered.
 It is a self-review by the maintainer, not an independent audit. What Portun defends against,
 and what it does not, is in the [threat model](threat-model.md).
@@ -252,6 +252,24 @@ security errors. There is no flag to skip the check.*
 - **Parity.** `tests/security/test_parity.py` (I8 above). A run over 4000 generated programs
   accepted 68% of them and found no disagreement. Set `PORTUN_PARITY_EXAMPLES` for longer runs.
 - **Process isolation** for pure modules (I6 above, ADR-0061).
+
+## Fixed in v0.1.1
+
+A review of 0.1.0 found the gaps below. Each is closed; the tests are named under its
+invariant above.
+
+- **The Python bridge reached undeclared modules** (I6, and through them I1 to I3).
+  `json.codecs.sys.modules` led from a pure module to the functions behind the sinks. Only
+  the code of declared modules crosses the boundary now, and a module with sources or sinks
+  cannot also be a pure module (`S010`, `S015`, ADR-0066).
+- **An `assert` on untrusted data decided whether a later sink ran** (I3, and I2 for private
+  data). An `assert` now counts for every sink call after it (ADR-0068).
+- **The approval prompt showed look-alike letters without comment** (I5). It now names every
+  character outside ASCII (ADR-0069).
+
+One finding of that review is not fixed: the results of several `allowlist.match` calls can
+be joined into text that the allow list never matched. It is a documented limit (see the
+[threat model](threat-model.md)), and ADR-0067 proposes a rule against it.
 
 ## Known limits
 

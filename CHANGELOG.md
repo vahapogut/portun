@@ -6,6 +6,13 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+A security release. A review of 0.1.0 found two ways around the checks of a sink call (through
+the Python bridge and through `assert`) and a weakness of the approval prompt; all three are
+fixed. Some programs that 0.1.0 accepted are now rejected or stopped: those changes are marked
+in bold. Everyone who uses 0.1.0 should upgrade.
+
 ### Security
 
 - The Python bridge no longer hands a program objects that lead outside its declared pure
@@ -129,5 +136,6 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/vahapogut/portun/releases/tag/v0.1.1
 [0.1.0]: https://github.com/vahapogut/portun/releases/tag/v0.1.0
