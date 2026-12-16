@@ -39,7 +39,8 @@ Anything that breaks one of Portun's security invariants (I1–I9), for example:
 
 - `portun check` accepts a program in which, without a declassifier, an untrusted value reaches
   a `trusted[...]` or `dest[...]` parameter or a `dangerous` sink (I1), a private value reaches
-  a `public` sink (I2), or a sink runs under untrusted control flow (I3);
+  a `public` sink or a `public` sink is called only because private data allowed it (I2), or a
+  sink runs under untrusted control flow (I3);
 - an LLM call gains access to tools or other side effects (I4);
 - a label is lowered without a declassifier, or a declassification is missing from the audit
   log (I5);
@@ -57,10 +58,10 @@ These are documented limitations, not vulnerabilities. Hardening ideas about
 them are still welcome as regular issues:
 
 - malicious Portun source code or malicious `extern` declarations;
-- side channels (timing, resource usage) and denial of service;
+- side channels (timing, resource usage, a runtime error that depends on secret data) and
+  denial of service;
 - attacks on the Python interpreter itself;
 - C extensions that bypass Python audit hooks with raw system calls;
-- implicit leaks of *private* data through control flow (v0.1 tracks only integrity there);
 - a language model being fooled by injected text. Portun assumes the model *will* be fooled;
   it limits what fooled output can do.
 

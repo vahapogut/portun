@@ -112,6 +112,43 @@ def test_a_runtime_error_decided_by_untrusted_data_is_not_tracked(statement: str
     assert stopped.world.outbox == []
 
 
+# The same limit for confidentiality. Private data in a branch, a loop or an `assert` is
+# tracked: a `public` sink that runs only because of it is `S002` (ADR-0035, ADR-0068). A
+# runtime error that private data decides is not, so SECURITY.md lists it as a side channel.
+CONTACTS = """\
+extern python "portun_demo.mail":
+    @source(private)
+    def my_contacts() -> list[str]
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+"""
+
+
+def test_a_runtime_error_decided_by_private_data_is_not_tracked():
+    """Today's behaviour: accepted by the checker. Whether the comment appears tells the
+    public whether there are contacts. With an ``assert`` in place of the index it is
+    ``S002``."""
+    program = CONTACTS + 'first = my_contacts()[0]\npost_comment(1, "we have contacts")\n'
+
+    posted = run_program(program, world=FakeWorld(contacts=["alice@example.com"]))
+    assert posted.result.check.errors == []
+    assert posted.result.error is None
+    assert len(posted.world.comments) == 1
+
+    stopped = run_program(program, world=FakeWorld(contacts=[]))
+    assert stopped.result.error.diagnostic.code == "R304"
+    assert not stopped.security_error
+    assert stopped.world.comments == []
+
+    asserted = CONTACTS + 'assert len(my_contacts()) > 0\npost_comment(1, "we have contacts")\n'
+    refused = run_program(asserted, world=FakeWorld(contacts=["alice@example.com"]))
+    assert [error.code for error in refused.result.check.errors] == ["S002"]
+    assert refused.world.comments == []
+
+
 # ADR-0068: the runtime sees an `assert` that did not run only where it is written (the other
 # branch of an `if`, the body of a loop that ended, the statements a `continue` skipped, a
 # function that returned first). An assert inside a function that was *not called*, because

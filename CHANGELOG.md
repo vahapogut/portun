@@ -6,6 +6,15 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `SECURITY.md` listed implicit leaks of private data through control flow as out of scope
+  ("v0.1 tracks only integrity there"). Portun has tracked them since before 0.1.0: a `public`
+  sink that is called only because private data allowed it is `S002`, in the checker and at
+  run time ([ADR-0035](docs/DECISIONS.md)). The policy now counts such a leak as a
+  vulnerability under I2. What stays out of scope is what a runtime error reveals; a test pins
+  that limit for private data too.
+
 ## [0.1.1] - 2026-12-16
 
 A security release. A review of 0.1.0 found two ways around the checks of a sink call (through
