@@ -125,7 +125,7 @@ are `E106`; a character that starts no token is `E101`.
 | `pass` | does nothing |
 | `break`, `continue` | only inside a loop (`E114`) |
 | `return [value]` | only inside a function (`E114`); `return a, b` returns a tuple; without a value, or at the end of the body, the function returns `None` |
-| `assert test[, message]` | if `test` is false, the program stops with `R307` (`assertion failed: message`). The message is evaluated only then. |
+| `assert test[, message]` | if `test` is false, the program stops with `R307` (`assertion failed: message`). The message is evaluated only then. Sink calls that come later depend on `test` ([Implicit flows and control](#implicit-flows-and-control)). |
 | `import module [as alias]` | see [The Python bridge](#9-the-python-bridge) |
 
 Every assignment stores a copy of the value ([value semantics](#value-semantics)).
@@ -563,6 +563,51 @@ to the next, and the variables assigned in the body once the loop ends; a variab
 assigned in an iteration of a `for` loop is not tainted by the iterable within that iteration.
 Both pcs carry confidentiality too: values assigned under a private condition become private.
 
+An `assert` is an exit of the whole program: whatever runs after it runs only because its test
+held. The label of the test, joined with the control-pc at the `assert`, is therefore part of
+the control-pc of every sink call that comes later: in the same block, in the caller once the
+function that asserted has returned, at the top level, and in functions called afterwards. An
+`assert` that a decision skipped counts as well: in the branch of an `if` that did not run, in
+a loop (how often it ran decides which of its asserts ran), after a `continue` and in a
+function that returned before reaching it. A sink called *before* the `assert` does not depend on it, and data labels
+are not changed: a constant assigned after an `assert` is still trusted.
+
+```portun
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+first = read_inbox(1)[0]
+assert "urgent" not in first.subject, "an urgent email needs a person"
+send_email("oncall@example.com", "Daily report", "Nothing urgent today.")
+```
+
+```error
+error[S003]: sink called under untrusted control flow
+  --> example.portun:15:1
+   |
+15 | send_email("oncall@example.com", "Daily report", "Nothing urgent today.")
+   | ^^^^^^^^^^ called only if an earlier `assert` on untrusted data held
+   |
+   = flow: read_inbox() [untrusted] (line 13) -> first (line 13) -> assert "urgent" not in first.subject (line 14) -> send_email(...)
+   = help: an `assert` stops the program when it fails, so what runs after it depends on its test
+   = help: call the sink before the assert, or decide with trusted data first, for example allowlist.match(...) or human.confirm(...)
+```
+
+Only `assert` is tracked this way. A runtime error (an index that does not exist, a division by
+zero, a conversion that fails: `R3xx`) stops a program too, and untrusted data can cause one,
+but what runs after an expression that could have failed is not labelled.
+
+The data-pc of a branch reaches the variables assigned in it:
+
 ```portun
 extern python "portun_demo.mail":
     @source(untrusted)
@@ -608,6 +653,8 @@ the call:
 - **I2** (`S002`): a `public` sink never receives a private value.
 - **I3** (`S003`): a sink is never called while the control-pc is untrusted, unless it is
   declared with `allow_untrusted_control=True` (the default for `local` sinks).
+
+For I2 and I3 the control-pc of a call includes the label of every `assert` before it.
 
 `print` is a built-in local sink: it accepts any value, and non-printable characters in
 untrusted text (escape sequences, carriage returns) are escaped before they reach the terminal.

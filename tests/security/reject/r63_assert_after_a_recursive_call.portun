@@ -1,0 +1,25 @@
+# Must be rejected: the inner call asserts before the outer call sends.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+def countdown(n, emails):
+    if n > 0:
+        countdown(n - 1, emails)
+        send_email("alice@example.com", "s", "b")  # expect: S003
+    assert len(emails) < 10, "too many emails"
+
+countdown(2, read_inbox(5))

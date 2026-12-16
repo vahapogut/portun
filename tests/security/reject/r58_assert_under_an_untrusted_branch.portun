@@ -1,0 +1,24 @@
+# Must be rejected: the test of the `assert` is trusted, but untrusted data decides whether it
+# runs.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+ready = True
+e = read_inbox(5)[0]
+if "urgent" in e.subject:
+    assert ready, "stop"
+send_email("alice@example.com", "s", "b")  # expect: S003

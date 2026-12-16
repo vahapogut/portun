@@ -104,6 +104,12 @@ call once per untrusted item (a reply to a sender that `allowlist.match` checked
 says so with `allow_untrusted_control=True`, which is visible in the declaration and in code
 review.
 
+An `assert` is a decision as well. `assert "HOLD" not in email.body` followed by a payment
+instruction lets anyone who can send an email switch the instruction off, so every sink call
+after an `assert` depends on its test: `S003` after an `assert` on untrusted data, `S002` for
+a `public` sink after an `assert` on private data. Sinks called before the `assert` are not
+affected.
+
 ### Defense in depth
 
 - **Models are functions.** `llm.ask` and `llm.extract` send text and get text or a record
@@ -134,11 +140,12 @@ review.
 - **Keys stay out of reach.** API keys are read from the environment by the provider SDK and
   never appear in a diagnostic, the audit log or the terminal.
 
-The [attack suite](../tests/attacks) runs ten attacks against a fully compromised model:
+The [attack suite](../tests/attacks) runs eleven attacks against a fully compromised model:
 recipient hijack, exfiltration through a URL query string, private data posted as a public
 comment, command injection, laundering through branches, selection through counters, a chain
-of two model calls, an injected record field, an injected "tool call" and an approval prompt
-with an attacker-written reason. For each one, the safe program runs and the outbox, the audit
+of two model calls, an injected record field, an injected "tool call", an approval prompt
+with an attacker-written reason and an `assert` that lets an email switch a payment
+instruction off. For each one, the safe program runs and the outbox, the audit
 log and the file system show the attacker got nothing; the naive program is refused by the
 checker and, run without the checker, stopped by the runtime.
 
@@ -159,7 +166,9 @@ These are not defended against:
 - **Side channels:** timing, resource use, error messages that depend on secret data, and
   whether or where a program stops.
 - **Denial of service:** an attacker can make a program do more work or stop it with an
-  error (for example by making the model return invalid answers until `R318`).
+  error (for example by making the model return invalid answers until `R318`, or by sending
+  data that fails an `assert`). What a program still does *after* an `assert` is in scope,
+  see above.
 - **Attacks on the Python interpreter** or the operating system.
 
 ## Limits of the protection
@@ -181,6 +190,12 @@ Even inside the model, some things stay the developer's responsibility:
   to combine choices, match the result against a list of whole values or use
   `human.approve`. Every match is in the audit log. A rule that would refuse such programs is
   proposed, not decided ([ADR-0067](DECISIONS.md)).
+- **Only `assert` counts as a decision to stop.** A runtime error stops a program too (an
+  index that does not exist, a division by zero, a failed conversion, a model that keeps
+  answering invalidly), and untrusted data can cause one. The sinks after an expression that
+  could have failed are not labelled for it: nearly every expression can fail. If a later
+  action must not depend on untrusted data, check that data with an `assert` or an `if`,
+  which are tracked, before using it in a way that can fail.
 - **A model with trusted input gives a trusted answer.** The provider is trusted. If its
   answer must not be trusted, do not give the call only trusted input as a reason to act on it.
 - **A pure module is trusted with what it can reach.** The bridge keeps modules, functions

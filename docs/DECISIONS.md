@@ -306,6 +306,8 @@ never made here: they go to the maintainers first.
   joined with its integrity. `assert` does not taint: a failed assert stops the whole program,
   which is denial of service (out of scope, §2).
 - **Consequence:** Slightly more `S003` reports, never fewer.
+- **Superseded in part:** the sentence about `assert` is replaced by ADR-0068. The program
+  stopping is denial of service; what it does after an `assert` that held is not.
 
 ## ADR-0030: Static analysis design
 
@@ -998,3 +1000,84 @@ never made here: they go to the maintainers first.
 - **Consequence if accepted:** programs like the pinned one are refused; the lattice, both
   label implementations, the audit log format and the documentation of labels change, and
   some programs that are accepted today need a second match or an approval.
+
+## ADR-0068: An assert is an exit of the whole program
+
+- **Status:** accepted. Replaces the sentence about `assert` in ADR-0029.
+- **Context:** ADR-0029 added early exits (`continue`, `break`, `return`) to the control label
+  and left `assert` out, because a failed assert stops the program and that is denial of
+  service. That is half of what an assert does. The other half: everything after it runs
+  *only because the test held*. An assert on untrusted data is a branch on untrusted data
+  whose other side ends the program, so this was accepted,
+
+  ```text
+  e = read_inbox(5)[0]
+  assert "urgent" not in e.subject, "stop"
+  send_email("alice@example.com", "s", "b")
+  ```
+
+  while the same decision written as `if "urgent" in e.subject: return` inside a function was
+  `S003`. Whoever writes the subject decides whether the mail is sent (I3), and a `public`
+  sink after an assert on private data tells the public that the test held (I2, ADR-0035).
+- **Decision:**
+  - The checker and the runtime each keep one more label for the whole program, the *abort
+    label*. When an `assert` runs, the label of its test, joined with the control label at
+    that point, joins it. Every sink check uses the control label joined with the abort
+    label: `S003` for a sink that does not accept untrusted control flow, `S002` for a
+    `public` sink when the label is private. Sinks declared with
+    `allow_untrusted_control=True`, `local` sinks and `print` are affected exactly as by a
+    branch on untrusted data, that is, not at all for integrity.
+  - The label belongs to the program, not to a block or a function. It reaches the rest of
+    the block, the caller once the function that asserted has returned, later top-level
+    statements and every function called afterwards, so wrapping the assert in a helper
+    changes nothing. Only what runs *after* the assert depends on it: a sink before it is
+    judged without it.
+  - Data labels are not changed, unlike after an early `return`, which raises the data-pc as
+    well. In a run that continues, every later value exists only because the test held, so
+    no value tells two outcomes apart: the other outcome has no values. Labelling them would
+    make everything after the first assert on an email untrusted. What can be observed from
+    outside is which effects happen, and those are the sink calls.
+  - An assert that did not run counts where a decision skipped it: in the branch of an `if`
+    that was not taken (the condition joins), in a loop (when it ends, its iteration label
+    joins: how often it ran decides which asserts ran), after a `continue` (its data-pc
+    joins when the rest of a block it leaves holds an assert) and in a function (when it
+    returns, the control label at that point joins). For these, both sides ask
+    `blocks.has_assert`, a test on the syntax, in addition to the asserts they reach. That
+    keeps them in step also for an assert in code that can never run, which neither of them
+    reaches (I8).
+  - The checker's abort label only grows while it walks the program in execution order.
+    Where it analyses once what runs many times (a loop body, a recursive function, a
+    comprehension, a `key=` function), it analyses again when the label grew. A function
+    summary is kept per abort label, together with the label the call leaves behind. A
+    function that nobody calls is checked as if called first, with an empty abort label.
+  - Test blocks follow the same rule. A test is a checked program of its own (ADR-0058), and
+    "a test never passes a flow that `portun run` would refuse" holds only without an
+    exception here. Tests usually assert last, so none of the existing ones changed; a test
+    that calls a strict sink after asserting on untrusted data has to reorder the two.
+  - Not tracked: a program that stops without an `assert`. A runtime error (an index that
+    does not exist, a division by zero, a failed conversion: `R3xx`) and a model that keeps
+    answering invalidly (`R318`) stop it too, and untrusted data can cause them. Nearly every
+    expression can fail, so labelling what runs after each one would make almost everything
+    after the first use of untrusted data untrusted. This stays a documented limit. A denied
+    `human.approve` (`R314`) is a person's decision and trusted.
+- **Runtime alone:** the runtime sees an assert that did not run only where it is written.
+  One inside a function that was *not called*, because untrusted data chose the other branch
+  or skipped an operand, is found by the checker, which analyses both sides, but not by the
+  runtime on its own. `portun run` always checks first (I9), so this only concerns a run
+  without the checker; `tests/security/test_known_limits.py` pins it.
+- **Alternatives:** one abort label for the whole program regardless of order, like the handle
+  label of ADR-0050: simple and trivially equal on both sides, but it refuses a sink that
+  ran before any assert, such as a report sent before the inbox is validated. Treating
+  `assert` as an early exit of its function only (ADR-0029 as it is): the caller would not
+  see it, and a helper would switch the rule off.
+- **Consequence:** more `S003` and `S002` reports, so **programs that were accepted may now
+  be rejected**. The ways out are the usual ones: call the sink before the assert, assert on
+  trusted data (`allowlist.match`, `human.confirm`), let a person decide, or declare the sink
+  with `allow_untrusted_control=True` when each call is safe on its own. No example,
+  documentation program or accept case had to change. New: reject cases `r55` to `r63` and
+  `t08`, accept cases `a27` to `a29`, the attack pair `a11`,
+  `tests/security/test_abort_label.py`, and a parity generator that writes asserts; the
+  generator found that comprehensions and `key=` functions needed the second pass. Taking
+  each rule out in turn and running the tests showed which rules no test needed yet: that
+  found the `continue` case, which the runtime alone had missed, and the tests for loops,
+  recursion and reused summaries whose assert label grows late.

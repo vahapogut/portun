@@ -25,6 +25,12 @@ Labels follow §6:
   label is stable (at most three runs: the lattice has height two). The runtime uses the same
   label as a floor, so both agree on operations that did not run (I8).
 
+* **asserts** (ADR-0068): an ``assert`` is an exit of the whole program, so the label of its
+  test and the control label around it join the *abort label*, which every later sink check
+  adds to ``control_pc``: in the same block, after the call that asserted, and in functions
+  called later. Data labels are not changed. The runtime keeps the same label
+  (``Interpreter.abort``) with the same rules (I8).
+
 * **fakes that answer in order** (ADR-0059): with a scripted model or person, which answer a
   call gets depends on every call before it. Each such call then adds both pcs to the
   program-wide handle label, and every answer carries it, so a call under untrusted control
@@ -68,7 +74,7 @@ from portun.abstract import (
     kind_shape,
     labels_only,
 )
-from portun.blocks import mutated_names, written_names
+from portun.blocks import has_assert, mutated_names, written_names
 from portun.declarations import (
     Declarations,
     ExternInfo,
@@ -78,7 +84,7 @@ from portun.declarations import (
     match_call,
     type_text,
 )
-from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep
+from portun.diagnostics import ERROR_CODES, Diagnostic, FlowStep, after_assert
 from portun.labels import BOTTOM, TOP, Confidentiality, Integrity, Label, SourceRef
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
 from portun.resolver import Resolution, comprehension_names, place_root
@@ -296,6 +302,12 @@ class Checker:
         """The assumed label of every value that comes out of a Python object."""
         self.handle_seen = BOTTOM_VALUE
         """The join of the inputs and control pcs of every operation on a Python object."""
+        self.abort = BOTTOM_VALUE
+        """ADR-0068: the join of every ``assert`` that may have run before the point under
+        analysis (the label of its test and its control label). Sink checks add it to
+        ``control_pc``. It only grows while the program is walked in execution order; a loop or
+        a recursive function is walked again when it grew, and a function summary is kept per
+        abort label, with the label the call leaves behind."""
         self._python = any(isinstance(stmt, A.Import) for stmt in module.body)
         self.source = source
         self.resolution = resolution
@@ -305,11 +317,13 @@ class Checker:
         self.scopes: dict[int, Scope] = {0: self.module_scope}
         self.scope = self.module_scope
         self._scope_ids: dict[tuple[object, ...], int] = {}
-        self._summaries: dict[tuple[object, ...], AValue] = {}
+        self._summaries: dict[tuple[object, ...], tuple[AValue, AValue]] = {}
+        """Per call context: the result, and the abort label after the call (ADR-0068)."""
         self._stack: list[_Context] = []
         self._analyzed: set[A.FunctionDef] = set()
         self._def_scopes: dict[A.FunctionDef, Scope] = {}
         self._written_cache: dict[int, frozenset[str]] = {}
+        self._assert_cache: dict[int | tuple[int, int], bool] = {}
         self._read_in_functions = names_read_in_functions(module.body)
 
     # ------------------------------------------------------------------ entry point
@@ -337,6 +351,8 @@ class Checker:
                 args = {p.name: AValue(shape=TOP_SHAPE) for p in fn.params}
                 caller = State(dict(self.module_scope.exit_env), *[BOTTOM_VALUE] * 3)
                 self.scope = self.module_scope
+                # A call that nobody makes comes after no ``assert`` (ADR-0068).
+                self.abort = BOTTOM_VALUE
                 self._call_function(Target(fn, parent.id), args, None, caller, BOTTOM_VALUE)
                 pending = True
 
@@ -355,6 +371,27 @@ class Checker:
         if names is None:
             names = self._written_cache[key] = written_names(body)
         return names
+
+    def _has_assert(self, body: list[A.Stmt]) -> bool:
+        key = id(body)
+        found = self._assert_cache.get(key)
+        if found is None:
+            found = self._assert_cache[key] = has_assert(body)
+        return found
+
+    def _rest_has_assert(self, body: list[A.Stmt], index: int) -> bool:
+        """Whether a statement after ``body[index]`` is, or holds, an ``assert``."""
+        key = (id(body), index)
+        found = self._assert_cache.get(key)
+        if found is None:
+            found = self._assert_cache[key] = has_assert(body[index + 1 :])
+        return found
+
+    def _aborts(self, reason: AValue) -> None:
+        """ADR-0068: an ``assert`` ran, or could have run, under ``reason``: what follows only
+        runs because it did not stop the program."""
+        if not reason.label.flows_to(self.abort.label):
+            self.abort = self.abort.taint(reason)
 
     def _ref(self, name: str, line: int) -> SourceRef:
         return SourceRef(name, self.source.path, line)
@@ -511,11 +548,16 @@ class Checker:
 
     def _block(self, body: list[A.Stmt], state: State) -> Outcome:
         out = Outcome(state)
-        for stmt in body:
+        for index, stmt in enumerate(body):
             current = out.state
             if current is None:
                 break
             result = self._statement(stmt, current)
+            if result.continue_pc is not None and self._rest_has_assert(body, index):
+                # ADR-0068: a ``continue`` in this statement skips the asserts after it (the
+                # runtime's ``Interpreter.block``). Those that are analysed below see the
+                # raised control label anyway; one that can never run is only found here.
+                self._aborts(result.continue_pc)
             out.merge_exits(result)
             out.state = result.state
             exit_pc = result.exit_pc()
@@ -555,11 +597,14 @@ class Checker:
                     return_pc=exit_pc,
                 )
             case A.Assert(test=test, msg=msg):
-                # A failed assert stops the program (denial of service, out of scope §2).
                 outcome = self._truth(self._eval(test, state), state, test)
                 if msg is not None:
                     # The message is evaluated only when the test fails (ADR-0040).
                     self._eval(msg, state.raised(outcome))
+                # ADR-0068: a failed assert stops the whole program, so everything after it
+                # runs only if the test held, wherever this statement was reached from.
+                held = labels_only([outcome, state.control_pc])
+                self._aborts(held.step(f"assert {self._text(test)}", stmt.span.line, "cond"))
             case A.FunctionDef():
                 self._function_def(stmt, state)
             case A.Import(module=name, alias=alias):
@@ -667,6 +712,10 @@ class Checker:
         else_state = state.copy()
         else_state.data_pc = then_state.data_pc
         else_state.control_pc = then_state.control_pc
+        if self._has_assert(stmt.body) or self._has_assert(stmt.orelse):
+            # ADR-0068: an assert in the branch that does not run could have stopped the
+            # program (the runtime's ``Interpreter._if``).
+            self._aborts(then_state.control_pc)
         then_out = self._block(stmt.body, then_state)
         else_out = self._block(stmt.orelse, else_state)
         out = Outcome(None)
@@ -723,7 +772,7 @@ class Checker:
         exit_env, iteration, body_out = self._fixed_point(
             stmt.span.to(stmt.test.span), dict(state.env), BOTTOM_VALUE, written, run
         )
-        return self._loop_exit(state, exit_env, iteration, written, body_out)
+        return self._loop_exit(stmt, state, exit_env, iteration, written, body_out)
 
     def _for(self, stmt: A.For, state: State) -> Outcome:
         iterable = self._eval(stmt.iter, state)
@@ -763,7 +812,7 @@ class Checker:
         exit_env, iteration, body_out = self._fixed_point(
             stmt.span.to(stmt.iter.span), dict(state.env), initial, written, run
         )
-        return self._loop_exit(state, exit_env, iteration, written, body_out)
+        return self._loop_exit(stmt, state, exit_env, iteration, written, body_out)
 
     @staticmethod
     def _back_edge(head: dict[str, AValue], body_out: Outcome) -> dict[str, AValue]:
@@ -796,7 +845,11 @@ class Checker:
         and the body is analysed again under them, so no sink in the body is judged by a label
         that had not converged yet. Only shapes can grow after that; if they still do not
         settle, the program is rejected (S014): an analysis that does not finish never accepts
-        a program (ADR-0039)."""
+        a program (ADR-0039).
+
+        A round in which the abort label grew is not the last one: an ``assert`` at the end of
+        the body decides whether the sinks at its start run in the next iteration (ADR-0068).
+        The label can grow twice at most."""
         line = header.line
         body_out = Outcome(None)
         exit_env = head
@@ -807,8 +860,9 @@ class Checker:
                     for name, value in head.items()
                 }
                 iteration = self._fallback(iteration, "loop", line)
+            abort = self.abort.label
             body_out, new_head, following, exit_env = run(head, iteration)
-            if new_head == head and following == iteration:
+            if new_head == head and following == iteration and self.abort.label == abort:
                 return exit_env, iteration, body_out
             head, iteration = new_head, following
         self._report(
@@ -821,12 +875,17 @@ class Checker:
 
     def _loop_exit(
         self,
+        stmt: A.While | A.For,
         state: State,
         exit_env: dict[str, AValue],
         iteration: AValue,
         written: frozenset[str],
         body_out: Outcome,
     ) -> Outcome:
+        if self._has_assert(stmt.body):
+            # ADR-0068: how often the loop ran decides which of its asserts ran (the
+            # runtime's ``Interpreter._loop_exit``).
+            self._aborts(state.control_pc.taint(iteration))
         env = join_envs([exit_env, *(s.env for s in body_out.breaks)])
         for name in written:
             if name in env:
@@ -915,9 +974,12 @@ class Checker:
         """A comprehension, with the rule of the runtime's ``_comprehension`` (ADR-0062).
 
         The first iterable is evaluated in the enclosing scope, the rest in a scope of the
-        comprehension's own variables. One pass is enough: nothing inside a comprehension can
-        change a variable (E202), so every iteration sees the same abstract values; Python
-        objects and fakes that answer in order go through the program-wide handle label."""
+        comprehension's own variables. One pass is enough for the variables: nothing inside a
+        comprehension can change one (E202), so every iteration sees the same abstract values;
+        Python objects and fakes that answer in order go through the program-wide handle
+        label. The abort label is the exception (ADR-0068): a function called for one item
+        may assert, and its sinks then run for the next item only if that assert held, so the
+        pass is repeated while that label grows."""
         first = self._eval(expr.generators[0].iter, state)
         outer = self.scope
         outer.current = state.env  # what a lookup from inside sees of the enclosing scope
@@ -926,7 +988,11 @@ class Checker:
         inner = State(env, state.data_pc, state.control_pc, state.iter_pc)
         self.scope = scope
         try:
-            result, items = self._generate(expr, 0, first, inner)
+            while True:
+                abort = self.abort.label
+                result, items = self._generate(expr, 0, first, inner)
+                if self.abort.label == abort:
+                    break
         finally:
             self.scope = outer
         kind = "list" if isinstance(expr, A.ListComp) else "dict"
@@ -1127,30 +1193,40 @@ class Checker:
                 )
         name_span = call.func.span
         if sink is not None:
-            control = state.control_pc
+            # ADR-0068: the call also depends on every assert that may have run before it.
+            here = state.control_pc
+            control = here.taint(self.abort)
             if sink.kind is SinkKind.PUBLIC and control.label.private:  # I2 through control flow
+                label = "called only when private data allows it"
+                help = ["call it outside of branches and loops that depend on private data"]
+                if not here.label.private:
+                    label, help = after_assert("S002")
                 self._report(
                     "S002",
                     name_span,
-                    label="called only when private data allows it",
+                    label=label,
                     value=control,
                     component="privacy",
                     final=f"{info.name}(...)",
                     message="public sink called under private control flow",
-                    help=["call it outside of branches and loops that depend on private data"],
+                    help=help,
                 )
             if not sink.allow_untrusted_control and control.label.untrusted:  # I3
+                label = "called while the control flow depends on untrusted data"
+                help = [
+                    "call it outside of branches and loops that depend on untrusted data",
+                    "or decide with trusted data first, for example allowlist.match(...) "
+                    "or human.confirm(...)",
+                ]
+                if not here.label.untrusted:
+                    label, help = after_assert("S003")
                 self._report(
                     "S003",
                     name_span,
-                    label="called while the control flow depends on untrusted data",
+                    label=label,
                     value=control,
                     final=f"{info.name}(...)",
-                    help=[
-                        "call it outside of branches and loops that depend on untrusted data",
-                        "or decide with trusted data first, for example allowlist.match(...) "
-                        "or human.confirm(...)",
-                    ],
+                    help=help,
                 )
         return self._extern_result(info, values, call)
 
@@ -1321,12 +1397,20 @@ class Checker:
         return result
 
     def _key_results(self, key: AValue, items: AValue, call: A.Call, state: State) -> AValue:
-        """Call a ``key=`` function on the elements, like a loop over ``items``."""
+        """Call a ``key=`` function on the elements, like a loop over ``items``.
+
+        The function runs once per element: when it asserts, its sinks run for the next
+        element only if that assert held, so the call is analysed again while the abort label
+        grows (ADR-0068)."""
         loop = labels_only([items])
         inner = State(
             state.env, state.data_pc, state.control_pc.taint(loop), state.iter_pc.taint(loop)
         )
-        result = self._call_value(key, [items.element()], {}, call, inner, implicit=True)
+        while True:
+            abort = self.abort.label
+            result = self._call_value(key, [items.element()], {}, call, inner, implicit=True)
+            if self.abort.label == abort:
+                break
         if self._may_hold_handle(result):  # key results are compared: Python code may run
             result = result.taint(self._python_op([result], inner.control_pc, call))
         return labels_only([result])
@@ -1527,10 +1611,14 @@ class Checker:
             data_pc,
             control_pc,
             self._snapshot(parent, args),
+            # ADR-0068: the sinks in the body are judged by the asserts before this call.
+            self.abort.label,
         )
         cached = self._summaries.get(key)
         if cached is not None:
-            return cached
+            result, left = cached
+            self._aborts(left)
+            return result
         for index, context in enumerate(self._stack):
             if context.key == key:
                 context.recursive = True
@@ -1550,9 +1638,15 @@ class Checker:
                     # SPEC Phase 2 fallback, then the body is analysed again under it (ADR-0039).
                     context.result = self._fallback(context.result, f"{fn.name}(...)", fn.span.line)
                 context.recursive = False
+                abort = self.abort.label
                 result = self._run_function(fn, scope, args, data_pc, control_pc)
                 joined = context.result | result
-                done = not context.recursive or joined == context.result
+                # A recursive call returned the summary so far without its asserts
+                # (ADR-0068): if the body has any, the next round sees them from the start,
+                # and its recursive calls are contexts of their own (the abort label is
+                # part of the key).
+                settled = joined == context.result and self.abort.label == abort
+                done = not context.recursive or settled
                 context.result = joined
                 if done:
                     break
@@ -1561,7 +1655,7 @@ class Checker:
         finally:
             self._stack.pop()
         if not context.unstable:
-            self._summaries[key] = context.result
+            self._summaries[key] = (context.result, self.abort)
         return context.result
 
     def _too_complex(self, fn: A.FunctionDef) -> None:
@@ -1637,6 +1731,18 @@ class Checker:
         if out.state is not None:
             returns.append(AValue(shape=NONE).taint(out.state.data_pc))
             envs.append(out.state.env)
+        if self._has_assert(fn.body):
+            # ADR-0068: the function may have returned before one of its asserts. The runtime
+            # adds the control label at the point where the call ended
+            # (``Interpreter._call_function``); that label is never above the one the call
+            # started with, joined with the ``return_pc`` (data-pc and iteration label of
+            # every return) and the control label at the end of the body.
+            left = [control_pc]
+            if out.return_pc is not None:
+                left.append(out.return_pc)
+            if out.state is not None:
+                left.append(out.state.control_pc)
+            self._aborts(labels_only(left))
         scope.exit_env = join_envs(envs)
         scope.current = None
         return join_values(returns)

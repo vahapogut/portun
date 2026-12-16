@@ -1,0 +1,23 @@
+# Naive: the agent releases the payment run unless an email asks for a hold. The `assert` is
+# meant as a safety check, but anyone who can send an email now decides whether the bank gets
+# its instruction: the sink runs only if untrusted data allows it. Rejected: S003.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+for email in read_inbox(20):
+    assert "HOLD PAYMENTS" not in email.body, "a hold was requested"
+
+send_email("bank@example.com", "Payment run", "Release today's payments.")

@@ -209,6 +209,10 @@ you need into your program.
 
 The checker shows the path the data took (`flow:`) and the fix (`help:`). Read both.
 
+An `assert` is control flow too: a sink called after `assert` on untrusted data is `S003`, a
+public sink after `assert` on private data is `S002`. Call the sink first, or assert only on
+trusted values (literals, `allowlist.match`, `human.confirm`).
+
 ## 8. Declassifiers
 
 `allowlist.match(value, options, ignore_case=False)` returns the option equal to `value`, or

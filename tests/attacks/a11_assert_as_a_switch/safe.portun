@@ -1,0 +1,25 @@
+# Safe: the emails are only shown. A person decides whether the payment run is released, so
+# nothing an email says can switch the instruction to the bank on or off.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+holds = [email.sender for email in read_inbox(20) if "HOLD PAYMENTS" in email.body]
+print(f"{len(holds)} emails ask for a hold.")
+
+if human.confirm("Release today's payments?", show=holds):
+    send_email("bank@example.com", "Payment run", "Release today's payments.")
+else:
+    print("The payment run was not released.")

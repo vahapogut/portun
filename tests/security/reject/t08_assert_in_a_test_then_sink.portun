@@ -1,0 +1,22 @@
+# Must be rejected: a test is checked like any other program, its `assert` statements too.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+test "the first email has a subject":
+    e = read_inbox(1)[0]
+    assert e.subject != "", "empty subject"
+    send_email("alice@example.com", "s", "b")  # expect: S003

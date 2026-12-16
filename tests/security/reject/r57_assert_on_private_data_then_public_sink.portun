@@ -1,0 +1,26 @@
+# Must be rejected: a public sink after an `assert` on private data tells the public that the
+# assert held.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+extern python "portun.std.http":
+    @sink(public)
+    def post(url: trusted[str], data: str) -> int
+
+contacts = my_contacts()
+assert len(contacts) > 3, "too few contacts"
+post("https://example.com/status", "ready")  # expect: S002

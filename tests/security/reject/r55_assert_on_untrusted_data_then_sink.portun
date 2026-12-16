@@ -1,0 +1,21 @@
+# Must be rejected: the sink runs only if an `assert` on untrusted data held (ADR-0068).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+e = read_inbox(5)[0]
+assert "urgent" not in e.subject, "stop"
+send_email("alice@example.com", "s", "b")  # expect: S003

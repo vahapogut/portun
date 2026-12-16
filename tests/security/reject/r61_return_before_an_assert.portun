@@ -1,0 +1,25 @@
+# Must be rejected: an early return on untrusted data decides whether the `assert` runs.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+def check(email):
+    if email.sender == "boss@example.com":
+        return
+    assert "urgent" not in email.subject, "stop"
+
+check(read_inbox(5)[0])
+send_email("alice@example.com", "s", "b")  # expect: S003

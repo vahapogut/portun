@@ -53,6 +53,7 @@ receives values whose integrity is `trusted`.*
   - `tests/runtime/test_enforcement.py::test_private_data_never_reaches_a_public_sink`
   - `tests/runtime/test_enforcement.py::test_a_public_sink_under_private_control_is_refused`
   - `tests/runtime/test_declassifiers.py::test_matching_a_private_value_keeps_it_private`
+  - `tests/security/test_abort_label.py::test_a_public_sink_after_an_assert_on_private_data_is_rejected`
   - the attack scenario `tests/attacks/a03_private_data_as_public_comment`
 
 ## I3: no sink under untrusted control
@@ -69,15 +70,32 @@ with `allow_untrusted_control=True`.*
   `src/portun/interpreter.py::Interpreter._while` and
   `src/portun/interpreter.py::Interpreter._for`. Branches that did not run still taint what
   they would have written (see [value semantics](value-semantics.md)).
+- **Asserts** (ADR-0068): an `assert` is an exit of the whole program, so the label of its
+  test and the control label around it join one more label, which every later sink check
+  adds to the control label (for I2 as well): `src/portun/checker.py::Checker._aborts` and
+  `src/portun/interpreter.py::Interpreter._assert`. An `assert` that did not run counts
+  where `src/portun/blocks.py::has_assert` finds one: in the other branch of an `if`, in a
+  loop that ended, after a `continue` (`src/portun/interpreter.py::Interpreter.block`) and
+  in a function that returned (`src/portun/interpreter.py::Interpreter._left`). The checker
+  analyses loops, recursive functions, comprehensions and `key=` functions again when that
+  label grew.
 - **Tests:**
+  - `tests/security/test_abort_label.py::test_a_sink_after_an_assert_on_untrusted_data_is_rejected`
+  - `tests/security/test_abort_label.py::test_the_runtime_stops_the_same_sink_without_the_checker`
+  - `tests/security/test_abort_label.py::test_an_assert_that_did_not_run_counts_at_run_time`
+  - `tests/security/test_abort_label.py::test_an_assert_that_can_never_run_is_judged_alike_on_both_sides`
+  - `tests/security/test_abort_label.py::test_a_continue_before_an_assert_counts_whether_or_not_it_was_taken`
+  - `tests/security/test_abort_label.py::test_a_loop_is_analysed_again_when_only_the_assert_label_grew`
+  - `tests/security/test_abort_label.py::test_an_assert_inside_a_function_reaches_the_caller_and_later_calls`
+  - `tests/security/test_abort_label.py::test_a_function_that_runs_once_per_item_sees_its_own_assert`
   - `tests/runtime/test_enforcement.py::test_a_sink_in_a_loop_over_untrusted_data_is_refused`
   - `tests/runtime/test_enforcement.py::test_a_sink_after_a_short_circuit_on_untrusted_data_is_refused`
   - `tests/runtime/test_enforcement.py::test_an_assignment_in_a_branch_that_did_not_run_still_taints_the_variable`
   - `tests/runtime/test_enforcement.py::test_an_early_exit_that_was_not_taken_still_taints_the_rest_of_the_block`
   - `tests/runtime/test_enforcement.py::test_the_length_of_an_untrusted_list_cannot_select_a_destination`
   - `tests/runtime/test_enforcement.py::test_a_function_chosen_by_untrusted_data_runs_under_untrusted_control`
-  - the attack scenarios `tests/attacks/a05_laundering_through_branches` and
-    `tests/attacks/a06_selection_through_counters`
+  - the attack scenarios `tests/attacks/a05_laundering_through_branches`,
+    `tests/attacks/a06_selection_through_counters` and `tests/attacks/a11_assert_as_a_switch`
 
 ## I4: LLM calls have no tools, and their output carries their inputs' labels
 
@@ -192,7 +210,9 @@ example and attack suites.*
     checker accepts runs with a compromised model and approvals that say yes, no or both,
     and must never raise a security error; with a model that obeys any instruction it reads,
     the attacker must get nothing. The generator also builds list and dict comprehensions
-    (ADR-0062), whose labels must match the loops they stand for.
+    (ADR-0062), whose labels must match the loops they stand for, and `assert` statements
+    in blocks, in loops and in helper functions (ADR-0068). It found that comprehensions and
+    `key=` functions, which the checker analysed once, needed a second pass for asserts.
 
 ## I9: `portun run` always checks first
 
@@ -237,6 +257,13 @@ security errors. There is no flag to skip the check.*
 - **The checker is conservative.** Some safe programs are refused (for example, a sink placed
   after an early `return` or `break` that depends on untrusted data, even when it was not
   taken); declassifiers are the way out.
+- **Only `assert` is tracked as a stop.** A runtime error (`R3xx`) stops a program as well,
+  and untrusted data can cause one; the sinks after it are not labelled for that
+  (`tests/security/test_known_limits.py::test_a_runtime_error_decided_by_untrusted_data_is_not_tracked`).
+- **The runtime alone misses an `assert` in a function that was not called.** The checker
+  analyses the branch that did not run, the runtime only looks at what is written in it
+  (`tests/security/test_known_limits.py::test_the_runtime_alone_misses_an_assert_in_a_function_that_was_not_called`).
+  It matters only without the checker, which `portun run` never skips (I9).
 - **Resource use is bounded, not prevented.** Huge numbers, strings and nesting stop the
   program (`R309`, `E111`) instead of exhausting memory or the stack.
 

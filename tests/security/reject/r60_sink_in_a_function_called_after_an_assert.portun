@@ -1,0 +1,25 @@
+# Must be rejected: the same call was fine before the `assert`, and is not after it.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+def tell_alice():
+    send_email("alice@example.com", "s", "b")  # expect: S003
+
+tell_alice()
+e = read_inbox(5)[0]
+assert "urgent" not in e.subject, "stop"
+tell_alice()

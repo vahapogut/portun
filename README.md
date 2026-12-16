@@ -159,10 +159,11 @@ among the contacts (shortened):
  "values": {"value": "'attacker@evil.com'"}, "matched": false, ...}
 ```
 
-The [attack suite](tests/attacks) runs ten such scenarios (a hijacked recipient, data
+The [attack suite](tests/attacks) runs eleven such scenarios (a hijacked recipient, data
 smuggled into a URL, private notes in a public comment, command injection, laundering through
 branches and counters, chained LLM calls, an injected record field, a model that "calls a
-tool", an approval prompt written by the attacker). In each one the naive agent is rejected
+tool", an approval prompt written by the attacker, an `assert` that an email can switch). In
+each one the naive agent is rejected
 before it runs, and the safe agent runs to the end with the compromised model while the
 attacker gets nothing. More examples: [`research_notes`](examples/research_notes) and
 [`issue_triage`](examples/issue_triage).

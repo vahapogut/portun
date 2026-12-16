@@ -1,8 +1,9 @@
 """Parity between the checker and the runtime (invariant I8, SPEC Phase 7).
 
 Small random programs are built from the constructs that move labels: sources, the model,
-declassifiers, branches, loops, `break` and `continue`, helper functions, f-strings and every
-kind of sink. Whenever the checker accepts one, it runs against several random worlds, a
+declassifiers, branches, loops, `break` and `continue`, `assert` (in blocks, in loops and in
+helper functions that return before or after it, ADR-0068), helper functions, f-strings and
+every kind of sink. Whenever the checker accepts one, it runs against several random worlds, a
 compromised model and a person who answers at random. The property: the runtime never raises
 a security error (I1-I3 above all), because the checker already proved the program safe.
 
@@ -94,6 +95,28 @@ def first_known(xs, allowed):
             return found
     return "nobody@example.com"
 
+def require(flag, note):
+    assert flag, note
+
+def checked(s, strict):
+    if len(s) > 12:
+        return s
+    if strict:
+        assert s == s, "never fails"
+    return s + "?"
+
+def announce(s):
+    send_email("alice@example.com", "note", "one more")
+    assert len(s) < 500, "too long"
+    return s
+
+def all_short(xs):
+    for x in xs:
+        if x == "stop":
+            return False
+        assert len(x) < 500, "too long"
+    return True
+
 v0 = "hello"
 v1 = "alice@example.com"
 v2 = "report"
@@ -140,6 +163,10 @@ class Generator:
             lambda: f"{e()}.upper()",
             lambda: f"{e()}[0:5]",
             lambda: self.comprehension(depth + 1),
+            lambda: f"checked({e()}, {c()})",
+            lambda: f"announce({e()})",
+            lambda: f'sorted(["b", "a", {e()}], key=announce)[0]',
+            lambda: f'"-".join([announce({e()}) for r{depth} in ["a", "b"]])',
         ]
         return self.rng.choice(options)()
 
@@ -199,8 +226,21 @@ class Generator:
             lambda: f"{self.expr(depth + 1)} == {self.expr(depth + 1)}",
             lambda: f"allowlist.match({self.expr(depth + 1)}, my_contacts()) is not None",
             lambda: f"len({self.comprehension(depth + 1)}) > 3",
+            lambda: f"all_short([{self.expr(depth + 1)}, {self.expr(depth + 1)}])",
         ]
         return self.rng.choice(options)()
+
+    def assertion(self) -> str:
+        """An ``assert``, directly or inside a helper. Most tests always hold (``or True``
+        keeps the label of the condition), so that the statements after them run."""
+        test = self.cond()
+        if self.chance(0.7):
+            test = f"({test}) or True"
+        if self.chance(0.3):
+            return f"require({test}, {self.expr()})"
+        if self.chance(0.5):
+            return f"assert {test}, {self.expr()}"
+        return f"assert {test}"
 
     # ---------------------------------------------------------------- statements
 
@@ -241,6 +281,8 @@ class Generator:
             return [f"{pad}ok = {self.cond()}"]
         if self.loop and roll < 0.68:
             return [f"{pad}if {self.cond()}:", f"{pad}    {self.pick(['break', 'continue'])}"]
+        if roll < 0.76:
+            return [f"{pad}{self.assertion()}"]
         return [f"{pad}{self.sink()}"]
 
     def compound(self, indent: int, depth: int) -> list[str]:
@@ -365,3 +407,17 @@ def test_the_generator_covers_accepted_and_rejected_programs():
             assert_parity(text, rng)
     rate = sum(results) / len(results)
     assert 0.15 < rate < 0.9, rate
+
+
+def test_the_generator_covers_asserts_before_sinks():
+    """Enough accepted programs contain an ``assert`` (or a helper with one) for the property
+    to say something about the abort label (ADR-0068)."""
+    with_assert = 0
+    for seed in range(120):
+        text = generate(random.Random(seed))  # noqa: S311 - reproducible test inputs
+        body = text[len(HEADER) :]
+        if any(
+            word in body for word in ("assert ", "require(", "checked(", "all_short(", "announce")
+        ):
+            with_assert += accepted(text)
+    assert with_assert >= 10, with_assert

@@ -120,6 +120,29 @@ def exit_kinds(body: list[A.Stmt]) -> frozenset[str]:
     return frozenset(kinds)
 
 
+def has_assert(body: list[A.Stmt]) -> bool:
+    """Whether ``body`` contains an ``assert``, not counting nested function bodies.
+
+    An ``assert`` is an exit of the whole program (ADR-0068). One that did not run, in the
+    branch of an ``if`` that was not taken, in a loop that ended before reaching it or in a
+    function that returned first, could have stopped the program, so what runs afterwards
+    depends on the decision that skipped it. The checker and the interpreter both raise the
+    abort label wherever this function says so, on top of the ``assert`` statements they reach:
+    it also counts an ``assert`` in code that can never run, which neither of them reaches,
+    so that both stay in step (I8)."""
+    for stmt in body:
+        match stmt:
+            case A.Assert():
+                return True
+            case A.If(body=inner, orelse=orelse):
+                if has_assert(inner) or has_assert(orelse):
+                    return True
+            case A.While(body=inner) | A.For(body=inner):
+                if has_assert(inner):
+                    return True
+    return False
+
+
 def _exits(body: list[A.Stmt], kinds: set[str], *, in_loop: bool) -> None:
     for stmt in body:
         match stmt:

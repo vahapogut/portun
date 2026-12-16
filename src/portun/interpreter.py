@@ -20,6 +20,12 @@ Sink calls, declassifiers and LLM calls are checked here again (§6.4, §6.5) an
 audit log (I5). Defense in depth: the value-semantics rules (``E202``/``E203``) and the rule
 that only declared pure modules can be imported (``S010``, invariant I6) are checked again too.
 
+Asserts (ADR-0068). An ``assert`` is an exit of the whole program: its label joins
+``Interpreter.abort``, which every later sink check adds to the control label. An assert that
+did not run counts where it is written: in the branch of an ``if`` that was not taken, in a
+loop that ended, after a ``continue`` that ran and in a function that returned. One inside a
+function that was not called is only seen by the checker.
+
 Python objects (§8.2, ADR-0050). Every operation that may run code of a
 :class:`~portun.runtime.values.Handle` goes through :meth:`Interpreter._touch`: the handles
 involved join one alias group, the group's label absorbs the inputs and the control pc (the
@@ -36,7 +42,15 @@ from dataclasses import dataclass
 from typing import Any, Final, TextIO
 
 from portun import ast as A
-from portun.blocks import BREAK, CONTINUE, RETURN, exit_kinds, mutated_names, written_names
+from portun.blocks import (
+    BREAK,
+    CONTINUE,
+    RETURN,
+    exit_kinds,
+    has_assert,
+    mutated_names,
+    written_names,
+)
 from portun.declarations import (
     Declarations,
     ExternInfo,
@@ -45,7 +59,7 @@ from portun.declarations import (
     match_call,
     type_text,
 )
-from portun.diagnostics import ERROR_CODES, Diagnostic
+from portun.diagnostics import ERROR_CODES, Diagnostic, after_assert
 from portun.errors import (
     PortunApprovalDenied,
     PortunLLMError,
@@ -213,10 +227,16 @@ class Interpreter:
         self.handle_label = handle_label
         """The checker's label of every value that comes out of a Python object (ADR-0050)."""
         self._python_used = False
+        self.abort: Label = BOTTOM
+        """ADR-0068: the join of every ``assert`` that ran or could have run so far (the label
+        of its test and its control label). Every sink check adds it to the control label:
+        whatever runs after an assert runs only because it did not stop the program. It
+        follows the checker's ``Checker.abort`` rule by rule and is never above it (I8)."""
         self.module_frame = Frame({}, None, None)
         self.stack: list[tuple[str, int | None]] = []
         self._written_cache: dict[int, frozenset[str]] = {}
         self._exit_cache: dict[int, frozenset[str]] = {}
+        self._assert_cache: dict[int | tuple[int, int], bool] = {}
         self._mutated_cache: dict[int, frozenset[str]] = {}
         self._rest_cache: dict[tuple[int, int], frozenset[str]] = {}
         self._comprehension_cache: dict[int, frozenset[str]] = {}
@@ -603,10 +623,19 @@ class Interpreter:
         try:
             self.block(definition.body, frame)
         except _Return as result:
+            self._left(definition, frame)
             return result.value
         finally:
             self.stack.pop()
+        self._left(definition, frame)
         return Labeled(None, frame.data_pc)
+
+    def _left(self, definition: A.FunctionDef, frame: Frame) -> None:
+        """ADR-0068: a function with an ``assert`` returned. Whether its asserts ran depends
+        on the decisions that led to this return: the control label at this point (the pcs of
+        a frame stay raised when a ``return`` leaves its blocks)."""
+        if self._has_assert(definition.body):
+            self.abort = self.abort | frame.control_pc
 
     def _call_builtin(
         self,
@@ -696,6 +725,10 @@ class Interpreter:
                 # it would have written now reveals that (the checker analyses it under the
                 # raised data-pc).
                 self._taint(frame, self._rest_written(body, index), skip.pc)
+                if self._rest_has_assert(body, index):
+                    # ADR-0068: an assert in the rest of the block did not get to stop the
+                    # program, because the ``continue`` ran.
+                    self.abort = self.abort | skip.pc
                 raise
             self._after_statement(frame)
 
@@ -806,6 +839,21 @@ class Interpreter:
             names = self._written_cache[key] = written_names(body)
         return names
 
+    def _has_assert(self, body: list[A.Stmt]) -> bool:
+        key = id(body)
+        found = self._assert_cache.get(key)
+        if found is None:
+            found = self._assert_cache[key] = has_assert(body)
+        return found
+
+    def _rest_has_assert(self, body: list[A.Stmt], index: int) -> bool:
+        """Whether a statement after ``body[index]`` is, or holds, an ``assert``."""
+        key = (id(body), index)
+        found = self._assert_cache.get(key)
+        if found is None:
+            found = self._assert_cache[key] = has_assert(body[index + 1 :])
+        return found
+
     def _exits(self, body: list[A.Stmt]) -> frozenset[str]:
         key = id(body)
         kinds = self._exit_cache.get(key)
@@ -856,6 +904,10 @@ class Interpreter:
         frame.control_pc = control_pc | cond.label
         taken, other = (stmt.body, stmt.orelse) if holds else (stmt.orelse, stmt.body)
         written = self._written(stmt.body) | self._written(stmt.orelse)
+        if self._has_assert(other):
+            # ADR-0068: an assert in the branch that does not run could have stopped the
+            # program, so what runs from here on depends on the condition.
+            self.abort = self.abort | frame.control_pc
         try:
             self.block(taken, frame)
         except (_Break, _Continue):
@@ -983,6 +1035,9 @@ class Interpreter:
         ``return`` in the body that did not happen is an early exit of the enclosing block."""
         self._taint(frame, written, iteration)
         frame.data_pc, frame.control_pc, frame.iter_pc = data_pc, control_pc, iter_pc
+        if self._has_assert(stmt.body):
+            # ADR-0068: how often the loop ran decides which of its asserts ran.
+            self.abort = self.abort | control_pc | iteration
         ret = outer[2] | returns
         if RETURN in self._exits(stmt.body):
             ret = ret | data_pc | iter_pc | iteration
@@ -1049,6 +1104,8 @@ class Interpreter:
         if holds:
             if stmt.msg is not None:
                 self._skipped(frame, [stmt.msg], test.label)
+            # ADR-0068: everything after this statement runs only because the test held.
+            self.abort = self.abort | test.label | frame.control_pc
             return
         if stmt.msg is None:
             raise Fault("R307", "assertion failed")
@@ -1550,30 +1607,40 @@ class Interpreter:
                 )
                 raise self._blocked(error, call.span, info.name, values)
         if sink is not None:
-            control = frame.control_pc
+            # ADR-0068: the call also depends on every assert that ran or could have run.
+            here = frame.control_pc
+            control = here | self.abort
             if sink.kind is SinkKind.PUBLIC and control.private:  # I2 through control flow
+                text = "called only when private data allows it"
+                help = ["call it outside of branches and loops that depend on private data"]
+                if not here.private:
+                    text, help = after_assert("S002")
                 error = self._security(
                     "S002",
                     call.func.span,
-                    "called only when private data allows it",
+                    text,
                     origin=control,
                     what="the control flow",
                     message="public sink called under private control flow",
-                    help=["call it outside of branches and loops that depend on private data"],
+                    help=help,
                 )
                 raise self._blocked(error, call.span, info.name, values)
             if not sink.allow_untrusted_control and control.untrusted:  # I3
+                text = "called while the control flow depends on untrusted data"
+                help = [
+                    "call it outside of branches and loops that depend on untrusted data",
+                    "or decide with trusted data first, for example allowlist.match(...) "
+                    "or human.confirm(...)",
+                ]
+                if not here.untrusted:
+                    text, help = after_assert("S003")
                 error = self._security(
                     "S003",
                     call.func.span,
-                    "called while the control flow depends on untrusted data",
+                    text,
                     origin=control,
                     what="the control flow",
-                    help=[
-                        "call it outside of branches and loops that depend on untrusted data",
-                        "or decide with trusted data first, for example allowlist.match(...) "
-                        "or human.confirm(...)",
-                    ],
+                    help=help,
                 )
                 raise self._blocked(error, call.span, info.name, values)
             labels = {name: v.label for name, v in values.items()}

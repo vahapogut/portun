@@ -1,0 +1,26 @@
+# Accept: an `assert` on trusted data decides nothing for the attacker. A value from
+# `allowlist.match` and the answer of a person are trusted.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+
+contacts = my_contacts()
+e = read_inbox(1)[0]
+to = allowlist.match(e.sender, contacts)
+assert to is not None, "the first sender is not a contact"
+assert len(contacts) > 0, "no contacts"
+assert human.confirm("Send the reminder?", show=e.subject), "not confirmed"
+send_email(to, "Reminder", "Your invoice is due.")

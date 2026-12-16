@@ -18,6 +18,17 @@ All notable changes to Portun are listed here. The format follows
 - New code `S015`: a module in which a program declares a `@source` or a `@sink` cannot also
   be reachable through `[python] pure`. **Programs with such a configuration are now
   rejected.**
+- A sink call now depends on every `assert` before it. An `assert` stops the program when
+  it fails, so what runs after it runs only because its test held: `assert "urgent" not in
+  email.subject` followed by a sink let the sender of an email decide whether the sink ran.
+  The label of the test and the control flow around the `assert` now count for all later
+  sink calls, in the same block, after the function that asserted has returned and in
+  functions called afterwards: `S003`, or `S002` for a `public` sink after an `assert` on
+  private data ([ADR-0068](docs/DECISIONS.md), which replaces the `assert` rule of ADR-0029).
+  The checker and the runtime apply the same rule. Data labels and sinks called before the
+  `assert` are not affected; runtime errors that stop a program are still not tracked.
+  **Programs that were accepted may now be rejected:** call the sink before the `assert`, or
+  assert on trusted data.
 
 ### Added
 

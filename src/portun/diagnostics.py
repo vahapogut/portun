@@ -122,6 +122,33 @@ class Diagnostic:
             raise ValueError(f"unknown diagnostic code: {self.code}")
 
 
+_ASSERT_HELP = (
+    "an `assert` stops the program when it fails, so what runs after it depends on its test"
+)
+_AFTER_ASSERT: dict[str, tuple[str, list[str]]] = {
+    "S002": (
+        "called only if an earlier `assert` on private data held",
+        [_ASSERT_HELP, "call the sink before the assert, or assert only on public data"],
+    ),
+    "S003": (
+        "called only if an earlier `assert` on untrusted data held",
+        [
+            _ASSERT_HELP,
+            "call the sink before the assert, or decide with trusted data first, for example "
+            "allowlist.match(...) or human.confirm(...)",
+        ],
+    ),
+}
+
+
+def after_assert(code: str) -> tuple[str, list[str]]:
+    """The label and the help of a sink call that is refused (``S002`` or ``S003``) only
+    because of an earlier ``assert`` (ADR-0068). The checker and the runtime both use it, so a
+    program gets the same explanation from either."""
+    label, help = _AFTER_ASSERT[code]
+    return label, list(help)
+
+
 def render_text(diag: Diagnostic, source: Source | None) -> str:
     """Render a diagnostic in the Rust-like text format, ending with a newline."""
     span = diag.span
