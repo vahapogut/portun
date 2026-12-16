@@ -50,6 +50,11 @@ to (`pandas` allows `pandas.io`, not `pandas_extra`). Anything else is `S010`, f
 and again at run time (invariant I6). Imports are only allowed at the top level of a program
 (`E114`).
 
+A module is either pure or the home of sources and sinks, never both: if a program imports
+any pure module, an `extern python` block with a `@source` or a `@sink` must not name a
+module that `[python] pure` covers, a package around one, or a submodule of one (`S015`). A
+source is only labelled, and a sink only checked, when it is called as an extern function.
+
 All code of a pure module runs inside the **pure-call window**: the import, every attribute,
 method call, operator, iteration and conversion to text.
 
@@ -81,6 +86,32 @@ Other rules:
 * an exception raised by Python code is `R317`, with its text escaped;
 * a blocked effect (below) is `S011`, a security error, even if the Python code catches the
   error it received.
+
+### Only declared code crosses
+
+A Python object leads to other objects, and a module leads to every module it imported:
+`json.codecs.sys.modules` is the table of all modules of the process, including the ones
+behind the program's sinks. A function taken from there would run as a pure call, without the
+checks of a sink. So three kinds of objects become values of the program only under
+conditions (ADR-0066), wherever they come from: an attribute, the result of a call, an item
+of a list, tuple or dict, or a step of a loop.
+
+| Object | Crosses if |
+|---|---|
+| a module | it is declared in `[python] pure`, or is a submodule of a declared package, or is imported under a declared name (`os.path` is the module `ntpath` or `posixpath`) |
+| a function or a class | the module that defines it is declared; or a declared module lists it in `__all__` (`os.getcwd` is defined in `nt` or `posix`); or it is defined in a private compiled module, Python's implementation of a public one (`functools.reduce` in `_functools`); or a pure module made it for the program (`collections.namedtuple(...)`) |
+| a frame (`generator.gi_frame`) | never: it holds the globals and built-ins of the code that runs in it |
+
+Anything else is `S010`, a security error that names the module to declare. The method of a
+call is checked before it runs, so `helpers.getenv("HOME")` fails if `helpers` only imported
+`getenv` from `os`. Built-in functions and classes (`eval`, `getattr`, `type`) belong to the
+module `builtins` and are refused like any other: use them inside your own pure module.
+
+Instances are not checked. An object that a declared module hands out is that module's data,
+and everything the program takes out of it passes the same check again. This also means that
+a declared module is trusted with what it can reach: one that inspects objects for its caller
+(`inspect`, `gc`, `operator.attrgetter`, `string.Formatter`) can show the program whatever
+it reaches itself, as plain data.
 
 ### How labels follow Python objects
 
@@ -131,7 +162,9 @@ compromised input. It is **not** a sandbox against malicious Python code:
 * environment variables can be read (with `isolation = "process"`, the worker has none);
 * finalizers, `atexit` and signal handlers run outside the window.
 
-Only declare modules you trust as pure, or use process isolation.
+Only declare modules you trust as pure, or use process isolation. The rules above
+([Only declared code crosses](#only-declared-code-crosses)) limit what a *program* can take
+out of Python; they do not limit what the Python code of a declared module does.
 
 ### Process isolation
 

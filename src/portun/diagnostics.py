@@ -60,6 +60,7 @@ ERROR_CODES: dict[str, str] = {
     "S012": "allowlist options are not trusted",
     "S013": "approval reason is not trusted",
     "S014": "program too complex to check",
+    "S015": "module with sources or sinks declared as pure",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",

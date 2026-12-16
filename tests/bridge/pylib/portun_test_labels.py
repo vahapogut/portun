@@ -137,3 +137,41 @@ def quiet_connect() -> str:
     except OSError:
         return "offline"
     return "online"
+
+
+# ---------------------------------------------------------------------- the boundary (ADR-0066)
+# Code of modules that are not declared as pure, left where a program could pick it up.
+
+from _weakrefset import WeakSet as PrivateSet  # noqa: E402, F401 - private, written in Python
+from functools import reduce  # noqa: E402, F401 - from the private module `_functools`
+from operator import attrgetter  # noqa: E402, F401 - a class of an undeclared module
+from os import getenv  # noqa: E402 - a function of an undeclared module
+
+EVALUATE = eval
+MODULES = [sys]
+MODULE_TABLE = {"nested": [(sys,)]}
+
+
+class Registry:
+    """A container that stays a Python object, like ``sys.modules`` behind a wrapper."""
+
+    def __getitem__(self, name: str) -> object:
+        return sys
+
+    def __iter__(self):
+        return iter([sys])
+
+    def find(self) -> object:
+        return sys
+
+
+def module() -> object:
+    return sys
+
+
+def lookup() -> object:
+    return getenv
+
+
+def countdown():
+    yield 1

@@ -6,6 +6,19 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The Python bridge no longer hands a program objects that lead outside its declared pure
+  modules. With `pure = ["json"]`, `json.codecs.sys.modules[...]` reached every module of the
+  process: the Python function behind a sink could be called as a pure call, without the
+  checks of I1 to I3, and `os.environ` could be read. Now a module, function or class
+  becomes a value of the program only if it belongs to a declared module, and a frame never
+  does (`S010` at run time, [ADR-0066](docs/DECISIONS.md)). **Programs that used such an
+  object are now stopped;** the message names the module to declare.
+- New code `S015`: a module in which a program declares a `@source` or a `@sink` cannot also
+  be reachable through `[python] pure`. **Programs with such a configuration are now
+  rejected.**
+
 ### Added
 
 - Releases are published to PyPI by GitHub Actions through trusted publishing, so no API

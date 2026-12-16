@@ -54,7 +54,7 @@ from portun.errors import (
 )
 from portun.labels import BOTTOM, Confidentiality, Integrity, Label, SourceRef
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
-from portun.resolver import Resolution, comprehension_names, place_root
+from portun.resolver import Resolution, comprehension_names, labelled_conflicts, place_root
 from portun.runtime.approval import ApprovalRequest, Shown
 from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
@@ -264,6 +264,10 @@ class Interpreter:
         needed = MAX_CALL_DEPTH * _PYTHON_FRAMES_PER_CALL + old_limit
         sys.setrecursionlimit(max(old_limit, needed))
         frame = self.module_frame
+        # Fail closed without the checker too (I7): no statement runs in a program that could
+        # reach its sources and sinks as pure functions (ADR-0066).
+        for conflict in labelled_conflicts(module, self.services.pure.declared, self.source.path):
+            raise PortunSecurityError(conflict)
         try:
             for stmt in module.body:
                 try:

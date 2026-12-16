@@ -57,7 +57,7 @@ time stops the program; Portun code cannot catch it.
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
 | I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. | `S012`, `S013` |
-| I6 | Only declared Python modules can be imported. Pure modules run where they cannot reach the network, start processes or write files. | `S010`, `S011` |
+| I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. | `S010`, `S011`, `S015` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
 | I9 | `portun run` always checks first, and refuses a program with security errors. There is no option to skip the check. | |
@@ -123,7 +123,10 @@ review.
   an append-only JSON Lines log with the labels and their provenance.
 - **Terminals are protected.** Untrusted text is escaped before it is printed, so an email
   cannot clear the screen, move the cursor or forge an approval prompt.
-- **Python is contained.** Values that go into a Python object make everything that comes out
+- **Python is contained.** A program only holds Python objects of the modules its project
+  declared: a module that a pure module imported, such as `json.codecs`, is not handed over,
+  so no path leads from a handle to the functions behind the sinks. Values that go into a
+  Python object make everything that comes out
   of it at least as untrusted (the program-wide handle label), and pure modules run inside an
   audit-hook window that blocks sockets, processes and file writes ([details](python-bridge.md)).
   With `[python] isolation = "process"` they run in a separate process inside a bubblewrap
@@ -171,6 +174,12 @@ Even inside the model, some things stay the developer's responsibility:
   value; Portun shows them the value and a trusted reason, and logs the decision.
 - **A model with trusted input gives a trusted answer.** The provider is trusted. If its
   answer must not be trusted, do not give the call only trusted input as a reason to act on it.
+- **A pure module is trusted with what it can reach.** The bridge keeps modules, functions
+  and classes of undeclared modules away from the program, not instances: an object that a
+  declared module hands out is that module's data. A declared module that inspects other
+  objects for its caller (`inspect`, `gc`, `operator.attrgetter`, `string.Formatter`) can
+  show the program, as plain data, whatever it can reach itself. List under `[python] pure`
+  only modules that compute.
 - **The audit log is a local file.** It records what happened; it does not protect itself
   from someone with access to the machine.
 - **Labels are per value, not per field.** A record read from an untrusted source is untrusted

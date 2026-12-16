@@ -14,6 +14,10 @@ invariant I6). What crosses the boundary is fixed by type:
 * every other object becomes a :class:`~portun.runtime.values.Handle`, an opaque reference
   with reference semantics. Handles that may reach the same objects share an alias group.
 
+Not every object may cross (ADR-0066): a module object reaches every module it imported, and
+through ``sys.modules`` the whole process, including the functions behind sinks. Only the code
+of declared modules becomes a handle (:meth:`PureModules.refusal`); anything else is ``S010``.
+
 The interpreter labels every operation on a handle (ADR-0050); this module only runs the code
 and converts values. Python errors become ``R317``, attempted effects ``S011``.
 """
@@ -25,8 +29,9 @@ import importlib.util
 import os
 import sys
 from collections.abc import Callable, Iterable, Iterator
+from importlib.machinery import BuiltinImporter, ExtensionFileLoader
 from pathlib import Path
-from types import ModuleType, NoneType
+from types import BuiltinFunctionType, FrameType, FunctionType, ModuleType, NoneType
 from typing import Any, Final
 
 from portun.config import declares_pure
@@ -47,6 +52,8 @@ MAX_DEPTH: Final = 100
 
 _SCALARS: Final = (str, int, float, bool, NoneType)
 _DONE: Final = object()
+_CODE: Final = (FunctionType, BuiltinFunctionType, type)
+"""Functions and classes: objects that are the code of one module, wherever they are found."""
 
 
 def extend_sys_path(paths: Iterable[str | os.PathLike[str]]) -> None:
@@ -89,8 +96,12 @@ def call_python(function: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
 
 
 def call_python_method(obj: Any, name: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
-    """``obj.name(*args, **kwargs)`` as one handle operation (run inside the window)."""
-    return getattr(obj, name)(*args, **kwargs)
+    """``obj.name(*args, **kwargs)`` as one handle operation.
+
+    This function only names the operation: a bridge runs it as :meth:`_Converter.method`,
+    which checks the method before calling it. Called directly, nothing would check that
+    ``obj.name`` may be used by the program (ADR-0066), so it refuses."""
+    raise Fault("R303", "internal error: a Python method was called outside the bridge")
 
 
 def reject_handles(values: Iterable[Any], what: str) -> None:
@@ -115,8 +126,10 @@ class _Converter:
         self.path: set[int] = set()
 
     def result(self, value: Any) -> tuple[bool, Any]:
-        """``(True, converted)``, or ``(False, fault)`` when the value cannot be copied: a
-        fault must not cross the window as a Python error."""
+        """``(True, converted)``, or ``(False, fault)`` when the value cannot be copied or may
+        not cross: a fault must not cross the window as a Python error."""
+        if type(value) is _Refused:
+            return False, value.fault
         try:
             return True, self.convert(value)
         except Fault as fault:
@@ -155,8 +168,34 @@ class _Converter:
             self.path.discard(id(value))
 
     def handle(self, value: Any) -> Handle:
+        """A handle for ``value``, unless the program may not hold it (ADR-0066). Every
+        Python object that reaches a program comes through here: the result of a call or of
+        an attribute, an item of a container, a step of an iteration."""
+        fault = self.bridge.refusal(value)
+        if fault is not None:
+            raise fault
+        return self.wrap(value)
+
+    def wrap(self, value: Any) -> Handle:
         name = exact_text(type(value).__name__)
         return Handle(value, self.group, self.bridge, f"Python {name}")
+
+    def method(self, obj: Any, name: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
+        """``obj.name(*args, **kwargs)`` (:func:`call_python_method`). The method never
+        becomes a handle, so it is checked here, before it runs: ``module.getenv(...)`` must
+        not call a function that ``module`` only imported."""
+        method = getattr(obj, name)
+        fault = self.bridge.refusal(method)
+        if fault is not None:
+            return _Refused(fault)
+        return method(*args, **kwargs)
+
+
+class _Refused:
+    """The result of an operation the bridge refused before running it."""
+
+    def __init__(self, fault: Fault) -> None:
+        self.fault = fault
 
 
 def _plain_key(key: Any) -> bool:
@@ -185,6 +224,70 @@ class PureModules:
     def allows(self, module: str) -> bool:
         return declares_pure(self.declared, module)
 
+    def refusal(self, value: Any) -> Fault | None:
+        """Why the Python object ``value`` may not become a value of the program, or None.
+
+        Invariant I6 (ADR-0066). A program must only reach the Python code its project
+        declared. Three kinds of objects lead further than that:
+
+        * a **module**: ``json.codecs.sys.modules`` holds every module of the process, also
+          the ones behind sinks, whose functions would then run as pure calls, without the
+          sink checks. A module crosses only if it is declared;
+        * a **function or class**: a module also holds what it imported from elsewhere
+          (``from os import getenv``). Code crosses only if it belongs to a declared module;
+        * a **frame**: it holds the globals and built-ins of the code that runs in it.
+
+        Instances are not checked: they are data of the declared module that hands them out,
+        and everything the program takes out of them comes through this check again."""
+        if isinstance(value, ModuleType):
+            name = exact_text(getattr(value, "__name__", "?"))
+            if self.allows(name) or self._declared_as(value):
+                return None
+            return _undeclared(f"Python module '{name}' is not declared as a pure module", name)
+        if isinstance(value, FrameType):
+            message = "a Python frame cannot be used in a program: it leads to every module"
+            return Fault("S010", message)
+        if isinstance(value, _CODE):
+            owner = getattr(value, "__module__", None)
+            if type(owner) is not str or self._owns(owner, value):
+                return None  # no module of its own: a method of an object, or made at run time
+            kind = "class" if isinstance(value, type) else "function"
+            name = exact_text(getattr(value, "__name__", "?"))
+            return _undeclared(
+                f"Python {kind} '{name}' is defined in module '{owner}', "
+                "which is not declared as a pure module",
+                owner,
+            )
+        return None
+
+    def _owns(self, owner: str, value: Any) -> bool:
+        """Whether the function or class ``value``, defined in the module ``owner``, is code
+        of a declared module."""
+        if self.allows(owner):
+            return True
+        if owner.startswith("_") and _compiled(owner):
+            # Python's compiled implementation of a public module: ``functools.reduce`` is
+            # defined in ``_functools``, ``hashlib.sha256`` in ``_hashlib``.
+            return True
+        if owner == __name__:
+            # Made for the program during a call from here: ``namedtuple`` and ``Enum`` name
+            # their caller as the module of the class they build. Never this module's own code.
+            return globals().get(getattr(value, "__name__", None)) is not value
+        defined_in = sys.modules.get(owner)
+        if isinstance(defined_in, ModuleType) and self._declared_as(defined_in):
+            return True
+        return any(_exports(module, value) for module in self._loaded())
+
+    def _declared_as(self, module: ModuleType) -> bool:
+        """Whether ``module`` is imported under a declared name: ``os.path`` is the module
+        ``ntpath`` or ``posixpath``."""
+        return any(loaded is module for loaded in self._loaded())
+
+    def _loaded(self) -> Iterator[ModuleType]:
+        for name, module in tuple(sys.modules.items()):
+            if isinstance(module, ModuleType) and self.allows(name):
+                yield module
+
     def _prepare(self) -> PureWindow:
         """Find the declared modules *outside* the window (finding a top-level module runs no
         module code) and let the window read their files, and nothing else of the project."""
@@ -203,7 +306,8 @@ class PureModules:
         window = self._prepare()
         group = Group()
         try:
-            return window.run(lambda: _Converter(group, self).handle(_import(module)))
+            # The program named this module itself, so it is declared under that name.
+            return window.run(lambda: _Converter(group, self).wrap(_import(module)))
         except PythonError as error:
             message = f"cannot import Python module '{module}': {error.text}"
             raise Fault("R316", message) from None
@@ -215,7 +319,8 @@ class PureModules:
         # Converting Portun values runs no Python code of the module, so it happens outside.
         arguments = [to_python(a) for a in args]
         converter = _Converter(group, self)
-        return _unwrap(self._run(window, lambda: converter.result(fn(*arguments))))
+        call = converter.method if fn is call_python_method else fn
+        return _unwrap(self._run(window, lambda: converter.result(call(*arguments))))
 
     def iterate(self, handle: Handle) -> Iterator[Any]:
         window = self._prepare()
@@ -253,6 +358,40 @@ def _unwrap(outcome: tuple[bool, Any]) -> Any:
 
 def _import(module: str) -> ModuleType:
     return importlib.import_module(module)
+
+
+def _compiled(name: str) -> bool:
+    """Whether the module ``name`` is built into Python or an extension module. A private
+    module written in Python is a module like any other: it must be declared."""
+    spec = getattr(sys.modules.get(name), "__spec__", None)
+    loader = getattr(spec, "loader", None)
+    return loader is BuiltinImporter or isinstance(loader, ExtensionFileLoader)
+
+
+def _exports(module: ModuleType, value: Any) -> bool:
+    """Whether ``module`` lists ``value`` in ``__all__``: what a module exports is part of
+    it, wherever it is defined (``os.getcwd`` is defined in ``nt`` or ``posix``)."""
+    namespace = vars(module)
+    names = namespace.get("__all__")
+    if type(names) not in (list, tuple):
+        return False
+    return any(type(name) is str and namespace.get(name) is value for name in names)
+
+
+def _undeclared(message: str, module: str) -> Fault:
+    if module == "builtins":
+        help = [
+            "built-in functions and classes such as eval, getattr and type reach every module",
+            "use them inside a function of your own pure module instead",
+        ]
+    else:
+        top = module.split(".")[0]
+        help = [
+            "a program only reaches Python modules that portun.toml declares:  "
+            f'[python] pure = ["{top}"]',
+            "declare a module only if it only computes and you trust it",
+        ]
+    return Fault("S010", message, help=help)
 
 
 def _violation(violation: WindowViolation) -> Fault:

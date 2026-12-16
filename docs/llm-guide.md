@@ -284,7 +284,9 @@ print(math.ceil(data["total"]))
 ```
 
 Pure modules run in a window that blocks the network, processes and file writes (`S011`); an
-undeclared import is `S010`. Effects go through `extern` declarations, never through imports.
+undeclared import is `S010`, and so is reaching an undeclared module through an object
+(`json.codecs`). Effects go through `extern` declarations, never through imports: a module
+with sources or sinks cannot be listed as pure too (`S015`).
 
 ## 11. Tests
 
@@ -384,6 +386,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S012` | build the options of `allowlist.match` from literals or a trusted source |
 | `S013` | write the `reason` of `human.approve` (and the `human.confirm` question) yourself; show untrusted data with `show=` |
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |
+| `S015` | a module has sources or sinks and is also in `[python] pure`: take it off the list, or split it |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |

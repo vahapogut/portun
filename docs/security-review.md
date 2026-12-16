@@ -13,7 +13,7 @@ that every file, function and test named here still exists.
 Two layers enforce the same rules:
 
 1. **The static checker** (`portun check`) computes an abstract label for every value and
-   refuses programs whose flows could break I1–I3 (`S001`–`S003`, plus `S012`–`S014`).
+   refuses programs whose flows could break I1–I3 (`S001`–`S003`, plus `S012`–`S015`).
 2. **The runtime** carries a concrete label on every value and checks the same rules again
    before every sink call. A violation raises `PortunSecurityError` before the effect happens.
 
@@ -126,17 +126,34 @@ everything passed into the call, plus the current data-pc.*
 *Undeclared Python modules cannot be imported. Pure Python modules run inside the pure-call
 window, where network access, subprocesses and file writes are blocked.*
 
-- **Checker:** `src/portun/resolver.py` (`S010` for an undeclared import, `_Resolver._import`).
+- **Checker:** `src/portun/resolver.py` (`S010` for an undeclared import, `_Resolver._import`;
+  `S015` for a module with sources or sinks that is also a pure module,
+  `src/portun/resolver.py::labelled_conflicts`).
 - **Runtime:** `src/portun/interpreter.py::Interpreter._import` asks
   `src/portun/runtime/python_bridge.py::PureModules.allows` again, and every operation on a
   Python object runs inside `src/portun/runtime/sandbox.py::PureWindow.run`, whose audit hook
   (`src/portun/runtime/sandbox.py::_hook`) denies every event it does not know to be harmless.
+  `src/portun/interpreter.py::Interpreter.run` applies the `S015` rule before the first
+  statement.
+- **The boundary (ADR-0066):** every Python object that becomes a value of the program goes
+  through `src/portun/runtime/python_bridge.py::_Converter.handle`, and the method of every
+  call through `src/portun/runtime/python_bridge.py::_Converter.method`. Both ask
+  `src/portun/runtime/python_bridge.py::PureModules.refusal`, which lets a module, function
+  or class cross only if it belongs to a declared module, and never a frame (`S010`). Without
+  it, `json.codecs.sys.modules` led from any pure module to the functions behind the sinks,
+  which then ran as pure calls, outside I1 to I3.
 - **Process isolation:** with `[python] isolation = "process"`,
   `src/portun/runtime/isolation.py::ProcessModules` runs the same window in a worker process
   inside a bubblewrap sandbox (ADR-0061).
 - **Tests:**
   - `tests/bridge/test_handles.py::test_importing_an_undeclared_module_is_s010`
   - `tests/bridge/test_handles.py::test_the_runtime_refuses_undeclared_imports_without_the_checker`
+  - `tests/bridge/test_boundary.py::test_a_sink_cannot_be_called_through_the_modules_a_pure_module_imported`
+  - `tests/bridge/test_boundary.py::test_the_environment_cannot_be_read_through_the_modules_a_pure_module_imported`
+  - `tests/bridge/test_boundary.py::test_an_undeclared_module_never_becomes_a_value`
+  - `tests/bridge/test_boundary.py::test_code_of_an_undeclared_module_never_crosses`
+  - `tests/bridge/test_boundary.py::test_a_frame_never_becomes_a_value`
+  - `tests/bridge/test_boundary.py::test_a_module_with_sources_or_sinks_cannot_be_a_pure_module`
   - `tests/bridge/test_window.py::test_creating_a_socket_is_blocked`
   - `tests/bridge/test_window.py::test_subprocesses_are_blocked`
   - `tests/bridge/test_window.py::test_file_writes_are_blocked`
@@ -213,6 +230,10 @@ security errors. There is no flag to skip the check.*
   trusted is believed, as is a malicious extern module.
 - **The default pure-call window is not a sandbox** against malicious Python code; process
   isolation is available on Linux only.
+- **Declared pure modules are trusted with what they can reach.** The bridge checks modules,
+  functions, classes and frames, not instances, and a declared module that inspects objects
+  for its caller (`inspect`, `gc`, `string.Formatter`) can return what it reaches as plain
+  data (ADR-0066).
 - **The checker is conservative.** Some safe programs are refused (for example, a sink placed
   after an early `return` or `break` that depends on untrusted data, even when it was not
   taken); declassifiers are the way out.

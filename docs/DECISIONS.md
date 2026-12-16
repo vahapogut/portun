@@ -889,3 +889,51 @@ never made here: they go to the maintainers first.
   so the extension never carries a pre-release suffix.
 - **Consequence:** extension 0.1.1 works with portun 0.1.0. A new minor version of the package
   needs a matching extension release; a test compares the first two parts of the numbers.
+
+## ADR-0066: Only the code of declared modules crosses the Python bridge
+
+- **Context:** I6 said that undeclared modules cannot be imported, and the bridge enforced it
+  for the `import` statement only. But a module object holds every module it imported itself:
+  with `pure = ["json"]`, `json.codecs.sys.modules["portun_demo.mail"]` was the module behind
+  a program's sinks, and `mail.send_email(untrusted, ...)` then ran as a pure call. The
+  checker saw a call on a Python object, not a sink, so nothing of I1 to I3 applied, at check
+  time or at run time; `sys.modules["os"].environ` could be read the same way. Every standard
+  module reaches `sys` in a few steps, so any declared module was enough. A second path used
+  no module object: a generator's `gi_frame.f_builtins` is a dict with `eval` and `getattr`
+  in it, which undoes the rule that names starting with `_` are unreachable.
+- **Decision:** every Python object that becomes a value of the program passes one check
+  (`PureModules.refusal`), at the one place where handles are made, so it covers the result
+  of an attribute or a call, the items of a copied container and the steps of an iteration,
+  in both isolation modes. The method of a method call never becomes a handle, so it is
+  checked before it is called. The check refuses with `S010`, whose meaning (code of an
+  undeclared module) fits; no new code was needed for it.
+  - A **module** crosses only if `declares_pure` accepts its name, or if it is the module
+    imported under a declared name (`os.path` is `ntpath` or `posixpath`).
+  - A **function or class** crosses only if the module it names as its own is declared. Three
+    additions keep ordinary libraries working: a declared module lists the object in
+    `__all__` (`os.getcwd` is defined in `nt`); the module is private *and compiled*
+    (`functools.reduce` in `_functools`, `hashlib.sha256` in `_hashlib`), which is how Python
+    implements public modules; or the class was made during a call from the bridge
+    (`namedtuple` and `Enum` name their caller as the module). A private module written in
+    Python gets no exception: a project could call the module behind its sinks `_mail`.
+    Built-in functions and classes belong to `builtins` and are refused like the rest.
+  - A **frame** never crosses.
+  - A module in which a program declares a `@source` or a `@sink` cannot be reachable through
+    `[python] pure` at all (new code `S015`, from the checker and again before the first
+    statement runs), in both directions of the package tree and whichever pure module the
+    program imports. A program without imports holds no Python object, so it is exempt. The
+    request was about sinks; sources are included because the same call through a handle
+    returns private or untrusted data without its label (I1, I2).
+- **Alternatives:** limiting the check to module objects, which was the fallback if checking
+  functions broke the bridge tests. It did not: no existing test or example changed, and
+  without it a pure module's `from os import getenv` is callable from the program. Checking
+  instances by the module of their class was rejected: it refuses the values libraries return
+  all the time (a `numpy` number from `pandas`), and an instance carries no code of its own
+  that the other three rules do not already stop on the way out. Refusing by a list of
+  dangerous modules was rejected as fail-open.
+- **Consequence:** programs that used an object of an undeclared module stop with `S010` and
+  must declare that module; the message names it. Declaring a module stays a statement of
+  trust: instances are not checked, and a declared module that inspects objects for its
+  caller (`inspect`, `gc`, `operator.attrgetter`, `string.Formatter`) can return whatever it
+  reaches as plain data. The pure-call window is unchanged, and what the Python code of a
+  declared module does inside it is still limited only by the window (ADR-0047).

@@ -725,6 +725,9 @@ Portun uses Python in two ways; [`python-bridge.md`](python-bridge.md) has the d
   subprocesses and file writes are blocked (`S011`) and file reads are limited to the Python
   installation and the module's own files.
 
+A Python module is one or the other: if a program imports any pure module, a module in which
+it declares a `@source` or a `@sink` must not be reachable through `[python] pure` (`S015`).
+
 Plain data returned by Python (`str`, `int`, `float`, `bool`, `None`, and lists, tuples and
 dicts of them) is copied into Portun values. Anything else becomes a **handle**: an opaque
 reference to the Python object, with reference semantics. Attributes starting with `_` are
@@ -732,6 +735,14 @@ unreachable (`R310`), attributes of Python objects cannot be assigned (`R303`), 
 cannot be passed to externs, records, declassifiers or LLM calls (`R303`). Every value that
 comes out of a Python object carries one program-wide handle label: the join of everything any
 Python object in the program may have received, and of the control-pc at each such operation.
+
+Only the code of declared modules crosses (I6). A module object becomes a handle only if it is
+declared; a function or a class only if it belongs to a declared module (it is defined there,
+or the module lists it in `__all__`, or it is the compiled implementation of a standard
+function, such as `functools.reduce`); a frame never. Anything else stops the program with
+`S010`, wherever the object comes from: an attribute, the result of a call, an item of a
+container or a step of a loop. With `pure = ["json"]`, `json.loads` and `json.decoder` work,
+and `json.codecs` (a module that `json` imported) does not.
 
 ```portun
 import json
@@ -981,13 +992,14 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S002`](errors/S002.md) | private value reaches a public sink | [`S003`](errors/S003.md) | sink called under untrusted control flow |
 | [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
 | [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
-| [`S014`](errors/S014.md) | program too complex to check | [`R301`](errors/R301.md) | missing record field |
-| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
-| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
-| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
-| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
-| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
-| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
-| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
-| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
-| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |
+| [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
+| [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
+| [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
+| [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
+| [`R307`](errors/R307.md) | assertion failed | [`R308`](errors/R308.md) | recursion too deep |
+| [`R309`](errors/R309.md) | invalid value | [`R310`](errors/R310.md) | unknown attribute or method |
+| [`R311`](errors/R311.md) | wrong arguments | [`R312`](errors/R312.md) | cannot modify this value |
+| [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
+| [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
+| [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
+| [`R319`](errors/R319.md) | LLM call failed | | |

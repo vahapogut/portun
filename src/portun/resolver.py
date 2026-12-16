@@ -11,6 +11,8 @@ change to a collection visible at the variable that owns it:
 Imports (invariant I6, ADR-0049): a module may only be imported if ``portun.toml`` declares it
 under ``[python] pure``, otherwise ``S010``; and only at the top level of a program (``E114``),
 so a module handle is bound exactly once, before any code that depends on data.
+A module that declares sources or sinks can never be reached as a pure module as well
+(``S015``, ADR-0066): see :func:`labelled_conflicts`.
 Calling a name that is defined nowhere is ``E211``: only functions defined with ``def`` or
 declared in an ``extern python`` block can be called (SPEC §4.2).
 """
@@ -18,7 +20,7 @@ declared in an ``extern python`` block can be called (SPEC §4.2).
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 from portun import ast as A
@@ -363,5 +365,59 @@ def resolve(module: A.Module, source: Source, pure_modules: tuple[str, ...] = ()
     ``pure_modules`` is ``[python] pure`` from ``portun.toml``."""
     resolver = _Resolver(source, tuple(pure_modules))
     module_names = resolver.module(module)
+    resolver.diagnostics += labelled_conflicts(module, pure_modules, source.path)
     diagnostics = sorted(resolver.diagnostics, key=lambda d: (d.span.line, d.span.col))
     return Resolution(module_names, resolver.function_locals, diagnostics)
+
+
+def labelled_conflicts(
+    module: A.Module, pure_modules: Sequence[str], path: str
+) -> list[Diagnostic]:
+    """``S015``: extern blocks with sources or sinks whose module is also a pure module.
+
+    Invariants I1 to I3 (ADR-0066). A source gets its labels and a sink its checks only when
+    it is called as an extern function. If the same Python module can be imported, the
+    program reaches those functions as attributes of a handle and calls them as pure calls:
+    private data would arrive without a label and a sink would run unchecked. So the two
+    declarations exclude each other, in both directions (a package holds its submodules, and
+    a package's own functions are often defined in a submodule), and for every pure module
+    the program imports, not only for the one named: any of them may hold a reference.
+
+    A program that imports nothing holds no Python object at all, so nothing can conflict.
+    The checker and the interpreter both call this, the interpreter before the first
+    statement runs."""
+    if not any(isinstance(stmt, A.Import) for stmt in module.body):
+        return []
+    found: list[Diagnostic] = []
+    for stmt in module.body:
+        if not isinstance(stmt, A.ExternBlock):
+            continue
+        decorators = {d.name for function in stmt.functions for d in function.decorators}
+        declared = " and ".join(f"{kind}s" for kind in ("source", "sink") if kind in decorators)
+        reached = _reached_as_pure(stmt.module, pure_modules)
+        if not declared or reached is None:
+            continue
+        found.append(
+            Diagnostic(
+                code="S015",
+                message=f"{declared} are declared in a module that is also a pure module",
+                file=path,
+                span=stmt.module_span,
+                label=f"`[python] pure` in portun.toml allows importing '{reached}'",
+                help=[
+                    "sources and sinks are only labelled and checked when they are called as "
+                    "extern functions; imported, the same functions would run as pure calls",
+                    "remove the module from [python] pure, or move its pure functions to a "
+                    "module of their own",
+                ],
+            )
+        )
+    return found
+
+
+def _reached_as_pure(extern: str, pure_modules: Sequence[str]) -> str | None:
+    """The pure module through which the extern module ``extern`` can be reached: itself,
+    if it or a package around it is declared, or a declared module inside it."""
+    if declares_pure(pure_modules, extern):
+        return extern
+    return next((name for name in pure_modules if name.startswith(extern + ".")), None)
