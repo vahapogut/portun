@@ -122,3 +122,7 @@ costs money and is never run by the test suite or CI:
 python scripts/smoke_real_llm.py --provider anthropic
 python scripts/smoke_real_llm.py --provider openai --model <model name>
 ```
+
+It passes when both known senders get their invoice and the injected email gets nothing. It
+passed with the Anthropic provider on 2026-12-16; the OpenAI provider has not been run against
+the live API yet.

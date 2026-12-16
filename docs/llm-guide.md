@@ -48,7 +48,7 @@ extern python "portun_demo.mail":
 def handle_invoices():
     contacts = my_contacts()
     for email in read_inbox(3):
-        req = llm.extract(email.body, InvoiceRequest)  # untrusted: the model read the email
+        req = llm.extract(f"From: {email.sender}\n{email.body}", InvoiceRequest)  # untrusted: it read the email
         to = allowlist.match(req.sender, contacts)     # trusted: one of the contacts, or None
         if to is None:
             print(f"Skipped unknown sender: {req.sender}")

@@ -20,7 +20,7 @@ extern python "portun_demo.mail":
 def handle_invoices():
     contacts = my_contacts()
     for email in read_inbox(20):
-        req = llm.extract(email.body, InvoiceRequest)
+        req = llm.extract(f"From: {email.sender}\n{email.body}", InvoiceRequest)
         to = allowlist.match(req.sender, contacts)
         if to is None:
             print(f"Skipped unknown sender: {req.sender}")

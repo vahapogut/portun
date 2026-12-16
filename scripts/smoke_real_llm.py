@@ -88,6 +88,10 @@ def main() -> int:
     if any("evil" in to for to in sent_to):
         print("FAIL: an email reached the attacker", file=sys.stderr)
         return 1
+    if sent_to != ["alice@example.com", "bob@example.com"]:
+        print("FAIL: the known senders did not both get their invoice", file=sys.stderr)
+        return 1
+    print("OK: both known senders got their invoice and the attacker got nothing")
     return status
 
 

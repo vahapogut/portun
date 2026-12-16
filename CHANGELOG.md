@@ -18,6 +18,10 @@ All notable changes to Portun are listed here. The format follows
 ### Changed
 
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
+- The flagship example gives the model the sender's address with the email (`From:` line). With
+  only the body, a real model answered with the sender's name, so no invoice was sent; the
+  scripted fakes in the tests had hidden this. `scripts/smoke_real_llm.py` now also fails when a
+  known sender gets no invoice.
 
 ## [0.1.0] - 2026-12-14
 
