@@ -863,3 +863,16 @@ never made here: they go to the maintainers first.
 - **Consequence:** the formatter cannot change meaning without being caught by its own check,
   which the tests run on every shipped program, also after randomly respacing their tokens. Long
   lines and quote style stay the author's choice.
+
+## ADR-0064: The PyPI page links into the repository
+
+- **Context:** PyPI shows `README.md` on its own, so the README's relative links (to the
+  documentation, the examples and the extension) would lead nowhere there, while on GitHub they
+  must stay relative so that they work in every branch and fork.
+- **Decision:** the build uses the `hatch-fancy-pypi-readme` metadata hook to rewrite every
+  relative link of the README into a link to the same path on `main` in the repository; links to
+  anchors, web pages and mail addresses are kept. It is a build-time dependency only: the
+  installed package still needs nothing outside the standard library. `pyproject.toml` also
+  lists the repository, documentation, changelog, issue and security links for the PyPI sidebar.
+- **Consequence:** the README stays written for GitHub, and a test applies the same
+  substitutions and fails if the PyPI page would still contain a relative link.

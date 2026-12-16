@@ -113,3 +113,9 @@ def test_the_server_command_line_is_accepted_by_the_cli():
     args = MANIFEST["contributes"]["configuration"]["properties"]["portun.server.args"]["default"]
     assert build_parser().parse_args(args).command == "lsp"
     assert build_parser().parse_args([*args, "--stdio"]).command == "lsp"
+
+
+def test_the_extension_ships_the_project_license():
+    # The Marketplace shows the license file packaged with the extension.
+    assert MANIFEST["license"] == "Apache-2.0"
+    assert (EXTENSION / "LICENSE").read_bytes() == (EXTENSION.parents[1] / "LICENSE").read_bytes()

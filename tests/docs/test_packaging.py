@@ -55,3 +55,41 @@ def test_every_linked_page_is_in_the_source_distribution():
 
 def test_every_listed_path_exists():
     assert [entry for entry in sdist_includes() if not (ROOT / entry.lstrip("/")).exists()] == []
+
+
+REPOSITORY = "https://github.com/vahapogut/portun"
+RELATIVE_LINK = re.compile(r"\]\((?!https?://|#|mailto:)[^)\s]+\)")
+
+
+def pypi_readme_config() -> dict:
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return config["tool"]["hatch"]["metadata"]["hooks"]["fancy-pypi-readme"]
+
+
+def pypi_readme() -> str:
+    """The README as the PyPI page shows it: the build applies these substitutions."""
+    config = pypi_readme_config()
+    text = "".join((ROOT / f["path"]).read_text(encoding="utf-8") for f in config["fragments"])
+    for sub in config["substitutions"]:
+        text = re.sub(sub["pattern"], sub["replacement"], text)
+    return text
+
+
+def test_the_pypi_page_has_no_relative_links():
+    # PyPI shows the README without the repository, so a relative link there leads nowhere.
+    assert RELATIVE_LINK.findall((ROOT / "README.md").read_text(encoding="utf-8"))
+    assert RELATIVE_LINK.findall(pypi_readme()) == []
+
+
+def test_the_pypi_page_links_into_the_repository():
+    text = pypi_readme()
+    assert f"]({REPOSITORY}/blob/main/docs/why.md)" in text
+    assert f"]({REPOSITORY}/blob/main/editors/vscode)" in text
+    assert "](#roadmap)" in text
+
+
+def test_the_project_links_point_at_the_repository():
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    urls = config["project"]["urls"]
+    assert urls["Repository"] == REPOSITORY
+    assert all(url.startswith(REPOSITORY) for url in urls.values())
