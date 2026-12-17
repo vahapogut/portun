@@ -22,15 +22,15 @@ HEADER = """\
 import portun_test_labels as m
 
 extern python "webtools":
-    @source(untrusted)
+    @source(untrusted, public)
     def fetch(url: str) -> str
 
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 
 extern python "portun_demo.mail":
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
 extern python "portun_demo.issues":

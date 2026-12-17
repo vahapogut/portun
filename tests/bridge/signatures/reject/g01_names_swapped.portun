@@ -3,7 +3,7 @@
 # would get the address from the inbox.
 
 extern python "signature_cases":
-    @source(untrusted)
+    @source(untrusted, public)
     def inbox() -> list[str]
 
     @sink(external, allow_untrusted_control=True)

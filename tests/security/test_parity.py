@@ -58,10 +58,10 @@ extern python "world":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
-    @source(untrusted)
+    @source(untrusted, public)
     def fetch(url: trusted[str]) -> str
 
     @sink(external)
@@ -71,12 +71,14 @@ extern python "world":
     def notify(to: dest[str], text: str) -> None
 
     @sink(public)
+    @source(trusted, public)
     def post(url: trusted[str], data: str) -> int
 
     @sink(public, allow_untrusted_control=True)
     def post_comment(issue_id: trusted[int], text: str) -> None
 
     @sink(dangerous)
+    @source(trusted, public)
     def run(cmd: str) -> str
 
     @sink(local)

@@ -117,6 +117,10 @@ design as well: an ADR in 0.2, an implementation later.
 
 ### B2. Every extern result names its trust (ADR-0072)
 
+**On `main`, not released.** As implemented, a result names its readers too (`public` or
+`private`), and the message shows what each word claims and no line to copy; see the ADR.
+The list below is the plan as it was written.
+
 - **Goal:** trust is never the silent default: a function that returns a value says
   `trusted` or `untrusted`.
 - **Acceptance tests:**

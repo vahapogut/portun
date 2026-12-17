@@ -86,6 +86,7 @@ def test_records_have_no_methods_or_items():
 
 
 EXTERN = """extern python "office.mail":
+    @source(trusted, public)
     def count_unread() -> int
 
 """

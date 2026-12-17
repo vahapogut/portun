@@ -84,10 +84,10 @@ error[S013]: confirmation question is not trusted
    = help: write the question as a string literal in the program
 
 error[S002]: private value reaches a public sink
-  --> reject/r31_private_record_field.portun:16:17
+  --> reject/r31_private_record_field.portun:17:17
    |
-16 | post_comment(1, note.secret)  # expect: S002
+17 | post_comment(1, note.secret)  # expect: S002
    |                 ^^^^^^^^^^^ parameter `text: str` of a public sink cannot receive private data
    |
-   = flow: latest_note() [private] (line 15) -> note.secret
+   = flow: latest_note() [private] (line 16) -> note.secret
    = help: publish only public data, or ask a person:  human.approve(note.secret, reason="...")

@@ -6,6 +6,19 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed, and programs must be edited
+
+- **An `extern` function that returns a value must say both `trusted` or `untrusted`, and
+  `public` or `private`** ([ADR-0072](docs/DECISIONS.md)). A missing word used to choose
+  the permissive label: no `untrusted` meant trusted, no `private` meant public. Now a
+  missing word is the new error `E216`, and its message says what each word claims.
+  To keep what a declaration meant, add `@source(trusted, public)` where there was no
+  `@source`, write `@source(trusted, private)` for `@source(private)` and
+  `@source(untrusted, public)` for `@source(untrusted)`; but read each one first, because
+  `trusted` is a claim that nobody but you writes what the function returns. A program
+  that loads its declarations with `use std.http` or `use demo.mail` has nothing to edit.
+  `portun fmt` does not add labels.
+
 ### Added
 
 - `use` loads declarations instead of copying them ([ADR-0077](docs/DECISIONS.md)).

@@ -4,8 +4,8 @@
 whatever was last written there, by this run, by an earlier run of the agent, by a download or
 by another person. A label is a claim about everything that can ever be behind the function,
 so the result cannot be trusted. ``read_trusted_text`` is the same function under a name that
-makes the opposite claim, ``@source(private)``, for a file that only the developer writes; the
-declaration that uses it is where that claim is made and reviewed. ``write_text`` is a
+makes the opposite claim, ``@source(trusted, private)``, for a file that only the developer
+writes; the declaration that uses it is where that claim is made and reviewed. ``write_text`` is a
 ``@sink(local)``. All three take a ``trusted[str]`` path, so untrusted data can never choose
 which file is read or written; the text itself may be anything.
 

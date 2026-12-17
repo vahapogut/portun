@@ -2,11 +2,11 @@
 # external sink, and untrusted data chooses where the request goes.
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: str, data: dest[str]) -> int  # expect: S017
 

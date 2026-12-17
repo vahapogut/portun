@@ -1,7 +1,7 @@
 # Must be rejected: a parameter of the shipped definition is left out.
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str]) -> int  # expect: S017
 

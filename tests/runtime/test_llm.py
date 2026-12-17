@@ -328,7 +328,7 @@ record Contact:
     email: str
 
 extern python "portun_demo.mail":
-    @source(untrusted)
+    @source(untrusted, public)
     def read_inbox(limit: int) -> list[str]
 
     @sink(external, allow_untrusted_control=True)

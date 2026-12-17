@@ -8,7 +8,7 @@ protect against.
 
 ```portun
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 ```
@@ -240,15 +240,17 @@ cannot be imported or listed under `[python] pure`.
 A result is trusted only when nobody but the developer can decide it (ADR-0071). The label is
 a claim about everything that can ever be behind the function: data that a program reads back
 from a file, a database, a cache or its own notes is untrusted, because an earlier run may
-have stored what a web page or a model told it. When you write a declaration of your own and
-are unsure, write `@source(untrusted)`.
+have stored what a web page or a model told it. Every function that
+returns a value says both things: `trusted` or `untrusted`, and `public` or `private`
+(`E216`, [ADR-0072](DECISIONS.md)). Neither is a default. When you write a declaration of
+your own and are unsure, write `@source(untrusted, private)`: it claims nothing.
 
 ```portun
 extern python "portun.std.files":
     @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 
-    @source(private)
+    @source(trusted, private)
     def read_trusted_text(path: trusted[str]) -> str
 
 extern python "portun_demo.mail":

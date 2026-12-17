@@ -1325,55 +1325,70 @@ never made here: they go to the maintainers first.
   carries an old declaration is accepted by 0.1.2 as before, and nothing reports it. Users
   must replace the `extern` blocks in their own programs.
 
-## ADR-0072: Every extern result names its trust (proposed)
+## ADR-0072: Every extern result names its trust and its readers
 
-- **Status:** proposed for a later version. Nothing in this ADR is implemented.
+- **Status:** accepted and implemented for 0.2 (on `main`, not released). It was proposed
+  with 0.1.2; the differences from the proposal are listed at the end.
 - **Context:** ADR-0071 fixed two declarations that were trusted because a word was missing.
-  The rule that made the mistake possible is still there: an `extern` function that returns
-  a value and has no `@source(untrusted)` is trusted. Trust is the silent default, and the
-  safe label is the one that has to be written. Every definition a developer writes can
-  repeat the mistake, and a review cannot see a word that is not there.
-- **Proposal:** an `extern` function with a return type other than `None` must carry
-  `@source(...)` with exactly one of `trusted` and `untrusted` (and `private` when it
-  applies). `@source(trusted)` and `@source(trusted, private)` are new spellings of today's
-  default. A function without one is an error:
+  The rule that made the mistake possible was still there: an `extern` function that
+  returned a value and had no `@source(untrusted)` was trusted, and one without `private`
+  was public. The permissive label was the silent default, and the safe one had to be
+  written. Every definition a developer writes can repeat the mistake, and a review cannot
+  see a word that is not there.
+- **Decision:** an `extern` function with a return type other than `None` carries
+  `@source(...)` with exactly one of `trusted` and `untrusted`, and exactly one of `public`
+  and `private`. `trusted` and `public` are new words for what a missing word used to mean.
+  A declaration that lacks a word of either pair is `E216`. There is no default on either
+  axis: an unlabelled result is an error, never a trusted or a public value.
+  - A sink that returns a value needs both words too (`fetch`, `post`, `run`).
+  - A function without a return type, or with `-> None`, needs no `@source`.
+  - Both words of one pair (`trusted, untrusted`) are `E212`.
+  - `public` on a result whose type holds private data (`private[...]`, or a record with
+    such a field) is `E212`: the value would be private whatever the word said. A private
+    return type does not replace the word; the label is read in one place.
+  - The definitions that ship with Portun write both words. `S017` compares as before
+    (a program may say `untrusted` or `private` where the shipped definition does not,
+    never the other way round), and it prints the shipped definition with both words.
+- **The message does not hand out a fix.** It shows the form with both choices open and
+  says what each word claims, the claim-free word first:
 
   ```text
-  error[E215]: extern result without a trust label
-    --> main.portun:9:9
-     |
-   9 |     def read_text(path: trusted[str]) -> str
-     |         ^^^^^^^^^ `read_text` returns a value, but nothing says who can decide it
-     |
-     = help: if anyone but you can decide what it returns (a file, a page, a command, a
-             database, a model, another person):  @source(untrusted)
-     = help: if only you decide it:                @source(trusted)
-     = help: add `private` when the result must not reach a public sink
+  error[E216]: 'read_text' returns a value, and nothing says who decides it or who may read it
+   --> main.portun:2:9
+    |
+  2 |     def read_text(path: trusted[str]) -> str
+    |         ^^^^^^^^^ trusted or untrusted? public or private?
+    |
+    = help: say both above the function:  @source(<trusted or untrusted>, <public or private>)
+    = help: `untrusted` claims nothing: the value cannot reach a trusted parameter until a person or an allow list has checked it
+    = help: `trusted` claims that nobody but you writes what it returns: not a file, a page, a command, a database, a model or another person
+    = help: if you are not the only one who writes what it returns, it is `untrusted`
+    = help: `private` claims nothing: the value cannot reach a public sink
+    = help: `public` claims that anyone may read what it returns
+    = help: if you are not sure that anyone may read it, it is `private`
   ```
 
-  Sinks that return a value need it too (`fetch`, `post`, `run`).
-- **Benefit:** trust becomes a visible claim on one line, which a reviewer, `grep trusted`
-  and a model writing Portun all see. The label table of ADR-0071 could then be read off
-  the definitions, and "when unsure, write untrusted" is the choice the error message puts
-  first.
-- **Cost:** every existing program with an `extern` that returns a value stops checking,
-  including every project created by `portun init` before the change, and every example in
-  the documentation changes. `private` alone (`@source(private)`) would become an error
-  too, which is the commonest declaration of a trusted source today.
-- **Migration:** one release reports the missing label as a warning (`Severity.WARNING`
-  exists and does not stop `portun run`), with the same text, and ships updated `defs/`.
-  The next release makes it an error. `portun fmt` must not add `trusted` on its own: a
-  tool that writes the claim for the developer defeats it. A command that lists every
-  result that is trusted today (`portun check --list-trusted`) would help the review.
-- **A second, smaller check:** report a path that the same program writes with untrusted
-  text (`write_text`, or any local sink with a `trusted[str]` path) and reads with a source
-  declared trusted, when both paths are the same literal. It catches the round trip of
-  ADR-0071 inside one program and gives a precise message, but it is a lint: it does not
-  see a path built at run time or a second program, so it must not be described as closing
-  the hole.
-- **Open questions:** whether `@source(trusted)` on a function that takes untrusted
-  arguments should warn (the result joins the arguments anyway); whether records with
-  `private[...]` fields count as naming confidentiality.
+  No line of it can be pasted as a declaration. `portun fmt` never adds a label. A tool
+  that writes the claim for the developer defeats it.
+- **What this does and does not give.** Trust is a visible claim on one line, which a
+  reviewer, `grep trusted` and a model writing Portun all see. Portun cannot check the
+  claim: `@source(trusted, public)` on a function that reads a web page is believed as the
+  missing word was. The label table of ADR-0071 can now be read off the definitions.
+- **Cost:** every program with an `extern` that returns a value stops checking until its
+  declarations are edited, including every project that `portun init` created before 0.2.
+  There is no release that only warns (decided with the human, as with `S017` in 0.1.3). A
+  program that loads its declarations with `use std.*` or `use demo.*` (ADR-0077) has
+  nothing to edit.
+- **Meaning is unchanged.** `@source(trusted, public)` is what no `@source` was,
+  `@source(trusted, private)` what `@source(private)` was, `@source(untrusted, public)` what
+  `@source(untrusted)` was. No label of a shipped definition changed. The result of a
+  trusted source still joins the labels of its arguments.
+- **Differences from the proposal:** confidentiality is required as well as trust (the
+  proposal left `private` optional); no warning release; the message shows what each word
+  claims and no declaration to copy; `E216`, because `E215` went to ADR-0077. Not done: the
+  lint for a path that one program writes with untrusted text and reads back as trusted,
+  and `portun check --list-trusted` (`grep -n "@source(trusted"` over the project's files
+  and `portun explain std.<name>` give the list today).
 
 ## ADR-0073: A program may not weaken a definition that ships with Portun
 

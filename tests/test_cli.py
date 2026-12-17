@@ -50,6 +50,7 @@ import portun_test_cli_pure as p
 
 extern python "portun_test_cli_ext":
     @sink(local)
+    @source(trusted, public)
     def save(text: str) -> int
 
 print(p.double(save("x")))

@@ -34,7 +34,7 @@ extern python "tools":
     @sink(external)
     def post(url: dest[str]) -> None
 
-    @source(untrusted)
+    @source(untrusted, public)
     def page() -> str
 
 test "posts a page":

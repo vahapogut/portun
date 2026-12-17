@@ -12,7 +12,7 @@ record Triage:
     summary: str
 
 extern python "portun_demo.issues":
-    @source(untrusted)
+    @source(untrusted, public)
     def list_issues() -> list[Issue]
 
     @sink(public, allow_untrusted_control=True)

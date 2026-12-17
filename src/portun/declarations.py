@@ -37,7 +37,24 @@ from portun.resolver import bound_names, comprehension_names
 from portun.runtime.builtins import arity_message
 from portun.source import Source, Span
 
-SOURCE_FLAGS = ("untrusted", "private")
+SOURCE_FLAGS = ("trusted", "untrusted", "public", "private")
+"""The words of ``@source``. A function that returns a value writes one of the first two and
+one of the last two (ADR-0072): neither trust nor publicity is a default that a missing word
+selects."""
+
+SAY_BOTH = "say both above the function:  @source(<trusted or untrusted>, <public or private>)"
+TRUST_HELP = (
+    "`untrusted` claims nothing: the value cannot reach a trusted parameter until a person "
+    "or an allow list has checked it",
+    "`trusted` claims that nobody but you writes what it returns: not a file, a page, a "
+    "command, a database, a model or another person",
+    "if you are not the only one who writes what it returns, it is `untrusted`",
+)
+READER_HELP = (
+    "`private` claims nothing: the value cannot reach a public sink",
+    "`public` claims that anyone may read what it returns",
+    "if you are not sure that anyone may read it, it is `private`",
+)
 
 
 class SinkKind(StrEnum):
@@ -48,7 +65,7 @@ class SinkKind(StrEnum):
 
 
 SINK_OPTIONS = ("allow_untrusted_control", "require_approval")
-_FLAG_HELP = "the flags are `untrusted` and `private`; sources are trusted and public by default"
+_FLAG_HELP = "the flags are `trusted` or `untrusted`, and `public` or `private`"
 
 _RESERVED_FOR_DECLARATIONS = (
     BUILTIN_FUNCTIONS | TYPE_NAMES | QUALIFIERS | NAMESPACE_FUNCTIONS.keys()
@@ -288,7 +305,11 @@ class _DeclarationChecker:
             )
             return
         info = ExternInfo(fn.name, module, fn, [], fn.returns)
-        self._decorators(fn, info)
+        before = len(self.decls.diagnostics)
+        flags = self._decorators(fn, info)
+        if len(self.decls.diagnostics) == before:
+            # One error for one mistake: a decorator that is wrong is reported as that.
+            self._check_result_labels(fn, flags)
         for param in fn.params:
             if param.annotation is None:
                 self._report(
@@ -319,7 +340,53 @@ class _DeclarationChecker:
 
     # ------------------------------------------------------------------ decorators (E212/E213)
 
-    def _decorators(self, fn: A.ExternFunc, info: ExternInfo) -> None:
+    def _check_result_labels(self, fn: A.ExternFunc, flags: dict[str, Span]) -> None:
+        """ADR-0072 (I1, I2): a function that returns a value says who decides the value and
+        who may read it. The checker and the runtime believe these two words, so neither is
+        ever taken from a word that is missing: an unlabelled result is an error, never a
+        trusted or a public one. The help names what each word claims and does not print a
+        declaration to copy; the claim is the developer's to make."""
+        if fn.returns is None or fn.returns.name == "None":
+            return
+        public = flags.get("public")
+        if public is not None and self.decls.type_is_private(fn.returns):
+            self._report(
+                "E212",
+                f"@source says `public`, and the return type `{type_text(fn.returns)}` is private",
+                public,
+            )
+            return
+        no_trust = "trusted" not in flags and "untrusted" not in flags
+        no_reader = "public" not in flags and "private" not in flags
+        if not no_trust and not no_reader:
+            return
+        if no_trust and no_reader:
+            missing, label = (
+                "who decides it or who may read it",
+                ("trusted or untrusted? public or private?"),
+            )
+        elif no_trust:
+            missing, label = "who decides it", "trusted or untrusted?"
+        else:
+            missing, label = "who may read it", "public or private?"
+        help = [SAY_BOTH]
+        help += TRUST_HELP if no_trust else ()
+        help += READER_HELP if no_reader else ()
+        self.decls.diagnostics.append(
+            Diagnostic(
+                code="E216",
+                message=f"'{fn.name}' returns a value, and nothing says {missing}",
+                file=self.source.path,
+                span=fn.name_span,
+                label=label,
+                help=help,
+            )
+        )
+
+    def _decorators(self, fn: A.ExternFunc, info: ExternInfo) -> dict[str, Span]:
+        """Check the decorators of ``fn``; returns the words of its ``@source`` with their
+        positions."""
+        flags: dict[str, Span] = {}
         seen: set[str] = set()
         for decorator in fn.decorators:
             if decorator.name not in ("source", "sink"):
@@ -337,18 +404,21 @@ class _DeclarationChecker:
                 continue
             seen.add(decorator.name)
             if decorator.name == "source":
-                self._source(decorator, info)
+                flags = self._source(decorator, info)
             else:
                 info.sink = self._sink(decorator)
+        return flags
 
-    def _source(self, decorator: A.Decorator, info: ExternInfo) -> None:
+    def _source(self, decorator: A.Decorator, info: ExternInfo) -> dict[str, Span]:
         if decorator.keywords:
             self._report("E212", "@source takes no options", decorator.keywords[0].span)
         if not decorator.args:
             self._report(
-                "E212", "@source needs at least one flag: untrusted or private", decorator.name_span
+                "E212",
+                "@source needs its flags: trusted or untrusted, and public or private",
+                decorator.name_span,
             )
-        flags: set[str] = set()
+        flags: dict[str, Span] = {}
         for arg in decorator.args:
             if not isinstance(arg, A.Name) or arg.id not in SOURCE_FLAGS:
                 self._report(
@@ -360,9 +430,15 @@ class _DeclarationChecker:
             elif arg.id in flags:
                 self._report("E212", f"duplicate @source flag '{arg.id}'", arg.span)
             else:
-                flags.add(arg.id)
+                flags[arg.id] = arg.span
+        for first, second in (("trusted", "untrusted"), ("public", "private")):
+            if first in flags and second in flags:
+                later = max(flags[first], flags[second], key=lambda span: (span.line, span.col))
+                self._report("E212", f"@source says both `{first}` and `{second}`", later)
+        # Fail closed: when both words of a pair are written, the stricter one counts.
         info.source_untrusted = "untrusted" in flags
         info.source_private = "private" in flags
+        return flags
 
     def _sink(self, decorator: A.Decorator) -> SinkInfo | None:
         if not decorator.args:

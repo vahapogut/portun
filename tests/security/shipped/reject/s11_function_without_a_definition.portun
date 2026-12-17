@@ -5,7 +5,7 @@
 extern python "portun_demo.mail":
     def load(path: str) -> None  # expect: S017
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external, allow_untrusted_control=True)

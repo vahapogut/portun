@@ -8,7 +8,7 @@ extern python "portun.std.files":
     @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 
-    @source(private)
+    @source(trusted, private)
     def read_trusted_text(path: trusted[str]) -> str
 
 extern python "portun_demo.mail":

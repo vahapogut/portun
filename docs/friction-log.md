@@ -19,7 +19,7 @@ record PageNotes:
     links: list[str]
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 

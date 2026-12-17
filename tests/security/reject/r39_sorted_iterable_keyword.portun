@@ -9,7 +9,7 @@ extern python "portun_demo.mail":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external, allow_untrusted_control=True)
@@ -21,7 +21,7 @@ extern python "portun.std.shell":
     def run(cmd: str) -> str
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 

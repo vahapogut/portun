@@ -6,7 +6,7 @@ record Email:
     body: str
 
 extern python "portun_demo.mail":
-    @source(untrusted)
+    @source(untrusted, public)
     def read_inbox(limit: int) -> list[Email]  # expect: S017
 
 extern python "portun_demo.issues":

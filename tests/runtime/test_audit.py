@@ -28,7 +28,7 @@ extern python "portun_demo.mail":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external, allow_untrusted_control=True)
@@ -303,7 +303,7 @@ LONG = "bob@example.com"
 FAR = "https://api.example.com/v1/reports/2026/12/quarterly?team=research&part="
 FILES = """\
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 

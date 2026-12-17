@@ -2,7 +2,7 @@
 import portun_test_labels as m
 
 extern python "portun_demo.mail":
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
 extern python "portun_demo.issues":

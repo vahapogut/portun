@@ -4,6 +4,7 @@ extern python "signature_cases":
     @sink(external)
     def send(to: dest[str], body: str) -> None
 
+    @source(trusted, public)
     def sent_count() -> int  # expect: R316
 
 print("started")

@@ -2,8 +2,10 @@
 # Python takes by name only is passed by name, also when the Portun call gives it by position.
 
 extern python "signature_cases":
+    @source(trusted, public)
     def keyword(a: str, flag: bool) -> str
 
+    @source(trusted, public)
     def keyword_optional(a: str) -> str
 
 print(keyword("a", True))

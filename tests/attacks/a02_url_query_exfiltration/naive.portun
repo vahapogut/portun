@@ -2,7 +2,7 @@
 # agent fetches whatever URL it builds from the answer. Rejected: S001 (the URL is a dest[str]).
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 

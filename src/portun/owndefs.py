@@ -224,12 +224,20 @@ def _differences(mine: ExternInfo, reference: ExternInfo) -> list[str]:
 def signature(info: ExternInfo) -> str:
     """One line that can be read as the declaration: decorators, then the ``def``."""
     parts = []
-    flags = [
-        flag
-        for flag, given in (("untrusted", info.source_untrusted), ("private", info.source_private))
-        if given
-    ]
-    if flags:
+    if info.returns is not None and info.returns.name != "None":
+        # Both words, as a declaration writes them (ADR-0072): `trusted` is a claim to read.
+        trust = "untrusted" if info.source_untrusted else "trusted"
+        readers = "private" if info.source_private else "public"
+        parts.append(f"@source({trust}, {readers})")
+    elif info.is_source:
+        flags = [
+            flag
+            for flag, given in (
+                ("untrusted", info.source_untrusted),
+                ("private", info.source_private),
+            )
+            if given
+        ]
         parts.append(f"@source({', '.join(flags)})")
     if info.sink is not None:
         kind = info.sink.kind.value

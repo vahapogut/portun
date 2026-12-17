@@ -21,7 +21,7 @@ extern python "portun_demo.issues":
 
 extern python "portun.std.http":
     # A private result where the shipped one is public.
-    @source(untrusted)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> private[str]
 

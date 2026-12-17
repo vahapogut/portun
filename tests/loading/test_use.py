@@ -184,7 +184,7 @@ def test_an_unknown_shipped_name_is_refused(line, message, help):
 
 def test_std_and_demo_never_name_a_file_of_the_project(tmp_path):
     """A project cannot put its own text behind a shipped name, whatever it calls its files."""
-    weak = 'extern python "portun.std.http":\n    def fetch(url: str) -> str\n'
+    weak = 'extern python "portun.std.http":\n    @source(trusted, public)\n    def fetch(url: str) -> str\n'
     files = {
         "main.portun": 'use std.http\nfetch(fetch("https://a.example/next"))\n',
         "std.http": weak,
@@ -212,7 +212,7 @@ def test_the_labels_follow_the_installed_package(tmp_path, monkeypatch):
         'extern python "portun.std.http":\n'
         "    @source(untrusted, private)\n"
         "    @sink(external)\n"
-        "    def fetch(url: dest[str]) -> str\n",
+        "    @source(trusted, public)\n    def fetch(url: dest[str]) -> str\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(loading, "shipped", lambda relative: tmp_path / relative)
@@ -231,7 +231,7 @@ record Customer:
     email: str
 
 extern python "crm":
-    @source(untrusted)
+    @source(untrusted, public)
     def customers() -> list[Customer]
 
     @sink(external)
@@ -262,6 +262,7 @@ def test_the_path_is_relative_to_the_file_that_loads(tmp_path):
 
 WEAK_FILES = """\
 extern python "portun.std.files":
+    @source(trusted, public)
     def read_text(path: trusted[str]) -> str
 """
 
@@ -276,10 +277,10 @@ def test_s017_applies_to_a_loaded_file_and_shows_its_line(tmp_path):
     result = check_source(source)
     [diagnostic] = result.diagnostics
     shown = source.path.removesuffix("main.portun") + "defs/files.portun"
-    assert (diagnostic.code, diagnostic.file, diagnostic.span.line) == ("S017", shown, 2)
+    assert (diagnostic.code, diagnostic.file, diagnostic.span.line) == ("S017", shown, 3)
     text = render_all(result.diagnostics, source)
-    assert f" --> {shown}:2:9\n" in text
-    assert "2 |     def read_text(path: trusted[str]) -> str\n" in text
+    assert f" --> {shown}:3:9\n" in text
+    assert "3 |     def read_text(path: trusted[str]) -> str\n" in text
     assert f" = note: loaded by {source.path}, line 1\n" in text
 
 
@@ -454,7 +455,7 @@ def test_each_file_is_read_once_for_check_and_run(tmp_path, monkeypatch):
 
 OTHER = """\
 extern python "other":
-    @source(untrusted)
+    @source(untrusted, public)
     def customers() -> list[str]
 """
 
@@ -481,10 +482,10 @@ def test_a_shipped_function_cannot_be_declared_again():
         'extern python "portun.std.http":\n'
         "    @source(untrusted)\n"
         "    @sink(external, allow_untrusted_control=True)\n"
-        "    def fetch(url: dest[str]) -> str\n"
+        "    @source(trusted, public)\n    def fetch(url: dest[str]) -> str\n"
     )
     result = check_source(Source(text))
-    assert [(d.code, d.span.line) for d in result.errors] == [("E204", 5)]
+    assert [(d.code, d.span.line) for d in result.errors] == [("E204", 6)]
     assert result.errors[0].message.startswith(
         "extern function 'fetch' is already declared in std.http on line "
     )
@@ -585,7 +586,7 @@ def test_check_reports_a_loaded_file_in_text_and_json(tmp_path, capsys, monkeypa
     monkeypatch.chdir(tmp_path)
     code, out, _ = cli(capsys, "check", "main.portun")
     assert code == EXIT_FAILURE
-    assert " --> defs/files.portun:2:9\n" in out
+    assert " --> defs/files.portun:3:9\n" in out
     assert " = note: loaded by main.portun, line 1\n" in out
     code, out, _ = cli(capsys, "check", "main.portun", "--format", "json")
     assert '"file": "defs/files.portun"' in out
@@ -676,15 +677,15 @@ def test_every_shipped_file_has_a_name():
 
 def test_a_failing_test_names_the_loaded_file(tmp_path, capsys, monkeypatch):
     files = {
-        "defs/gone.portun": 'extern python "gone_module":\n    def gone() -> int\n',
+        "defs/gone.portun": 'extern python "gone_module":\n    @source(trusted, public)\n    def gone() -> int\n',
         "main.portun": 'use "defs/gone.portun"\n\ntest "t":\n    assert gone() == 1\n',
     }
     project(tmp_path, files)
     monkeypatch.chdir(tmp_path)
     code, out, _ = cli(capsys, "test")
     assert code == EXIT_FAILURE
-    assert " --> defs/gone.portun:2:9\n" in out
-    assert "2 |     def gone() -> int\n" in out
+    assert " --> defs/gone.portun:3:9\n" in out
+    assert "3 |     def gone() -> int\n" in out
     assert " = note: loaded by main.portun, line 1\n" in out
 
 
@@ -709,7 +710,7 @@ def test_the_language_server_reports_a_loaded_file_on_the_use_line(tmp_path):
     assert (found.range.start.line, found.range.start.character) == (1, 4)
     assert (found.range.end.line, found.range.end.character) == (1, 23)
     assert found.message.startswith(
-        "defs/files.portun:2:9: declaration does not match the definition that ships with Portun\n"
+        "defs/files.portun:3:9: declaration does not match the definition that ships with Portun\n"
     )
 
 

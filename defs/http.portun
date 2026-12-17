@@ -3,10 +3,10 @@
 # Everything a server sends back is untrusted: the page, and the status code of a POST too.
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str], data: str) -> int

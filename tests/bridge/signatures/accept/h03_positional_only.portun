@@ -3,8 +3,10 @@
 # names it.
 
 extern python "signature_cases":
+    @source(trusted, public)
     def positional(a: str, b: str) -> str
 
+    @source(trusted, public)
     def mixed(a: str, b: str, c: str) -> str
 
 print(positional("1", "2"))

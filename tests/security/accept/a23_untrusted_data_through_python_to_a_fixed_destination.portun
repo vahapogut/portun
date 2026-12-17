@@ -10,14 +10,14 @@ extern python "portun_demo.mail":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external, allow_untrusted_control=True)
     def send_email(to: dest[str], subject: str, body: str) -> None
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 

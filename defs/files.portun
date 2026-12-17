@@ -12,7 +12,7 @@ extern python "portun.std.files":
     # or a configuration file that is kept with the program. Its result is trusted, so this
     # line is a claim: never use it for a file that the agent, a download or another person
     # can write. A program that calls `write_text` on the same path makes the claim false.
-    @source(private)
+    @source(trusted, private)
     def read_trusted_text(path: trusted[str]) -> str
 
     @sink(local)

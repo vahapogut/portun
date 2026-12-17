@@ -2,6 +2,7 @@
 
 extern python "portun.std.shell":
     @sink(dangerous)
+    @source(trusted, public)
     def run(cmd: str) -> str  # expect: S017
 
 extern python "portun_demo.mail":

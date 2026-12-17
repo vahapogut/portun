@@ -1,6 +1,7 @@
 # Must be rejected: Portun's own code is not an extern module.
 
 extern python "portun.cli":  # expect: S017
+    @source(trusted, public)
     def main(argv: list[str]) -> int
 
 main(["version"])

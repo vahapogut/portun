@@ -28,7 +28,7 @@ extern python "world":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external)
@@ -38,6 +38,7 @@ extern python "world":
     def notify(to: dest[str], text: str) -> None
 
     @sink(public)
+    @source(trusted, public)
     def post(url: trusted[str], data: str) -> int
 
 """

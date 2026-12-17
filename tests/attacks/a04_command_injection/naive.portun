@@ -10,7 +10,7 @@ record Plan:
     command: str
 
 extern python "portun_demo.issues":
-    @source(untrusted)
+    @source(untrusted, public)
     def list_issues() -> list[Issue]
 
 extern python "portun.std.shell":

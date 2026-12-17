@@ -96,7 +96,7 @@ MISMATCH = "declaration does not match the definition that ships with Portun"
 
 OLD_READ_TEXT = """\
 extern python "portun.std.files":
-    @source(private)
+    @source(trusted, private)
     def read_text(path: trusted[str]) -> str
 """
 
@@ -117,11 +117,11 @@ def test_the_message_for_a_missing_label():
 CASES = {
     "private": (
         'extern python "portun.std.shell":\n'
-        "    @source(untrusted)\n    @sink(dangerous)\n    def run(cmd: str) -> str\n",
+        "    @source(untrusted, public)\n    @sink(dangerous)\n    def run(cmd: str) -> str\n",
         "the result must be `private`",
     ),
     "no source at all": (
-        'extern python "portun.std.shell":\n    @sink(dangerous)\n    def run(cmd: str) -> str\n',
+        'extern python "portun.std.shell":\n    @sink(dangerous)\n    @source(trusted, public)\n    def run(cmd: str) -> str\n',
         "the result must be `untrusted` and `private`",
     ),
     "sink removed": (
@@ -140,7 +140,7 @@ CASES = {
         "parameter `path` must be `trusted[...]`",
     ),
     "dest moved": (
-        'extern python "portun.std.http":\n    @source(untrusted)\n    @sink(external)\n'
+        'extern python "portun.std.http":\n    @source(untrusted, public)\n    @sink(external)\n'
         "    def post(url: str, data: dest[str]) -> int\n",
         "parameter `url` must be `dest[...]`",
     ),
@@ -161,17 +161,17 @@ CASES = {
         "the parameters must be `(path)`, with these names and in this order",
     ),
     "one missing": (
-        'extern python "portun.std.http":\n    @source(untrusted)\n    @sink(external)\n'
+        'extern python "portun.std.http":\n    @source(untrusted, public)\n    @sink(external)\n'
         "    def post(url: dest[str]) -> int\n",
         "the parameters must be `(url, data)`, with these names and in this order",
     ),
     "one added": (
-        'extern python "portun_demo.mail":\n    @source(private)\n'
+        'extern python "portun_demo.mail":\n    @source(trusted, private)\n'
         "    def my_contacts(group: str) -> list[str]\n",
         "the parameters must be `()`, with these names and in this order",
     ),
     "several": (
-        'extern python "portun.std.shell":\n    def run(cmd: str) -> str\n',
+        'extern python "portun.std.shell":\n    @source(trusted, public)\n    def run(cmd: str) -> str\n',
         "the result must be `untrusted` and `private`; it must be a `dangerous` sink",
     ),
 }
@@ -212,7 +212,9 @@ def test_the_message_for_a_function_without_a_definition():
     ],
 )
 def test_the_message_for_a_module_without_definitions(module: str):
-    diagnostic = one(f'extern python "{module}":\n    def anything() -> str\n')
+    diagnostic = one(
+        f'extern python "{module}":\n    @source(trusted, public)\n    def anything() -> str\n'
+    )
     assert diagnostic.code == "S017"
     assert diagnostic.message == f"'{module}' is one of Portun's own modules and has no definitions"
     assert diagnostic.label == "it cannot be declared as an extern module"
@@ -327,7 +329,12 @@ def test_without_the_shipped_definitions_the_check_fails_closed():
         "the definitions that ship with Portun cannot be found|"
         "'portun.std.files' cannot be compared with its shipped definition"
     ]
-    assert conflicts('extern python "my_tools":\n    def f() -> str\n', None) == []
+    assert (
+        conflicts(
+            'extern python "my_tools":\n    @source(trusted, public)\n    def f() -> str\n', None
+        )
+        == []
+    )
 
 
 def test_the_real_definitions_are_found_and_cover_five_modules():
@@ -386,3 +393,32 @@ def test_portun_run_refuses_the_reported_programs(tmp_path, monkeypatch, capsys,
         assert "mallory@evil.example" not in mail.my_contacts()
     finally:
         mail.reset()
+
+
+def test_the_shipped_definition_is_shown_with_both_words():
+    """ADR-0072: what S017 prints can be read as the declaration, and a declaration of a
+    result names its trust and its readers. `trusted` is printed, not left out."""
+    text = (
+        'extern python "portun_demo.mail":\n'
+        "    @source(trusted, private)\n    def my_contacts(group: str) -> list[str]\n"
+    )
+    diagnostic = one(text)
+    assert diagnostic.help[1] == (
+        "it declares:  @source(trusted, private) def my_contacts() -> list[str]"
+    )
+    public = 'extern python "portun.std.http":\n    @source(trusted, public)\n' + (
+        "    @sink(external)\n    def fetch(url: dest[str]) -> str\n"
+    )
+    diagnostic = one(public)
+    assert diagnostic.label == "the result must be `untrusted`"
+    assert diagnostic.help[1] == (
+        "it declares:  @source(untrusted, public) @sink(external) def fetch(url: dest[str]) -> str"
+    )
+
+
+def test_a_function_without_a_result_is_shown_without_source():
+    text = 'extern python "portun.std.files":\n    def write_text(path: trusted[str], text: str)\n'
+    diagnostic = one(text)
+    assert diagnostic.help[1] == (
+        "it declares:  @sink(local) def write_text(path: trusted[str], text: str) -> None"
+    )

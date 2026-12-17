@@ -11,7 +11,7 @@ functions and never get tools.
 ## 1. The rule
 
 A value is `trusted` or `untrusted`, and `public` or `private`. Anything that comes from an
-`@source(untrusted)` function, and everything computed from it, is untrusted, including the
+`@source(untrusted, ...)` function, and everything computed from it, is untrusted, including the
 answer of a model that read it. Untrusted values may go into content (an email body, a
 summary). They may **not**:
 
@@ -154,7 +154,7 @@ record Customer:
     email: str
 
 extern python "crm":
-    @source(untrusted)
+    @source(untrusted, public)
     def customers() -> list[Customer]
 
     @source(untrusted, private)
@@ -164,12 +164,13 @@ extern python "crm":
     def notify(to: dest[str], text: str) -> None
 ```
 
-- Without `untrusted`, a result is trusted: a claim that only you decide what the function
-  returns. Files, databases, caches, command output and pages are untrusted, also when the
-  agent wrote them itself in an earlier run. `read_trusted_text` (`@source(private)`) is
-  only for a file that only you write.
-- A result always joins the labels of the arguments; `@source(untrusted)`,
-  `@source(private)` or `@source(untrusted, private)` adds those labels.
+- A function that returns a value writes both words: `trusted` or `untrusted`, and
+  `public` or `private`. Neither has a default; a missing word is `E216`.
+- `trusted` claims that nobody but you writes what the function returns. Files, databases,
+  caches, command output and pages are `untrusted`, also when the agent wrote them itself
+  in an earlier run. `public` claims that anyone may read it. When unsure:
+  `@source(untrusted, private)`, which claims nothing.
+- A result always joins the labels of the arguments with those of its `@source`.
 - `@sink(kind)` marks a function with effects. Kinds: `local` (this machine: files),
   `external` (leaves the machine: email, HTTP; needs exactly one `dest[...]` parameter),
   `public` (anyone can read it: never receives private data), `dangerous` (commands, code:
@@ -410,6 +411,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `E205` | do not reuse the name of a record, extern function or `llm`/`human`/`allowlist` |
 | `E208` | wrong arguments: records take keyword arguments only, give every field |
 | `E214` | `llm.script` and `human.script` only work inside a `test` block |
+| `E216` | an extern result needs both words: `@source(untrusted, private)` unless you can claim more |
 | `R313` | no model is configured: set `[llm]` or pass `--llm-fixture`, or script it in a test |
 | `R314` | a person denied an approval; use `human.confirm` when "no" should not stop the program |
 | `R318` | the model's answer never matched the record: loosen the field types or improve the instructions |

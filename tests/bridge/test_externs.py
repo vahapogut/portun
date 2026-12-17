@@ -92,19 +92,28 @@ record Point:
     y: int
 
 extern python "{module}":
+    @source(trusted, public)
     def as_dict() -> Point
+    @source(trusted, public)
     def as_dataclass() -> Point
+    @source(trusted, public)
     def as_object() -> Point
+    @source(trusted, public)
     def points() -> list[Point]
+    @source(trusted, public)
     def missing_field() -> Point
+    @source(trusted, public)
     def wrong_type() -> int
     @sink(local)
+    @source(trusted, public)
     def store(p: Point, tags: list[str]) -> int
     def fail() -> None
     def leave() -> None
     @sink(local)
     def write(path: str) -> None
+    @source(trusted, public)
     def greet(name: str, greeting: str = "Hello") -> str
+    @source(trusted, public)
     def scale(x: int, factor: int = -2) -> int
 
 """
@@ -192,7 +201,8 @@ def test_missing_functions_are_r316(module, call, message):
     be loaded cannot be compared with its declaration."""
     name = call.removesuffix("()")
     declared = HEADER.replace(
-        "    def fail() -> None\n", f"    def fail() -> None\n    def {name}() -> int\n"
+        "    def fail() -> None\n",
+        f"    def fail() -> None\n    @source(trusted, public)\n    def {name}() -> int\n",
     )
     out = io.StringIO()
     source = Source(
@@ -206,7 +216,7 @@ def test_missing_functions_are_r316(module, call, message):
 
 
 def test_a_missing_module_is_r316(tmp_path):
-    text = 'extern python "portun_test_nowhere":\n    def f() -> int\n\nprint("started")\nn = f()\n'
+    text = 'extern python "portun_test_nowhere":\n    @source(trusted, public)\n    def f() -> int\n\nprint("started")\nn = f()\n'
     result = run_source(
         Source(text, path="main.portun"),
         stdout=io.StringIO(),

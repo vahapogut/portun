@@ -14,18 +14,18 @@ extern python "portun.std.files":
     @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 
-    @source(private)
+    @source(trusted, private)
     def read_trusted_text(path: trusted[str]) -> str
 
     @sink(local)
     def write_text(path: trusted[str], text: str) -> None
 
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 
@@ -38,14 +38,14 @@ extern python "portun_demo.mail":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external, allow_untrusted_control=True)
     def send_email(to: dest[str], subject: str, body: str) -> None
 
 extern python "portun_demo.issues":
-    @source(untrusted)
+    @source(untrusted, public)
     def list_issues() -> list[Issue]
 
     @sink(public)

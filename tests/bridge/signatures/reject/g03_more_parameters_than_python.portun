@@ -1,6 +1,7 @@
 # Must not start: Python has `search(query, limit=10)`; there is no `page`.
 
 extern python "signature_cases":
+    @source(trusted, public)
     def search(query: str, limit: int, page: int) -> str  # expect: S018
 
 print("started")

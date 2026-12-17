@@ -314,7 +314,7 @@ earlier, with ``S017`` (tests/security/test_shipped_conflicts.py)."""
 CONFLICT = "sources and sinks are declared in a module that is also a pure module"
 SOURCES = """\
 extern python "acme.mail":
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
 """

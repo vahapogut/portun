@@ -13,7 +13,7 @@ record Triage:
     category: str
 
 extern python "portun_demo.issues":
-    @source(untrusted)
+    @source(untrusted, public)
     def list_issues() -> list[Issue]
 
     # Posting while looping over untrusted issues is allowed: every comment needs an issue id

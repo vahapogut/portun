@@ -230,11 +230,11 @@ type name, qualifier or namespace is `E205`. See [Records](#records) for their v
 
 ```portun
 extern python "portun.std.http":
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted)
+    @source(untrusted, public)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 
@@ -260,7 +260,7 @@ extern python "portun.std.files":
 
 | Decorator | Meaning |
 |---|---|
-| `@source(untrusted)`, `@source(private)`, `@source(untrusted, private)` | the result carries this label (sources are trusted and public unless a flag says otherwise). Leaving `untrusted` out is a claim that only the developer decides what the function returns: whatever is read back from a file, a database, a cache or a command is untrusted ([ADR-0071](DECISIONS.md)) |
+| `@source(<trusted or untrusted>, <public or private>)` | the result carries this label. A function that returns a value writes one word of each pair; neither has a default, and a missing word is `E216` ([ADR-0072](DECISIONS.md)). `trusted` is a claim that only the developer decides what the function returns: whatever is read back from a file, a database, a cache or a command is untrusted ([ADR-0071](DECISIONS.md)). `public` is a claim that anyone may read it; it cannot be written on a result whose type holds `private[...]` (`E212`). A function without a return type, or with `-> None`, needs no `@source` |
 | `@sink(kind)` | the function has an effect; `kind` is `local`, `external`, `public` or `dangerous` |
 | `@sink(kind, allow_untrusted_control=True)` | may be called under untrusted control flow (the default for `local`; never allowed for `dangerous`) |
 | `@sink(kind, require_approval=True)` | a person must approve every call (always on for `dangerous`) |
@@ -579,7 +579,7 @@ label for all its items.
 |---|---|
 | literals and values built only from them | `(trusted, public)` |
 | result of a `@source(...)` extern | the declared flags, joined with the labels of the arguments |
-| result of an extern without `@source` | the join of the arguments; private if the return type contains `private[...]` or a record with a `private[...]` field |
+| result of a `@source(trusted, ...)` extern | the join of the arguments: a trusted function of an untrusted argument returns an untrusted value |
 | a record with a `private[...]` field | private as a whole |
 | operators, built-ins, methods, f-strings | the join of their operands |
 | `container[index]` | the join of the container and the index |
@@ -706,7 +706,7 @@ The data-pc of a branch reaches the variables assigned in it:
 
 ```portun
 extern python "tracker":
-    @source(untrusted)
+    @source(untrusted, public)
     def open_issue_titles() -> list[str]
 
 extern python "portun.std.shell":
@@ -805,7 +805,7 @@ extern python "portun_demo.mail":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
     @sink(external, allow_untrusted_control=True)
@@ -1168,19 +1168,19 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E209`](errors/E209.md) | name cannot be used as a value | [`E211`](errors/E211.md) | undeclared function |
 | [`E212`](errors/E212.md) | invalid decorator | [`E213`](errors/E213.md) | invalid sink declaration |
 | [`E214`](errors/E214.md) | only allowed in a test | [`E215`](errors/E215.md) | cannot load declarations |
-| [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter | [`S002`](errors/S002.md) | private value reaches a public sink |
-| [`S003`](errors/S003.md) | sink called under untrusted control flow | [`S010`](errors/S010.md) | undeclared Python module |
-| [`S011`](errors/S011.md) | blocked operation in a pure Python module | [`S012`](errors/S012.md) | allowlist options are not trusted |
-| [`S013`](errors/S013.md) | approval reason is not trusted | [`S014`](errors/S014.md) | program too complex to check |
-| [`S015`](errors/S015.md) | module with sources or sinks declared as pure | [`S016`](errors/S016.md) | value assembled from several allow list choices |
-| [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun | [`S018`](errors/S018.md) | extern declaration does not match the Python function |
-| [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
-| [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
-| [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
-| [`R307`](errors/R307.md) | assertion failed | [`R308`](errors/R308.md) | recursion too deep |
-| [`R309`](errors/R309.md) | invalid value | [`R310`](errors/R310.md) | unknown attribute or method |
-| [`R311`](errors/R311.md) | wrong arguments | [`R312`](errors/R312.md) | cannot modify this value |
-| [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
-| [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
-| [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
-| [`R319`](errors/R319.md) | LLM call failed |  |  |
+| [`E216`](errors/E216.md) | extern result without its labels | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter |
+| [`S002`](errors/S002.md) | private value reaches a public sink | [`S003`](errors/S003.md) | sink called under untrusted control flow |
+| [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
+| [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
+| [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
+| [`S016`](errors/S016.md) | value assembled from several allow list choices | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun |
+| [`S018`](errors/S018.md) | extern declaration does not match the Python function | [`R301`](errors/R301.md) | missing record field |
+| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
+| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
+| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
+| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
+| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
+| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
+| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
+| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
+| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |

@@ -10,7 +10,7 @@ record Triage:
     category: str
 
 extern python "portun_demo.issues":
-    @source(untrusted)
+    @source(untrusted, public)
     def list_issues() -> list[Issue]
 
     # Each comment needs a person to approve the issue it goes to, so posting while

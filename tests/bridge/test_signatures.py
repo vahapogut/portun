@@ -132,7 +132,8 @@ def stopped(text: str):
 
 
 def declare(signature: str) -> str:
-    return f'extern python "{MODULE}":\n    def {signature}\n\nprint("started")\n'
+    labels = "    @source(untrusted, private)\n"
+    return f'extern python "{MODULE}":\n{labels}    def {signature}\n\nprint("started")\n'
 
 
 NAMES = "use the names of the Python function in the declaration, in its order"
@@ -205,7 +206,7 @@ def test_the_message_says_what_python_takes(cases, name: str):
     diagnostic = stopped(declare(signature))
     assert diagnostic.label == label
     assert diagnostic.help == [help_line]
-    assert (diagnostic.span.line, diagnostic.span.col) == (2, 9)
+    assert (diagnostic.span.line, diagnostic.span.col) == (3, 9)
 
 
 def test_portun_check_does_not_import_extern_modules(cases):

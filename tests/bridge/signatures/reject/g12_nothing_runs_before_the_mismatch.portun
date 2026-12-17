@@ -5,6 +5,7 @@ extern python "signature_cases":
     @sink(external)
     def send(to: dest[str], body: str) -> None
 
+    @source(trusted, public)
     def search(q: str) -> str  # expect: S018
 
 print("started")

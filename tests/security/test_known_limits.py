@@ -65,7 +65,7 @@ def test_a_runtime_error_decided_by_untrusted_data_is_not_tracked(statement: str
 # runtime error that private data decides is not, so SECURITY.md lists it as a side channel.
 CONTACTS = """\
 extern python "portun_demo.mail":
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> list[str]
 
 extern python "portun_demo.issues":

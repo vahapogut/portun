@@ -21,26 +21,27 @@ CASES = [
         8,
     ),
     (
-        M + "    def f() -> int\n    def f() -> int\n",
+        M
+        + "    @source(trusted, public)\n    def f() -> int\n    @source(trusted, public)\n    def f() -> int\n",
         "E204",
-        "extern function 'f' is already declared on line 2",
-        3,
+        "extern function 'f' is already declared on line 3",
+        5,
         9,
     ),
     ("record A:\n    x: int\n    x: str\n", "E204", "duplicate field 'x' in record 'A'", 3, 5),
     (
-        "record f:\n    x: int\n" + M + "    def f() -> int\n",
+        "record f:\n    x: int\n" + M + "    @source(trusted, public)\n    def f() -> int\n",
         "E204",
         "'f' is already declared as a record on line 1",
-        4,
+        5,
         9,
     ),
     # E205: declared and reserved names cannot be rebound
     (
-        M + "    def f() -> int\nf = 1\n",
+        M + "    @source(trusted, public)\n    def f() -> int\nf = 1\n",
         "E205",
         "'f' is an extern function and cannot be redefined",
-        3,
+        4,
         1,
     ),
     (
@@ -132,10 +133,10 @@ CASES = [
         10,
     ),
     (
-        M + "    def f() -> dest[str]\n",
+        M + "    @source(trusted, public)\n    def f() -> dest[str]\n",
         "E206",
         "`dest[...]` is only allowed on a parameter of an `external` sink",
-        2,
+        3,
         16,
     ),
     (
@@ -161,10 +162,10 @@ CASES = [
         10,
     ),
     (
-        M + "    def f(x) -> int\n",
+        M + "    @source(trusted, public)\n    def f(x) -> int\n",
         "E206",
         "parameter 'x' of extern function 'f' needs a type",
-        2,
+        3,
         11,
     ),
     # E207: unknown record fields
@@ -179,31 +180,31 @@ CASES = [
         5,
     ),
     (
-        M + "    def f(a: int, b: int) -> int\nf(1, 2, 3)\n",
+        M + "    @source(trusted, public)\n    def f(a: int, b: int) -> int\nf(1, 2, 3)\n",
         "E208",
         "f() takes 2 arguments but 3 were given",
-        3,
+        4,
         1,
     ),
     (
-        M + "    def f(a: int, b: int = 1) -> int\nf()\n",
+        M + "    @source(trusted, public)\n    def f(a: int, b: int = 1) -> int\nf()\n",
         "E208",
         "f() missing required argument 'a'",
-        3,
+        4,
         1,
     ),
     (
-        M + "    def f(a: int) -> int\nf(1, a=2)\n",
+        M + "    @source(trusted, public)\n    def f(a: int) -> int\nf(1, a=2)\n",
         "E208",
         "f() got multiple values for argument 'a'",
-        3,
+        4,
         1,
     ),
     (
-        M + "    def f(a: int) -> int\nf(b=2)\n",
+        M + "    @source(trusted, public)\n    def f(a: int) -> int\nf(b=2)\n",
         "E208",
         "f() got an unexpected keyword argument 'b'",
-        3,
+        4,
         1,
     ),
     ("llm.ask()\n", "E208", "llm.ask() missing required argument 'prompt'", 1, 1),
@@ -224,17 +225,17 @@ CASES = [
         5,
     ),
     (
-        M + "    def f() -> int\ng = f\n",
+        M + "    @source(trusted, public)\n    def f() -> int\ng = f\n",
         "E209",
         "extern function 'f' can only be called directly",
-        3,
+        4,
         5,
     ),
     (
-        M + "    def f() -> int\nprint(f)\n",
+        M + "    @source(trusted, public)\n    def f() -> int\nprint(f)\n",
         "E209",
         "extern function 'f' can only be called directly",
-        3,
+        4,
         7,
     ),
     (
@@ -249,23 +250,29 @@ CASES = [
     # E211: calls to functions that are not declared
     ("sendmail('x')\n", "E211", "function 'sendmail' is not declared", 1, 1),
     # E212: decorators
-    (M + "    @trusted\n    def f() -> int\n", "E212", "unknown decorator '@trusted'", 2, 6),
     (
-        M + "    @source\n    def f() -> int\n",
+        M + "    @trusted\n    @source(trusted, public)\n    def f() -> int\n",
         "E212",
-        "@source needs at least one flag: untrusted or private",
+        "unknown decorator '@trusted'",
         2,
         6,
     ),
     (
-        M + "    @source(trusted)\n    def f() -> int\n",
+        M + "    @source\n    def f() -> int\n",
         "E212",
-        "unknown @source flag 'trusted'",
+        "@source needs its flags: trusted or untrusted, and public or private",
+        2,
+        6,
+    ),
+    (
+        M + "    @source(safe)\n    def f() -> int\n",
+        "E212",
+        "unknown @source flag 'safe'",
         2,
         13,
     ),
     (
-        M + "    @source(untrusted, untrusted)\n    def f() -> int\n",
+        M + "    @source(untrusted, untrusted, public)\n    def f() -> int\n",
         "E212",
         "duplicate @source flag 'untrusted'",
         2,
@@ -279,7 +286,7 @@ CASES = [
         24,
     ),
     (
-        M + "    @source(untrusted)\n    @source(private)\n    def f() -> int\n",
+        M + "    @source(untrusted, public)\n    @source(private)\n    def f() -> int\n",
         "E212",
         "duplicate decorator '@source'",
         3,
@@ -380,8 +387,8 @@ HELP_CASES = [
     ("def send(x):\n    return x\nsnd('x')\n", ["did you mean `send`?"]),
     ("sendmail('x')\n", ["declare it in an `extern python` block or define it with `def`"]),
     (
-        M + "    @source(trusted)\n    def f() -> int\n",
-        ["the flags are `untrusted` and `private`; sources are trusted and public by default"],
+        M + "    @source(safe)\n    def f() -> int\n",
+        ["the flags are `trusted` or `untrusted`, and `public` or `private`"],
     ),
     (
         M + "    @sink(remote)\n    def f(x: str) -> None\n",
@@ -417,20 +424,21 @@ extern python "office.mail":
     @source(untrusted, private)
     def read_inbox(limit: int = 10) -> list[Email]
 
-    @source(private)
+    @source(trusted, private)
     def my_contacts() -> private[list[str]]
 
     @sink(external, allow_untrusted_control=True)
     def send_email(to: dest[str], subject: str, body: str) -> None
 
     @sink(dangerous)
+    @source(trusted, public)
     def run(cmd: str) -> str
 
     @sink(local, require_approval=True)
     def log(text: str)
 
     @sink(external)
-    @source(untrusted)
+    @source(untrusted, public)
     def fetch(url: dest[str]) -> str
 
 def notify(to: trusted[str], items: list[str] = []) -> None:

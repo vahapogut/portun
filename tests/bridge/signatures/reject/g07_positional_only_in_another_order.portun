@@ -2,6 +2,7 @@
 # in the declared order, so the declared order must be Python's.
 
 extern python "signature_cases":
+    @source(trusted, public)
     def positional(b: str, a: str) -> str  # expect: S018
 
 print("started")

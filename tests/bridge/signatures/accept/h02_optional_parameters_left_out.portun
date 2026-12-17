@@ -2,6 +2,7 @@
 # of the declaration; Python's default is then used.
 
 extern python "signature_cases":
+    @source(trusted, public)
     def search(query: str) -> str
 
 print(search("portun"))

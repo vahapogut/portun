@@ -26,7 +26,7 @@ record PageNotes:
 
 # This agent's own Python module (notes_store.py, next to this file).
 extern python "notes_store":
-    @source(untrusted)
+    @source(untrusted, public)
     def exists(path: trusted[str]) -> bool
 
 TOPIC = "Defenses against prompt injection in LLM agents"

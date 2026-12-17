@@ -20,7 +20,7 @@ protects two things:
 
 | Trusted | Untrusted |
 |---|---|
-| Portun source code, written or reviewed by the developer | everything returned by a function marked `@source(untrusted)` |
+| Portun source code, written or reviewed by the developer | everything returned by a function marked `untrusted` in its `@source` |
 | literals written in the source | everything computed from an untrusted value |
 | the `extern` declarations and the Python modules behind them | the answer of a model whose input contained untrusted data |
 | `portun.toml` and the pure modules it declares | |

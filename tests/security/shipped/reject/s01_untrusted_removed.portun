@@ -2,7 +2,7 @@
 # The shipped `read_text` is untrusted; without the word, a file gives trusted text.
 
 extern python "portun.std.files":
-    @source(private)
+    @source(trusted, private)
     def read_text(path: trusted[str]) -> str  # expect: S017
 
 extern python "portun_demo.mail":

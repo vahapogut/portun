@@ -2,6 +2,7 @@
 # order than Python does.
 
 extern python "signature_cases":
+    @source(trusted, public)
     def keyword(flag: bool, a: str) -> str  # expect: S018
 
 print("started")
