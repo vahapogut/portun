@@ -70,6 +70,24 @@ def read_program(path: str | Path) -> Source:
     return source
 
 
+def used_files(path: Path) -> set[Path]:
+    """The project files that the program at ``path`` names with ``use``, resolved. Only to
+    say what a check covered: nothing is refused here, and a program that cannot be read
+    or parsed names none."""
+    try:
+        module = parse(Source.from_file(path))
+    except (OSError, UnicodeDecodeError, PortunSyntaxError):
+        return set()
+    found = set()
+    for stmt in module.body:
+        if isinstance(stmt, A.Use) and stmt.namespace is None:
+            try:
+                found.add((path.parent / stmt.target).resolve())
+            except (OSError, ValueError):
+                continue
+    return found
+
+
 def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8-sig")
 

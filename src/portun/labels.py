@@ -8,7 +8,8 @@ A label has four parts:
   diagnostics and audit logs; it never changes a decision.
 
 * **choice**: how the value depends on the choices that ``allowlist.match`` lets untrusted
-  data make (ADR-0067), ``none`` ⊑ ``picked`` ⊑ ``derived`` ⊑ ``assembled``.
+  data make (ADR-0067, ADR-0079), ``none`` ⊑ ``picked`` ⊑ ``derived`` ⊑ ``several`` ⊑
+  ``assembled``.
 
 ``join`` (``|``) takes the higher integrity, the higher confidentiality, the higher choice
 level and the union of the provenance. Literals are ``(trusted, public)``, the bottom of the
@@ -23,6 +24,10 @@ many values that no list holds, so the level records what a value can be:
 * ``picked``: one of the whole values of the program (an option, a constant), selected by
   picks;
 * ``derived``: computed from one such value;
+* ``several``: the list that ``allowlist.filter`` returns: each item is one pick, and the
+  list as a whole is several (ADR-0079). One item taken out of it is ``derived``; anything
+  else done with it is ``assembled``. A parameter that needs a trusted value refuses the
+  list itself (``S016``);
 * ``assembled``: may combine several picks. A parameter that needs a trusted value refuses it
   (``S016``).
 
@@ -30,7 +35,9 @@ Three operations move it, and the checker and the runtime use the same three (I8
 
 * ``join`` for alternatives and for the labels of decisions: the higher level;
 * :func:`combine` for the operands of one operation: one operand that depends on a pick gives
-  at least ``derived``, two give ``assembled``;
+  at least ``derived``, two give ``assembled``, and so does one that is ``several``;
+* :meth:`Label.one` for the container an item is taken out of: a ``several`` list counts as
+  one pick there, and only there;
 * :meth:`Label.stored` for a value kept, returned or selected under a decision: when the
   decision depends on a pick, a constant becomes ``picked`` and a ``derived`` value becomes
   ``assembled``, because it now depends on the pick it came from and on the one that decided.
@@ -57,7 +64,8 @@ class Choice(IntEnum):
     NONE = 0
     PICKED = 1
     DERIVED = 2
-    ASSEMBLED = 3
+    SEVERAL = 3
+    ASSEMBLED = 4
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -83,7 +91,20 @@ class Label:
 
     @property
     def assembled(self) -> bool:
-        return self.choice is Choice.ASSEMBLED
+        """More than one pick may be in the value: it was put together from picks, or it is
+        the whole list of an ``allowlist.filter`` (``S016`` where a trusted value is
+        needed)."""
+        return self.choice >= Choice.SEVERAL
+
+    def one(self) -> Label:
+        """This label for the operation that takes **one item** out of the value: a loop
+        variable, ``xs[0]``, the variable of a comprehension (ADR-0079).
+
+        The list of ``allowlist.filter`` is ``several`` picks as a whole and one pick per
+        item, so there it counts as one (``derived``, like a part of any picked value).
+        Every other level is unchanged, and so is every other operation on the list:
+        joining it, slicing it, sorting it or counting it is ``assembled``."""
+        return self.with_choice(Choice.DERIVED) if self.choice is Choice.SEVERAL else self
 
     @property
     def untrusted(self) -> bool:
@@ -193,7 +214,8 @@ def combine(labels: Iterable[Label]) -> Label:
 
     Integrity, confidentiality and provenance join. The result of an operation is no longer
     one of the whole values: with one operand that depends on a pick it is at least
-    ``derived``, and with two it is ``assembled``, whatever the operands were."""
+    ``derived``, and with two it is ``assembled``, whatever the operands were. An operand
+    that is ``several`` picks already (ADR-0079) gives ``assembled`` on its own."""
     result = BOTTOM
     influenced = 0
     highest = Choice.NONE
@@ -204,5 +226,6 @@ def combine(labels: Iterable[Label]) -> Label:
             highest = max(highest, label.choice)
     if influenced == 0:
         return result
-    choice = Choice.ASSEMBLED if influenced > 1 else max(highest, Choice.DERIVED)
+    several = influenced > 1 or highest >= Choice.SEVERAL
+    choice = Choice.ASSEMBLED if several else max(highest, Choice.DERIVED)
     return result.with_choice(choice)

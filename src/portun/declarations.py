@@ -26,6 +26,7 @@ from enum import StrEnum
 
 from portun import ast as A
 from portun.diagnostics import Diagnostic
+from portun.labels import TOP, Label
 from portun.names import (
     BUILTIN_FUNCTIONS,
     NAMESPACE_FUNCTIONS,
@@ -70,10 +71,13 @@ _FLAG_HELP = "the flags are `trusted` or `untrusted`, and `public` or `private`"
 _RESERVED_FOR_DECLARATIONS = (
     BUILTIN_FUNCTIONS | TYPE_NAMES | QUALIFIERS | NAMESPACE_FUNCTIONS.keys()
 )
+FILTER_LIMIT = "the limit of allowlist.filter() must be a whole number, 1 or more"
+
 _NAMESPACE_EXAMPLES = {
     "llm": "llm.ask(...)",
     "human": "human.approve(...)",
     "allowlist": "allowlist.match(...)",
+    "extern": "extern.script(...)",
 }
 
 
@@ -141,6 +145,11 @@ class Declarations:
     records: dict[str, RecordInfo] = field(default_factory=dict)
     externs: dict[str, ExternInfo] = field(default_factory=dict)
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    scripted: dict[str, Label] = field(default_factory=dict)
+    """The extern functions that an ``extern.script`` of this program names (ADR-0080),
+    each with the label of its scripted answers: which answer a call gets depends on every
+    call of that function before it (ADR-0059). The label analysis fills the labels in;
+    until it has run they are ``TOP``, so a program that was not analysed fails closed."""
 
     def type_is_private(
         self, annotation: A.TypeExpr | None, _seen: frozenset[str] = frozenset()
@@ -747,6 +756,9 @@ class _DeclarationChecker:
         if name in TEST_FUNCTIONS:
             self._script_call(call, name, functions[attr])
             return
+        if name == "allowlist.filter":
+            self._filter_call(call, self._arguments(call, name, functions[attr]))
+            return
         if name != "llm.extract":
             self._arguments(call, name, functions[attr])
             return
@@ -759,6 +771,28 @@ class _DeclarationChecker:
             self._report(
                 "E208", "llm.extract() needs a record type as its second argument", record_arg.span
             )
+
+    def _filter_call(self, call: A.Call, mapping: dict[str, A.Expr]) -> None:
+        """ADR-0079: how many options an untrusted list may name is written at the call,
+        by name, so a reader sees how many requests or messages the line can cause."""
+        limit = mapping.get("limit")
+        if limit is None:
+            return
+        if len(call.args) > 2:
+            span = limit.span
+            line = self.source.of(span).line_text(span.line)
+            text = line[span.col - 1 : span.end_col - 1] if span.end_line == span.line else "N"
+            self._report(
+                "E208", f"allowlist.filter() takes `limit` by keyword: limit={text}", limit.span
+            )
+            return
+        value: object = limit
+        if isinstance(limit, A.UnaryOp) and limit.op == "-":
+            inner = limit.operand
+            if isinstance(inner, A.Constant) and type(inner.value) in (int, float):
+                value = A.Constant(span=limit.span, value=-inner.value)
+        if isinstance(value, A.Constant) and not (type(value.value) is int and value.value >= 1):
+            self._report("E208", FILTER_LIMIT, limit.span)
 
     def _script_call(self, call: A.Call, name: str, params: Sequence[tuple[str, bool]]) -> None:
         """``llm.script`` and ``human.script`` replace the model or the person with fixed
@@ -773,6 +807,9 @@ class _DeclarationChecker:
                 call.func.span,
                 help=['script the answers inside a `test "...":` block'],
             )
+        if name == "extern.script":
+            self._extern_script(call, params)
+            return
         answers = self._arguments(call, name, params).get("answers")
         if answers is None:
             return
@@ -790,12 +827,70 @@ class _DeclarationChecker:
                 help=['write each answer out, for example llm.script(["text", Record(field="x")])'],
             )
 
+    def _extern_script(self, call: A.Call, params: Sequence[tuple[str, bool]]) -> None:
+        """``extern.script(function, answers)`` (ADR-0080): the function is named, so the
+        checker knows which calls take scripted answers, and the answers are literals, so
+        an answer has the label of the declaration and nothing else (``E208``)."""
+        mapping, error = match_call("extern.script", params, call)
+        if error is not None:
+            self._report("E208", error, call.span)
+        function, answers = mapping.get("function"), mapping.get("answers")
+        for arg in (*call.args, *(k.value for k in call.keywords)):
+            if arg is not function:
+                self._use(arg)
+        if function is None:
+            return
+        info = None
+        if isinstance(function, A.Name) and function.id not in self._rebound:
+            info = self.decls.externs.get(function.id)
+        if info is None:
+            self._report(
+                "E208",
+                "the first argument of extern.script() is the name of a declared extern function",
+                function.span,
+            )
+            return
+        self.decls.scripted.setdefault(info.name, TOP)
+        if info.returns is None or info.returns.name == "None":
+            if answers is not None:
+                self._report(
+                    "E208",
+                    f"{info.name}() returns nothing: write extern.script({info.name})",
+                    answers.span,
+                )
+        elif answers is None:
+            self._report(
+                "E208",
+                f"{info.name}() returns a value: give one answer for each call, "
+                f"extern.script({info.name}, [...])",
+                call.span,
+            )
+        elif not (
+            isinstance(answers, A.ListExpr)
+            and all(_literal(elt, self.decls.records) for elt in answers.elts)
+        ):
+            self._report(
+                "E208",
+                "the answers to extern.script() must be a list of literal values",
+                answers.span,
+                help=[f'write each answer out, for example extern.script({info.name}, ["text"])'],
+            )
+
     def _unknown_namespace_function(self, node: A.Attribute, ns: str, attr: str) -> None:
         options = [
             f"{ns}.{name}"
             for name in NAMESPACE_FUNCTIONS[ns]
             if f"{ns}.{name}" not in TEST_FUNCTIONS
         ]
+        if not options:  # `extern` only has what a test may call
+            only = " and ".join(f"`{ns}.{name}`" for name in NAMESPACE_FUNCTIONS[ns])
+            self._report(
+                "E209",
+                f"unknown function `{ns}.{attr}`",
+                node.span,
+                help=[f"the only function is {only}, in a test"],
+            )
+            return
         hint = suggest(f"{ns}.{attr}", options) or [
             "the functions are " + " and ".join(f"`{option}`" for option in options)
         ]

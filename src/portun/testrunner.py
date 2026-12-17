@@ -8,16 +8,19 @@ was checked (:mod:`portun.testblocks`) in a fresh interpreter with fresh service
 The services of a test (:func:`services_for_tests`) are safe by default: the model is a fake that
 only answers what ``llm.script`` queued, the person is a fake that only approves what
 ``human.script`` queued and denies everything else, and the audit log stays in memory. Extern
-modules are imported normally and keep their state from one test to the next.
+modules are imported normally and keep their state from one test to the next; a function
+that ``extern.script`` names is not called at all (:class:`TestExterns`, ADR-0080).
 """
 
 from __future__ import annotations
 
 import io
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from portun.declarations import Declarations, SinkKind
 from portun.diagnostics import Diagnostic
 from portun.driver import STOPPING_ERRORS, CheckResult, TestCase, check_source
 from portun.errors import PortunError
@@ -30,6 +33,7 @@ from portun.runtime.externs import ExternResolver, NoExterns
 from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, ScriptedLLM
 from portun.runtime.python_bridge import PureModules
+from portun.runtime.values import Fault
 from portun.source import Source
 
 _SCRIPT_HELP = ["script the answers at the start of the test: llm.script([...])"]
@@ -64,6 +68,84 @@ class TestApprovals(Scripted):
         self._answers.extend(answers)
 
 
+class TestExterns:
+    """The extern functions of a test (ADR-0080): the real ones, except those that
+    ``extern.script`` gave answers for.
+
+    A scripted function is never resolved or called: its calls take the answers in order,
+    and a call after the last answer stops the test instead of reaching the real function.
+    Calls of the other functions are counted, so the summary of ``portun test`` can say
+    how many real ``external`` and ``dangerous`` calls the tests made. A new object is
+    made for every test, so a script ends with its test."""
+
+    __test__ = False
+
+    def __init__(self, inner: ExternResolver) -> None:
+        self.inner = inner
+        self.calls: Counter[tuple[str, str]] = Counter()
+        """How often each function was called for real."""
+        self._answers: dict[tuple[str, str], list[Any] | None] = {}
+        self._taken: Counter[tuple[str, str]] = Counter()
+
+    def __getattr__(self, name: str) -> Any:
+        # What the real resolver offers besides ``resolve`` (``verify``) stays reachable.
+        if name == "inner":
+            raise AttributeError(name)
+        return getattr(self.inner, name)
+
+    def resolve(self, module: str, name: str) -> Callable[..., Any]:
+        function = self.inner.resolve(module, name)
+
+        def counted(**arguments: Any) -> Any:
+            self.calls[module, name] += 1
+            return function(**arguments)
+
+        return counted
+
+    def script(self, module: str, name: str, answers: list[Any] | None) -> None:
+        """Queue ``answers`` for the function; ``None`` for a function without a result."""
+        if answers is None:
+            self._answers.setdefault((module, name), None)
+            return
+        queued = self._answers.get((module, name))
+        if queued is None:
+            self._answers[module, name] = queued = []
+        queued.extend(answers)
+
+    def scripted(self, module: str, name: str) -> bool:
+        return (module, name) in self._answers
+
+    def answer(self, module: str, name: str) -> Any:
+        answers = self._answers[module, name]
+        if answers is None:
+            return None
+        taken = self._taken[module, name]
+        if taken >= len(answers):
+            noun = "answer" if taken == 1 else "answers"
+            raise Fault(
+                "R309",
+                f"the script of {name}() has {taken} {noun}, and this is call {taken + 1}",
+                [f"script one answer for each call: extern.script({name}, [...])"],
+            )
+        self._taken[module, name] += 1
+        return answers[taken]
+
+
+def real_calls(services: Services, declarations: Declarations | None) -> dict[str, int]:
+    """How many calls reached a real ``external`` or ``dangerous`` sink in one test."""
+    counts = {SinkKind.EXTERNAL.value: 0, SinkKind.DANGEROUS.value: 0}
+    calls = getattr(services.externs, "calls", None)
+    if calls is None or declarations is None:
+        return counts
+    for (module, name), count in calls.items():
+        info = declarations.externs.get(name)
+        if info is None or info.module != module or info.sink is None:
+            continue
+        if info.sink.kind.value in counts:
+            counts[info.sink.kind.value] += count
+    return counts
+
+
 def services_for_tests(
     *,
     externs: ExternResolver | None = None,
@@ -72,7 +154,7 @@ def services_for_tests(
 ) -> Services:
     """Fresh services for one test: the fake model and person, and an in-memory audit log."""
     return Services(
-        externs=externs if externs is not None else NoExterns(),
+        externs=TestExterns(externs if externs is not None else NoExterns()),
         pure=pure if pure is not None else PureModules(),
         llm=TestLLM(),
         llm_max_retries=llm_max_retries,
@@ -91,6 +173,8 @@ class TestOutcome:
     diagnostics: list[Diagnostic] = field(default_factory=list)
     error: PortunError | None = None
     audit: list[dict[str, Any]] = field(default_factory=list)
+    real_calls: dict[str, int] = field(default_factory=dict)
+    """Calls that reached a real ``external`` or ``dangerous`` sink (not scripted)."""
 
 
 @dataclass(slots=True)
@@ -153,8 +237,15 @@ def run_test(case: TestCase, source: Source, services: Services) -> TestOutcome:
             annotate([error.diagnostic], source),
             error,
             _entries(services),
+            real_calls(services, program.declarations),
         )
-    return TestOutcome(case.name, True, out.getvalue(), audit=_entries(services))
+    return TestOutcome(
+        case.name,
+        True,
+        out.getvalue(),
+        audit=_entries(services),
+        real_calls=real_calls(services, program.declarations),
+    )
 
 
 def _entries(services: Services) -> list[dict[str, Any]]:

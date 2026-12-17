@@ -169,6 +169,19 @@ def test_a_public_fetch_is_announced_by_its_name_and_a_comment():
     assert "never" in comment.lower()
 
 
+def test_fetch_text_says_that_its_result_is_not_safe_to_put_into_a_page():
+    """ "No tags" is about the markup of the page. A page that writes `&lt;img ...&gt;` as
+    text gives `<img ...>`, and the comment must not read as if it could not."""
+    from portun.std import http
+
+    text = (DEFS / "http.portun").read_text(encoding="utf-8")
+    before = text[text.index("def fetch_public") : text.index("def fetch_text")]
+    assert "&lt;img" in before
+    assert "<img" in before
+    assert "Escape" in before
+    assert "angle brackets" in http.text_of.__doc__
+
+
 def test_fetch_public_is_the_same_request_as_fetch():
     from portun.std import http
 

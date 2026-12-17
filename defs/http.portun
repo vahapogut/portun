@@ -15,12 +15,17 @@ extern python "portun.std.http":
     # Its result is public, so this line is a claim: anyone may read what this address
     # returns. Never use it for an address inside your network, one that needs a login,
     # a key or a cookie, or one whose answer depends on who asks.
+    # What can be checked is checked: the address that answers must be on the public
+    # internet (not this machine, a private network or a link-local address), and the
+    # request does not go through a proxy. No request follows a redirect to another server.
     @source(untrusted, public)
     @sink(external)
     def fetch_public(url: dest[str]) -> str
 
     # `fetch`, and then the text of the page without its markup: no tags, scripts, styles
     # or comments. The address of a link to another page stays, in brackets before its text.
+    # The result can still hold angle brackets: a page that writes `&lt;img src=x&gt;` as
+    # text gives `<img src=x>`. Escape the result before you put it into a page.
     @source(untrusted, private)
     @sink(external)
     def fetch_text(url: dest[str]) -> str

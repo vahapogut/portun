@@ -228,3 +228,35 @@ def test_check_with_a_path_says_nothing_about_a_choice(tmp_path, capsys, monkeyp
     monkeypatch.chdir(tmp_path)
     assert main(["check", "."]) == EXIT_OK
     assert capsys.readouterr().out == "checked 1 file: no errors\n"
+
+
+def test_files_that_the_entry_loads_are_not_counted_as_unchecked(tmp_path, capsys, monkeypatch):
+    """A definition file that the entry loads with `use` was checked with it."""
+    write(tmp_path, "portun.toml", "")
+    (tmp_path / "defs").mkdir()
+    declaration = 'extern python "crm":\n    @source(untrusted, private)\n    def note() -> str\n'
+    write(tmp_path / "defs", "crm.portun", declaration)
+    write(tmp_path / "defs", "unused.portun", declaration)
+    write(tmp_path, "main.portun", 'use std.http\nuse "defs/crm.portun"\nprint(1)\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "no path given: checking main.portun, the entry in portun.toml\n"
+        "1 other .portun file in this project was not checked; `portun check .` checks them all\n"
+        "checked 1 file: no errors\n"
+    )
+    write(tmp_path / "defs", "unused.portun", "")
+    (tmp_path / "defs" / "unused.portun").unlink()
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "no path given: checking main.portun, the entry in portun.toml\nchecked 1 file: no errors\n"
+    )
+
+
+def test_an_entry_that_cannot_be_read_counts_every_other_file(tmp_path, capsys, monkeypatch):
+    write(tmp_path, "portun.toml", "")
+    write(tmp_path, "other.portun", "print(1)\n")
+    write(tmp_path, "main.portun", 'use "other.portun"\nprint(\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == EXIT_FAILURE
+    assert "1 other .portun file in this project was not checked" in capsys.readouterr().out

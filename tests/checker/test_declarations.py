@@ -445,7 +445,7 @@ def notify(to: trusted[str], items: list[str] = []) -> None:
     send_email(to, "Update", str(len(items)))
 
 record_count = 0
-extern = "a name, not a declaration"
+record = "a name, not a declaration"
 contacts = my_contacts()
 for email in read_inbox():
     req = llm.extract(email.body, Email, instructions="find the sender")

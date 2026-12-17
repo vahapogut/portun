@@ -169,6 +169,9 @@ def call_decided_by_untrusted_data() -> list[str]:
     ]
 
 
+FILTER_LIMIT_UNTRUSTED = "allowlist limit is not trusted"
+"""``S012`` for the ``limit`` of ``allowlist.filter`` (ADR-0079)."""
+FILTER_LIMIT_HELP = "write the limit in the program: limit=3"
 ASSEMBLED_LABEL = "cannot take a value put together from several choices"
 """The end of the label of an ``S016``, after the parameter (ADR-0067)."""
 _ASSEMBLED_WIDTH = 39

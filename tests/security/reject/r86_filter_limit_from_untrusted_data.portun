@@ -1,0 +1,20 @@
+# Must be rejected: untrusted data decides how many options an allowlist.filter may return.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(trusted, private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+named = [email.sender for email in read_inbox(5)]
+for to in allowlist.filter(named, my_contacts(), limit=len(named)):  # expect: S012
+    send_email(to, "Hi", "Hello")

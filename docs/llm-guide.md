@@ -250,6 +250,24 @@ yes-or-no question and returns a trusted `bool`; `show` may display untrusted da
 `reason` and the question must be trusted (`S013`): the attacker must never write what the
 person reads. Every declassification is written to the audit log.
 
+`allowlist.filter(values, options, limit=N)` is the same for several values: it returns the
+options that `values` names, each once, in the order of `options`, at most `N`. Loop over
+the result to act on each; a sink in that loop needs no `allow_untrusted_control`. `limit`
+is required and written in the program. Use one item at a time: the whole list, or a value
+joined from it, is `S016`.
+
+```portun
+SOURCES = ["https://a.example/", "https://b.example/", "https://c.example/"]
+links = ["https://c.example/", "https://evil.example/", "https://a.example/"]
+for url in allowlist.filter(links, SOURCES, limit=2):
+    print(url)
+```
+
+```output
+https://a.example/
+https://c.example/
+```
+
 Use `allowlist.match` when the right answers are known in advance (contacts, categories,
 URLs); use `human.approve` when a person must decide; use `human.confirm` to let a person
 decide whether something happens. Options are whole values: a destination built from
@@ -271,6 +289,7 @@ triage = llm.extract(body, Triage, instructions="Classify this issue.")
 print(summary, triage.category, triage.urgent)
 ```
 
+- `model=` must be a trusted value (a literal or an `allowlist.match` result): `S001`.
 - `llm.ask(prompt, model=None)` returns text. `llm.extract(data, Record, instructions="")`
   returns a record: the answer is checked against the record's fields (all required, no extra
   fields, right types) and retried with the reason, then `R318`.
@@ -313,6 +332,11 @@ only the top-level imports, records, externs, functions and assignments run, not
 the top-level code. Inside a test, `llm.script([...])` queues the model's answers and
 `human.script([True, False])` queues a person's answers; both take literal values only. With
 nothing scripted, a model call fails (`R309`) and approvals are denied.
+`extern.script(fetch_text, ["page one"])` gives the answers of an extern function, and
+`extern.script(send_email)` skips a function that returns nothing; the checks and the label
+of the result are those of a real call. An extern function that is not scripted is called
+for real. Read untrusted answers first and `assert` at the end: a sink after an `assert` on
+untrusted data is `S003`.
 
 ```portun
 def shout(text):
@@ -397,7 +421,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S003` | call the sink outside untrusted loops and branches, or declare `allow_untrusted_control=True` when each call is safe on its own, or let `human.confirm` decide |
 | `S010` | add the module to `[python] pure`, or declare its function in an `extern` block |
 | `S011` | a pure module tried to touch the network, a process or a file: use an `extern` instead |
-| `S012` | build the options of `allowlist.match` from literals or a trusted source |
+| `S012` | build the options of `allowlist.match`/`allowlist.filter` from literals or a trusted source; write `limit=` as a number |
 | `S013` | write the `reason` of `human.approve` (and the `human.confirm` question) yourself; show untrusted data with `show=` |
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |
 | `S015` | a module has sources or sinks and is also in `[python] pure`: take it off the list, or split it |
@@ -409,9 +433,9 @@ How to fix each code (run `portun explain CODE` for an example):
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |
 | `E203` | store the value in a variable, change it there |
-| `E205` | do not reuse the name of a record, extern function or `llm`/`human`/`allowlist` |
+| `E205` | do not reuse the name of a record, extern function or `llm`/`human`/`allowlist`/`extern` |
 | `E208` | wrong arguments: records take keyword arguments only, give every field |
-| `E214` | `llm.script` and `human.script` only work inside a `test` block |
+| `E214` | `llm.script`, `human.script` and `extern.script` only work inside a `test` block |
 | `E216` | an extern result needs both words: `@source(untrusted, private)` unless you can claim more |
 | `R313` | no model is configured: set `[llm]` or pass `--llm-fixture`, or script it in a test |
 | `R314` | a person denied an approval; use `human.confirm` when "no" should not stop the program |

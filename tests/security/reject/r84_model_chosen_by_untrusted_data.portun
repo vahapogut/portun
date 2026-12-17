@@ -1,0 +1,19 @@
+# Must be rejected: untrusted data names the model of a call. Which model reads the data,
+# and what that costs, is the developer's decision; the name is also sent to the provider
+# and shown where a person reads it.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+record Address:
+    email: str
+
+for email in read_inbox(10):
+    summary = llm.ask(f"Summarize this email: {email.body}", model=email.subject)  # expect: S001
+    address = llm.extract(email.body, Address, model=email.subject)  # expect: S001

@@ -205,3 +205,57 @@ def test_one_more_operand_never_lowers_a_combination(operands: list[Label], extr
 def test_a_nested_combination_is_never_below_the_flat_one(inner: list[Label], outer: list[Label]):
     """``(a + b) + c`` is at least what ``a``, ``b`` and ``c`` give in one step."""
     assert combine([*inner, *outer]).flows_to(combine([combine(inner), *outer]))
+
+
+# --------------------------------------------------------------------------- several picks
+#
+# ADR-0079: the list of ``allowlist.filter`` is several picks as a whole and one per item.
+
+SEVERAL = Choice.SEVERAL
+
+
+def test_several_is_between_derived_and_assembled_and_is_refused_like_assembled():
+    assert DERIVED < SEVERAL < ASSEMBLED
+    assert level(SEVERAL).assembled
+    assert level(SEVERAL).influenced
+    assert (level(SEVERAL) | level(DERIVED)).choice is SEVERAL
+    assert (level(SEVERAL) | level(ASSEMBLED)).choice is ASSEMBLED
+
+
+def test_one_item_of_a_several_list_is_one_pick_and_nothing_else_is_lowered():
+    assert level(SEVERAL).one().choice is DERIVED
+    assert combine([level(SEVERAL).one()]).choice is DERIVED
+    for choice in (NONE, PICKED, DERIVED, ASSEMBLED):
+        assert level(choice).one().choice is choice
+    private = Label(Integrity.UNTRUSTED, Confidentiality.PRIVATE, choice=SEVERAL).one()
+    assert (private.untrusted, private.private) == (True, True)
+
+
+def test_every_other_operation_on_a_several_list_is_assembled():
+    assert combine([level(SEVERAL)]).choice is ASSEMBLED
+    assert combine([level(SEVERAL), BOTTOM]).choice is ASSEMBLED
+    assert combine([level(SEVERAL).one(), level(PICKED)]).choice is ASSEMBLED
+    assert level(SEVERAL).stored(level(PICKED)).choice is ASSEMBLED
+    assert level(SEVERAL).stored(BOTTOM).choice is SEVERAL
+    assert level(SEVERAL).revealed(level(PICKED)).choice is SEVERAL
+    assert level(SEVERAL).pooled().choice is ASSEMBLED
+    assert BOTTOM.stored(level(SEVERAL)).choice is PICKED
+    assert level(DERIVED).stored(level(SEVERAL)).choice is ASSEMBLED
+
+
+def test_the_operations_never_give_less_for_a_higher_level():
+    """The checker's label is at or above the runtime's, so every operation must keep the
+    order: a higher input never gives a lower result (I8)."""
+    levels = list(Choice)
+    for low in levels:
+        for high in levels:
+            if low > high:
+                continue
+            assert level(low).one().choice <= level(high).one().choice
+            assert combine([level(low)]).choice <= combine([level(high)]).choice
+            for other in levels:
+                pc = level(other)
+                assert level(low).stored(pc).choice <= level(high).stored(pc).choice
+                assert pc.stored(level(low)).choice <= pc.stored(level(high)).choice
+                assert level(low).revealed(pc).choice <= level(high).revealed(pc).choice
+                assert combine([level(low), pc]).choice <= combine([level(high), pc]).choice

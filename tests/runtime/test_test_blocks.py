@@ -372,3 +372,29 @@ def test_a_script_that_ran_out_says_how_many_answers_it_had():
         NOTE + 'test "t":\n    llm.script(["x"])\n    llm.ask("a")\n    llm.extract("b", Note)\n'
     )
     assert one.message == "the script has 1 answer, and this llm.extract is LLM call 2"
+
+
+def test_an_extract_that_asks_again_says_that_it_is_a_retry():
+    """One text answer scripted for an `llm.extract`: the answer does not match the record,
+    the call asks again, and the script is empty. "LLM call 2" pointed at a second call
+    that the test does not have."""
+    error = failure(NOTE + 'test "t":\n    llm.script(["some text"])\n    llm.extract("b", Note)\n')
+    assert error.code == "R309"
+    assert error.message.startswith(
+        "the script has 1 answer, and this llm.extract asked again (attempt 2 of the same "
+        "call): answer 1 did not match record 'Note': "
+    )
+    assert error.help == [
+        "an answer that does not match the record is asked for again, up to [llm] max_retries "
+        "times, and every attempt takes the next answer of the script",
+        "script an answer that matches the record",
+    ]
+
+
+def test_a_second_call_after_a_good_extract_is_still_a_call():
+    error = failure(
+        NOTE
+        + 'test "t":\n    llm.script([{"title": "T"}])\n'
+        + '    llm.extract("a", Note)\n    llm.extract("b", Note)\n'
+    )
+    assert error.message == "the script has 1 answer, and this llm.extract is LLM call 2"

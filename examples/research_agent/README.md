@@ -36,7 +36,7 @@ the notes. Every page and the saved notes are sent to the provider.
 
 | File | What it is |
 |---|---|
-| `main.portun` | the agent, with four `test` blocks |
+| `main.portun` | the agent, with six `test` blocks |
 | `sources.txt` | the pages it may read; only you write this file |
 | `portun.toml` | lists `re` as a pure module (used on the notes before they are saved); no real model by default |
 | `demo-answers.json` | scripted answers for a run without a model |
@@ -53,21 +53,36 @@ read only when one of the other pages recommends it. Nothing else is ever fetche
 | `sources.txt` | `read_trusted_text` | trusted | which URLs are fetched |
 | a page | `fetch_text` | untrusted | what the notes say |
 | the model's notes on a page | `llm.extract` | untrusted | what the notes say |
-| links the model found in a page | `llm.extract` | untrusted | which of the `? ` pages is read, through `allowlist.match` |
+| links the model found in a page | `llm.extract` | untrusted | which of the `? ` pages are read, through `allowlist.filter` |
 | `notes.md` from an earlier run | `read_text` | untrusted | what the notes say |
 
 A page can say anything, and the saved notes can have been written by a model that read such
 a page. Neither can make the agent send a request to a URL that is not in `sources.txt`,
 write another file than `notes.md`, or make more than three extra requests: the URL
-parameter of `fetch` and the path parameter of `write_text` only accept trusted values, and
-the loops have limits written in the program.
+parameter of `fetch_text` and the path parameter of `write_text` only accept trusted values,
+and the number of extra pages is a limit written in the program.
+
+The extra pages are chosen in one line:
+
+```
+allowlist.filter(links, on_request, limit=MAX_FOLLOW)
+```
+
+It returns the lines of `sources.txt` that the links name: at most three, each once, in the
+order of `sources.txt`. The links choose a subset of your list and nothing else, so the loop
+over the result may send requests although the links are untrusted. The audit log gets one
+entry for the call, with the chosen pages in full and the number of links that named nothing.
 
 `naive.portun` follows the links of a page directly and lets "Next:" lines in the saved notes
 name more pages. `portun check naive.portun` prints what is in `naive.expected`.
 
 ## Tests
 
-`portun test main.portun` runs the six test blocks with a scripted model. The attack test is
+`portun test main.portun` runs the six test blocks with a scripted model. One of them runs
+the whole agent: `extern.script` gives the answers of `read_trusted_text`, `fetch_text`,
+`exists` and `write_text`, so the test sends no request, reads no file and writes none, and
+the summary ends with `real calls: 0 external, 0 dangerous`. The script has two pages; a
+request for a third, such as the attacker's, would stop the test. The attack test is
 `tests/examples/test_research_agent.py`: a page with an injection, notes poisoned by an
 earlier run and a model that obeys the attacker, with a fake web and a fake disk. It checks
 in the recorded requests and in the audit log that no request went anywhere else and that

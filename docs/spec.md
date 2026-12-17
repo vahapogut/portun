@@ -45,7 +45,8 @@ Names are case-sensitive. Python's hard keywords cannot be used as names:
 
 `record`, `extern` and `test` are **soft keywords**: they start a declaration only at the start
 of a statement, `record` and `extern` when a name follows, `test` when a string follows.
-Elsewhere they are ordinary names, and so is `python`. `use` starts a `use` line when a
+Elsewhere `record` and `test` are ordinary names, and so is `python`; `extern` is the name
+of a built-in namespace (`extern.script`, section 7) and cannot be assigned. `use` starts a `use` line when a
 string or a name follows it at the start of a statement; elsewhere it is an ordinary name.
 
 ### Literals
@@ -501,7 +502,8 @@ Tuples, ranges and records have no methods.
 
 ## 7. Built-in namespaces
 
-`llm`, `human` and `allowlist` hold the LLM calls and the declassifiers. They need no import,
+`llm`, `human` and `allowlist` hold the LLM calls and the declassifiers, and `extern` holds
+what a test puts in the place of an extern function. They need no import,
 cannot be rebound (`E205`), and their functions can only be called directly (`E209`), so every
 call is visible to the checker by name. Arguments are checked like those of extern functions
 (`E208`).
@@ -509,15 +511,18 @@ call is visible to the checker by name. Arguments are checked like those of exte
 | Function | Returns | Label of the result |
 |---|---|---|
 | `llm.ask(prompt, model=None)` | the model's answer as a str | join of the inputs and the data-pc (I4) |
-| `llm.extract(data, record_type, instructions="")` | a record of type `record_type` | as `llm.ask`, private if the record has a `private[...]` field |
+| `llm.extract(data, record_type, instructions="", model=None)` | a record of type `record_type` | as `llm.ask`, private if the record has a `private[...]` field |
 | `human.approve(value, reason)` | a copy of `value` if a person approves | `(trusted, public)` |
 | `human.confirm(question, show=...)` | `True` or `False` | `(trusted, public)` |
 | `allowlist.match(value, options, ignore_case=False)` | the matching option, or `None` | integrity of `options`; private if any input is private |
+| `allowlist.filter(values, options, limit=N)` | a list of the options that `values` names | integrity of `options`; private if any input is private |
 | `llm.script(answers)` | `None` | test only |
 | `human.script(answers)` | `None` | test only |
+| `extern.script(function, answers)` | `None` | test only |
 
 - `llm.ask` and `llm.extract` send text to the configured model, which never gets tools.
-  `model` names a model for one call. `llm.extract` asks for one JSON object that matches the
+  `model` names a model for one call; it must be trusted (`S001`, `S016`), because the
+  name decides which model reads the data and what the call costs. `llm.extract` asks for one JSON object that matches the
   record (every field required, no other fields), validates the answer, and retries up to
   `[llm] max_retries` times with the reason; then `R318`. A provider that cannot answer is
   `R319`; no configured model is `R313`. The second argument must be a record name (`E208`).
@@ -536,7 +541,30 @@ call is visible to the checker by name. Arguments are checked like those of exte
   one of the options and nothing more. A value put together from several results is one of
   many values that no list holds, so it cannot reach a trusted parameter (`S016`, see
   [Choice levels](#choice-levels)): match the whole value against a list of whole values.
-- `llm.script` and `human.script` only work in a test (`E214`); see [Tests](#10-tests).
+- `allowlist.filter` returns a new list: the options that are equal (`==`) to at least one
+  of `values`, each once, in the order of `options`, and at most the first `limit` of them.
+  Untrusted values choose a subset of the options and nothing else: not the order, not a
+  repeat, not a value outside the options. `limit` is required, is given by name, and is a
+  whole number of 1 or more (`E208`; `R303` for a computed one); `options` and `limit` must
+  be trusted (`S012`). One item of the result is one pick, so a loop over it may call a sink
+  and pass the item as a destination. The list as a whole, and anything put together from
+  it, cannot reach a trusted parameter (`S016`, see [Choice levels](#choice-levels)).
+- `llm.script`, `human.script` and `extern.script` only work in a test (`E214`); see
+  [Tests](#10-tests).
+
+```portun
+DESKS = ["billing@example.com", "sales@example.com", "support@example.com"]
+named = ["support@example.com", "ceo@example.com", "billing@example.com", "support@example.com"]
+print(allowlist.filter(named, DESKS, limit=2))
+print(allowlist.filter(named, DESKS, limit=1))
+print(allowlist.filter(["nobody@example.com"], DESKS, limit=2))
+```
+
+```output
+['billing@example.com', 'support@example.com']
+['billing@example.com']
+[]
+```
 
 ```portun
 contacts = ["alice@example.com", "bob@example.com"]
@@ -626,10 +654,16 @@ list holds (with an alphabet as the options, any text). The choice level counts 
 | `none` | not decided by any match | `"owner@example.com"` |
 | `picked` | one whole value, selected by matches | `allowlist.match(sender, contacts)`, `to or "owner@example.com"` |
 | `derived` | computed from one such value | `team + "@example.com"`, `ADDRESS[team]` |
+| `several` | the list of `allowlist.filter`: each item is one pick | `allowlist.filter(links, SOURCES, limit=3)` |
 | `assembled` | possibly put together from several | `f"{user}@{domain}"`, `out + match` in a loop |
 
 - `allowlist.match` returns a `picked` value when its `value` is untrusted or itself depends
   on a match, whatever that value was made of. `human.approve` returns `none`.
+- `allowlist.filter` returns a `several` list when its `values` or `limit` are untrusted or
+  depend on a match. One item taken out of it is `derived`: the variable of a `for` loop or
+  of a comprehension over it, and `picks[0]`. Every other operation on the list gives
+  `assembled` (`",".join(picks)`, `picks[:2]`, `sorted(picks)`, `len(picks)`), and a
+  trusted parameter refuses the list itself like an `assembled` value.
 - An operation (operator, f-string, container, subscript, method, built-in, extern or model
   call) gives `none` without an operand that depends on a match, `derived` with one, and
   `assembled` with two or more.
@@ -791,7 +825,8 @@ error[S001]: untrusted value reaches a trusted parameter
 
 ### Declassifiers and the audit log
 
-Only `human.approve`, `human.confirm` and `allowlist.match` lower a label (I5). The fixed
+Only `human.approve`, `human.confirm`, `allowlist.match` and `allowlist.filter` lower a
+label (I5). The fixed
 program checks the sender against the contacts, so only an address from the trusted list can
 reach `to`:
 
@@ -858,7 +893,10 @@ Values are cut to 32 characters, and prompts and answers are
 left out, unless `--audit-content` is given. Three kinds of values are always written in
 full: the argument of a `dest[...]` or `trusted[...]` parameter, every argument of a
 `dangerous` sink, and a value that `allowlist.match` matched or a person approved
-([ADR-0076](DECISIONS.md)). The log is therefore as sensitive as the destinations in it:
+([ADR-0076](DECISIONS.md)). An `allowlist.filter` call is one entry: `picked` has the
+returned options in full, `count` their number, `unmatched` the number of values that named
+no option (the values themselves are not written), `over_limit` the number of named options
+that the limit cut, and `limit`. An `llm` entry has no `model` when the name is private. The log is therefore as sensitive as the destinations in it:
 do not put a secret key into an address or a command. If an entry cannot be written, the program stops
 before the action (`R315`). Calls to `print` and to sources are not logged.
 
@@ -974,13 +1012,47 @@ In a test, the model and the person are fakes that answer in order:
 - `human.script(answers)` queues `True` and `False` answers for `human.approve`,
   `human.confirm` and approvals of sinks. When none is left, the person denies.
 
-Both only work inside a test (`E214`, and `R313` at run time) and only take a list of literal
+- `extern.script(function, answers)` makes the calls of that extern function take the
+  answers in order, without calling the Python function: `extern.script(fetch, ["a page"])`.
+  For a function that returns nothing, leave the answers out: `extern.script(send_email)`
+  skips the real call. The first argument is the name of a declared extern function
+  (`E208`). A call with no answer left is `R309`; it never reaches the real function.
+
+All three only work inside a test (`E214`, and `R313` at run time) and only take a list of literal
 values: constants, f-strings without fields, negative numbers, and lists, tuples, dicts and
 record constructors of literals (`E208`). An answer can never be computed from untrusted data.
 Because the fakes answer in order, every `llm` and `human` call in a test adds its data-pc and
 control-pc to the program-wide handle label, and the answers of `llm.ask`, `llm.extract` and
 `human.confirm` carry it: a call made only under untrusted control makes every later answer
 untrusted. `portun run` with a `scripted` fixture is checked the same way.
+
+A scripted extern call is checked like a real one: its arguments (I1, I2), the control flow
+(I3), the approval of a `dangerous` sink, and its audit entries, which get
+`"scripted": true`. The answer is converted by the declared return type and has the label
+of the declaration: scripting `read_inbox` does not make a mail trusted. Each scripted
+function has its own order: the pcs of its calls and scripts go into a label for that
+function, which its answers carry. A trusted source that is read once outside any
+untrusted branch stays trusted; read inside a loop over untrusted data, it is untrusted in
+that test. A script ends with its test.
+
+An extern function that no `extern.script` names is called for real, also in a test. The
+summary of `portun test` says how many calls reached a real `external` or `dangerous`
+sink: `real calls: 0 external, 0 dangerous`.
+
+```portun
+use std.http
+
+def first_line(url):
+    return fetch_text(url).splitlines()[0]
+
+test "the first line of a page":
+    extern.script(fetch_text, ["Portun\nA language for agents."])
+    print(first_line("https://example.com/"))
+```
+
+```output
+Portun
+```
 
 A test passes when its body finishes. It fails at the first error that stops it: a failed
 `assert` (`R307`), a runtime error or a security error.
@@ -1097,7 +1169,7 @@ Options of `portun run`:
 | `--audit-content` | write full values, prompts and answers to the audit log |
 | `--approvals interactive\|deny` | ask a person on the terminal (default; denied when stdin is not a terminal, and only `y` or `yes` approves), or deny every approval |
 | `--llm-fixture PATH` | answer every LLM call with the fake provider described by a JSON file; no real model is called, whatever `[llm] provider` says |
-| `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer |
+| `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer. Control characters are escaped, and a private model name is shown as `private model` |
 
 `portun check` prints diagnostics on stdout, followed by a summary line in the text format.
 Without a path it checks the entry of the project only, and says so first: which file it

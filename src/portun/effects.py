@@ -106,6 +106,9 @@ def _path(*names: str) -> Rule:
 
 
 _OPEN = Rule(LOCAL, FILES, paths=("file",), untrusted=True, private=True)
+_READ = Rule(LOCAL, READS, paths=("filename",), untrusted=True, private=True)
+"""``open`` for reading under another name: the program chooses the file, as it does for
+``read_text``, so the path is trusted and the call is a ``local`` sink."""
 
 MODULES: Final[dict[str, Module]] = {
     # ------------------------------------------------------------- runs a command or code
@@ -152,6 +155,26 @@ MODULES: Final[dict[str, Module]] = {
         default=_CODE, classes=frozenset({"InteractiveInterpreter", "InteractiveConsole"})
     ),
     "codeop": Module(default=_CODE, classes=frozenset({"Compile", "CommandCompiler"})),
+    # Imports, runs or configures by a name or a text it is given. A doctest is code in a
+    # docstring; `pydoc` imports what it documents and pages through a command; a `.pth`
+    # file in a site directory is run line by line; a logging configuration names
+    # callables, and `listen` takes one from a socket.
+    "doctest": Module(
+        default=_CODE,
+        classes=frozenset({"DocTestRunner", "DebugRunner", "DocTestFinder", "DocTestParser"}),
+    ),
+    "pydoc": Module(
+        default=_CODE, classes=frozenset({"Helper", "HTMLDoc", "TextDoc", "ModuleScanner"})
+    ),
+    "site": Module(
+        default=_CODE,
+        functions=_all(None, "getsitepackages", "getuserbase", "getusersitepackages"),
+    ),
+    "zipimport": Module(default=_CODE, classes=frozenset({"zipimporter"})),
+    "logging.config": Module(
+        default=_CODE, classes=frozenset({"DictConfigurator", "BaseConfigurator"})
+    ),
+    "pkgutil": Module(functions=_all(_CODE, "resolve_name")),
     # Only the two functions that start a program; the rest of asyncio is not judged.
     "asyncio": Module(
         functions=_all(_COMMAND, "create_subprocess_exec", "create_subprocess_shell")
@@ -255,6 +278,10 @@ MODULES: Final[dict[str, Module]] = {
     ),
     # Archives: the object does the work, and `extractall` writes wherever the archive
     # says. `shutil.unpack_archive` is a function and a `local` sink above.
+    # `open` under other names.
+    "codecs": Module(functions={"open": Rule(LOCAL, FILES, ("filename",), True, True)}),
+    "tokenize": Module(functions={"open": _READ}),
+    "linecache": Module(default=_READ, functions=_all(None, "clearcache")),
     "zipfile": Module(classes=frozenset({"ZipFile", "PyZipFile", "Path"})),
     "tarfile": Module(classes=frozenset({"TarFile"}), returns={"open": "TarFile"}),
     # ------------------------------------------------------------- os: a little of each
@@ -377,6 +404,7 @@ ALIASES: Final[dict[str, str]] = {
     "_pickle": "pickle",
     "_ctypes": "ctypes",
     "_io": "io",
+    "_pyio": "io",
     "_posixsubprocess": "subprocess",
 }
 

@@ -5,7 +5,9 @@ The lines are made from audit entries, after each entry is written, so they say 
 log says and nothing else is measured twice. They hold the name of the function, where it
 was called and what was decided, and for a model call its model, duration and token counts.
 They never hold an argument, a prompt or an answer: those can be private, and a terminal is
-copied into bug reports. A key is never in an entry to begin with.
+copied into bug reports. A key is never in an entry to begin with. The name of the model is
+the program's (``S001``); a name that is private data is not shown. Every field is escaped
+before it is written (:func:`_safe`), so no value can write a line of its own.
 
 A model call is slow, so its line starts when the call starts and ends when the answer is
 there."""
@@ -14,7 +16,17 @@ from __future__ import annotations
 
 from typing import IO, Any, Final
 
+from portun.runtime.terminal import escape
+
 PREFIX: Final = "portun: "
+PRIVATE_MODEL: Final = "private model"
+"""Shown in place of a model name that is private data."""
+
+
+def _safe(value: object) -> str:
+    """A field of a line: no character of it moves the cursor, ends the line or changes how
+    the rest reads. A name in a program can hold any of those (``"a\\nb"``)."""
+    return escape(str(value), keep="")
 
 
 def _count(number: int, noun: str) -> str:
@@ -54,7 +66,8 @@ class Progress:
 
     def started(self, function: str, file: str, line: int, model: str) -> None:
         """A model call begins: the first half of its line."""
-        self._write(f"{PREFIX}{file}:{line}: {function} ({model}) ...")
+        where = f"{_safe(file)}:{_safe(line)}"
+        self._write(f"{PREFIX}{where}: {_safe(function)} ({_safe(model)}) ...")
         self._open = True
 
     def entry(self, entry: dict[str, Any]) -> None:
@@ -62,12 +75,13 @@ class Progress:
         event = entry.get("event")
         if event not in ("sink", "llm"):
             return
-        code = f" ({entry['code']})" if "code" in entry else ""
-        decision = entry["decision"]
+        code = f" ({_safe(entry['code'])})" if "code" in entry else ""
+        decision = _safe(entry["decision"])
         if event == "sink":
             self.sinks += 1
             where = entry["location"]
-            text = f"{PREFIX}{where['file']}:{where['line']}: {entry['function']} {decision}"
+            place = f"{_safe(where['file'])}:{_safe(where['line'])}"
+            text = f"{PREFIX}{place}: {_safe(entry['function'])} {decision}"
             self._write(("\n" if self._open else "") + text + code + "\n")
             self._open = False
             return
@@ -81,7 +95,7 @@ class Progress:
             self.output_tokens += entry["output_tokens"]
         if not self._open:
             where = entry["location"]
-            model = entry.get("model") or entry.get("provider")
+            model = entry.get("model") or entry.get("provider") or PRIVATE_MODEL
             self.started(entry["function"], where["file"], where["line"], model)
         text = f" {decision} in {_seconds(duration)}" + (f", {tokens}" if tokens else "")
         self._write(text + code + "\n")

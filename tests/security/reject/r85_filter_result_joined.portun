@@ -1,0 +1,21 @@
+# Must be rejected: the options that an untrusted list names, joined into one destination.
+# One item of the result is one pick; the result as a whole is several (ADR-0079).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(trusted, private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+named = [email.sender for email in read_inbox(5)]
+picks = allowlist.filter(named, my_contacts(), limit=3)
+send_email(",".join(picks), "Hi", "Hello")  # expect: S016

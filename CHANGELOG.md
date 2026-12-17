@@ -43,8 +43,41 @@ All notable changes to Portun are listed here. The format follows
   name and comment make that claim. A block of your own for `portun.std.http` that says
   `@source(untrusted, public)` on `fetch` or `post` is `S017`.
 
+- **The functions of `std.http` do not follow a redirect to another server**
+  ([ADR-0078](docs/DECISIONS.md)). A server could answer a request that had passed the
+  destination check with a redirect to another host or port, and the answer of that
+  address came back; 0.1.4 does this too. `fetch`, `fetch_text`, `fetch_public` and
+  `post` now follow a redirect only to the same host and port (and from `http` to
+  `https`), and the error names the server that was not contacted.
+- **`fetch_public` only reads addresses on the public internet.** It checks the address
+  of the other end of the connection before it sends the request, and refuses loopback,
+  private, link-local and similar addresses. It does not work through a proxy, where the
+  check cannot be made, and says so.
+- **`model=` of `llm.ask` requires a trusted value** ([ADR-0081](docs/DECISIONS.md),
+  `S001`, `S016`). The name was printed by `--verbose` as it was: an untrusted name could
+  write a forged line, and a private one was shown. Match a name from data against a list.
+- **`extern` cannot be assigned any more** (`E205`): it is the namespace of
+  `extern.script`. `extern = 1` was accepted before.
+
 ### Added
 
+- `allowlist.filter(values, options, limit=N)` returns the options that an untrusted list
+  names: each once, in the order of the options, at most `N`
+  ([ADR-0079](docs/DECISIONS.md)). A loop over the result may call a sink without
+  `allow_untrusted_control`, and each item can be a destination; the list as a whole, or
+  a value joined from it, cannot (`S016`). The limit is required and must be written in
+  the program (`S012` for one that data decides). The result is as private as the values
+  and the options. One audit entry per call has the returned options in full and only the
+  number of values that named nothing.
+- `extern.script(function, answers)` gives the answers of an extern function in a test,
+  and `extern.script(function)` skips one that returns nothing
+  ([ADR-0080](docs/DECISIONS.md)). The checks, the approval and the audit entries of the
+  call stay, and the entries say `"scripted": true`. A function that is not scripted is
+  still called for real; the summary of `portun test` now has the line
+  `real calls: 0 external, 0 dangerous`. `examples/research_agent` follows recommended
+  pages with `allowlist.filter` and has a test that runs the whole agent without the
+  network or the disk.
+- `llm.extract` takes `model=`, like `llm.ask`.
 - `use` loads declarations instead of copying them ([ADR-0077](docs/DECISIONS.md)).
   `use std.http`, `use std.files` and `use std.shell` load the definitions that ship with
   Portun, `use demo.mail` and `use demo.issues` those of the in-memory demos, and
@@ -76,6 +109,20 @@ All notable changes to Portun are listed here. The format follows
   `allow_untrusted_control=True` to a shipped sink.
 - A duplicate declaration (`E204`) names the file of the first declaration when that is a
   loaded file.
+- `S019` knows more functions, and the list is closed for 0.2.0: `doctest`, `pydoc`,
+  `site`, `zipimport`, `logging.config` and `pkgutil.resolve_name` run code
+  (`@sink(dangerous)`); `tokenize.open`, `linecache.*`, `codecs.open` and `_pyio.open`
+  read files (`@sink(local)`, trusted path, `untrusted, private` result).
+- `portun run --verbose` escapes control characters in everything it prints and shows
+  `private model` for a private model name; the audit entry of such a call has no `model`
+  unless `--audit-content` is given.
+- The comment of `fetch_text` says that its result can hold angle brackets
+  (`&lt;img&gt;` in a page is `<img>` in the text) and must be escaped before it goes into
+  a page.
+- The count of `.portun` files that `portun check` did not check leaves out the files the
+  program loads with `use`.
+- A scripted `llm.extract` whose answer does not match the record says that the next
+  attempt is the same call asking again, not "LLM call 2".
 - A script that is out of step says where: "answer 3 of the script is a Note, and llm.ask
   needs text", and "the script has 2 answers, and this llm.ask is LLM call 3" (`R309`).
 - `portun check` without a path says which file it chose and how many other `.portun`

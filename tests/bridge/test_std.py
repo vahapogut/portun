@@ -143,6 +143,8 @@ def test_the_text_of_a_page():
         ('<a href="HTTPS://A.example/">A</a>', "[HTTPS://A.example/] A"),
         ('<a href="mailto:a@b.example">mail</a>', "mail"),
         ("1 &lt; 2 &#38; 3 &gt; 2", "1 < 2 & 3 > 2"),
+        ("&lt;img src=x onerror=alert(1)&gt;", "<img src=x onerror=alert(1)>"),
+        ("<p>&#60;script&#62;steal()&#60;/script&#62;</p>", "<script>steal()</script>"),
         ("<p>a</p><!-- b --><p>c</p>", "a c"),
     ],
 )

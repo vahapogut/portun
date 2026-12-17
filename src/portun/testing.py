@@ -48,7 +48,7 @@ from portun.runtime.values import Fault
 from portun.source import Source
 from portun.std.http import text_of
 from portun.testblocks import split_tests
-from portun.testrunner import TestApprovals, TestLLM
+from portun.testrunner import TestApprovals, TestExterns, TestLLM
 
 __all__ = [
     "CompromisedLLM",
@@ -260,8 +260,11 @@ def run_program(
     if llm is None:
         llm = TestLLM() if test is not None else NoLLM()
     audit = MemoryAudit(content=audit_content)
+    externs: Any = world if world is not None else NoExterns()
+    if test is not None:
+        externs = TestExterns(externs)  # `extern.script`, as in `portun test`
     services = Services(
-        externs=world if world is not None else NoExterns(),
+        externs=externs,
         llm=llm,
         approvals=handler,
         audit=audit,

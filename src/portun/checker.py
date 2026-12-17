@@ -97,6 +97,8 @@ from portun.declarations import (
 from portun.diagnostics import (
     ASSEMBLED_LABEL,
     ERROR_CODES,
+    FILTER_LIMIT_HELP,
+    FILTER_LIMIT_UNTRUSTED,
     Diagnostic,
     FlowStep,
     after_assert,
@@ -133,6 +135,8 @@ _RECURSION_LIMIT = 20_000
 MAX_HANDLE_ROUNDS = 4
 """Runs of the whole analysis until the handle label is stable; four always suffice."""
 PICK = Label(choice=Choice.PICKED)
+SEVERAL = Label(choice=Choice.SEVERAL)
+"""What ``allowlist.filter`` adds to its result in the same case (ADR-0079)."""
 """What ``allowlist.match`` adds to its result when the matched value is not the program's own
 (ADR-0067)."""
 HANDLE_SHAPE = kind_shape("handle")
@@ -300,8 +304,13 @@ class Checker:
         *,
         ordered_llm: bool = False,
         ordered_human: bool = False,
+        script_labels: dict[str, AValue] | None = None,
     ) -> None:
         self.module = module
+        self.script_labels = script_labels if script_labels is not None else {}
+        """ADR-0080: the assumed label of the scripted answers of each extern function."""
+        self.script_seen: dict[str, AValue] = {}
+        """What decides, for each scripted function, whether a call or a script happens."""
         self._ordered_llm = ordered_llm
         """The model answers in order (``llm.script``, a scripted fixture): ADR-0059."""
         self._ordered_human = ordered_human
@@ -806,7 +815,7 @@ class Checker:
         python = self._may_be_handle(iterable)
         if python:  # iterating a Python object runs its code (§8.2)
             iterable = iterable | self._python_op([iterable], state.control_pc, stmt.iter)
-        element = iterable.element()
+        element = iterable.one().element()
         body_written = self._written(stmt.body)
         # Not cached: the cache is keyed by ``id`` of persistent AST lists only.
         written = body_written | written_names(
@@ -990,7 +999,7 @@ class Checker:
                 if isinstance(index, A.Slice):
                     result = container_value.operated(key)
                 else:
-                    result = container_value.element().operated(key)
+                    result = container_value.one().element().operated(key)
                 if self._may_be_handle(container_value):
                     result = result | self._python_op(
                         [container_value, key], state.control_pc, expr
@@ -1047,7 +1056,8 @@ class Checker:
         body = State(state.env, state.data_pc, state.control_pc.taint(iteration), state.iter_pc)
         if python:  # each step of the iterator, under the loop's pcs
             self._python_op([iteration], body.control_pc, gen.iter)
-        self._assign(gen.target, iterable.element().operated().revealed(iteration), body, line)
+        item = iterable.one().element().operated().revealed(iteration)
+        self._assign(gen.target, item, body, line)
         # ADR-0067: the result is computed from the first iterable (one operation on it).
         # Everything else is decided or computed once per item, so a pick in a later
         # iterable, a filter or an element makes the result a collection of several picks.
@@ -1273,7 +1283,26 @@ class Checker:
                     final=f"{info.name}(...)",
                     help=help,
                 )
-        return self._extern_result(info, values, call)
+        result = self._extern_result(info, values, call)
+        if info.name in self.decls.scripted:
+            result = result.taint(self._scripted(info.name, state, call))
+        return result
+
+    def _scripted(self, name: str, state: State, call: A.Call) -> AValue:
+        """A call that takes the next scripted answer of extern function ``name``, or a
+        script that adds answers (ADR-0080).
+
+        Whether it happens depends on both pcs, and so does the position of every later
+        answer of that function: the rule of :meth:`_queue`, with one label per function
+        instead of one for the program, because each function has its own answers. A test
+        that sends mail inside a loop over untrusted data can still script a trusted
+        source that is read once, outside the loop."""
+        contribution = labels_only([state.data_pc]).taint(state.control_pc).pooled()
+        seen = self.script_seen.get(name, BOTTOM_VALUE)
+        if not contribution.label.flows_to(seen.label):
+            contribution = contribution.step(self._text(call), call.span.line, "call")
+            self.script_seen[name] = seen.taint(contribution)
+        return self.script_labels.get(name, BOTTOM_VALUE)
 
     def _assembled(self, expr: A.Expr, label: str, value: AValue, *, given: bool = True) -> None:
         """``S016``: a trusted value that several picks of ``allowlist.match`` may have put
@@ -1341,12 +1370,22 @@ class Checker:
 
     def _namespace_call(self, call: A.Call, ns: str, attr: str, state: State) -> AValue:
         name = f"{ns}.{attr}"
+        if name == "extern.script":
+            # ADR-0080: whether a script is queued depends on both pcs, like a call that
+            # takes an answer. The function is a name and the answers are literals (E208).
+            mapping, _ = match_call(name, NAMESPACE_FUNCTIONS[ns][attr], call)
+            function = mapping.get("function")
+            if isinstance(function, A.Name) and function.id in self.decls.scripted:
+                self._scripted(function.id, state, call)
+            return AValue(shape=NONE)
         params = list(NAMESPACE_FUNCTIONS[ns][attr])
         values, exprs = self._bind_declared(name, params, call, state)
         line = call.span.line
         floor = BOTTOM_VALUE
         if (ns == "llm" and self._ordered_llm) or (ns == "human" and self._ordered_human):
             floor = self._queue(state, call)
+        if ns == "llm" and name not in TEST_FUNCTIONS:
+            self._check_model(name, values.get("model"), exprs.get("model"), state)
         if name == "llm.ask":
             # I4: the output is the join of every input plus data_pc.
             result = combined(values.values()).stored(state.data_pc).taint(floor)
@@ -1377,7 +1416,31 @@ class Checker:
             # Literal answers only (E208): they add no label to what the model or the person
             # later answers (ADR-0058).
             return AValue(shape=NONE)
+        if name == "allowlist.filter":
+            return self._allowlist_filter(values, exprs, line)
         return self._allowlist_match(values, exprs, line)
+
+    def _check_model(
+        self, name: str, value: AValue | None, expr: A.Expr | None, state: State
+    ) -> None:
+        """``S001``: the program names the model of a call. The name decides which model
+        reads the data and what that costs, it is sent to the provider outside the prompt,
+        and it is shown where a person reads it (``run --verbose``, the audit log). So it
+        is held to the rule of a ``trusted[str]`` parameter, ``S016`` included."""
+        if value is None or expr is None:
+            return
+        label = f"parameter `model` of {name}"
+        if value.label.untrusted:
+            self._report(
+                "S001",
+                expr.span,
+                label=f"{label} requires a trusted value",
+                value=value,
+                final=self._text(expr),
+                help=self._trusted_help(expr, state),
+            )
+        elif value.label.assembled:
+            self._assembled(expr, f"{label} {ASSEMBLED_LABEL}", value)
 
     def _check_prompt(self, value: AValue | None, expr: A.Expr | None, what: str) -> None:
         """``S013``: the text shown to the person must come from the developer."""
@@ -1432,6 +1495,66 @@ class Checker:
             origin = Step("allowlist.match(...)", line, result.label.describe(), "source")
             result = AValue(
                 result.label.stored(PICK),
+                result.shape,
+                result.integrity_flow,
+                result.privacy_flow,
+                result.choice_flow or (origin,),
+            )
+        return result
+
+    def _allowlist_filter(
+        self, values: dict[str, AValue], exprs: dict[str, A.Expr], line: int
+    ) -> AValue:
+        """ADR-0079: the options that ``values`` names, in the order of the options, at
+        most ``limit``. Untrusted data chooses a subset of the options and nothing else, as
+        with ``limit`` calls of ``allowlist.match``.
+
+        Integrity comes from the options. The result is as private as the options, the
+        values and the limit: which options came back says something about each. With
+        values that untrusted data or a pick decides, the list is ``several`` picks: one
+        item is one pick, the list as a whole is refused where a trusted value is needed."""
+        options = values.get("options", BOTTOM_VALUE)
+        options_expr = exprs.get("options")
+        if options.label.untrusted and options_expr is not None:
+            self._report(
+                "S012",
+                options_expr.span,
+                label="the options must be trusted",
+                value=options,
+                final=self._text(options_expr),
+                help=["use options written in the program or returned by a trusted source"],
+            )
+        limit, limit_expr = values.get("limit", BOTTOM_VALUE), exprs.get("limit")
+        if limit.label.untrusted and limit_expr is not None:
+            self._report(
+                "S012",
+                limit_expr.span,
+                label="the limit must be trusted",
+                value=limit,
+                final=self._text(limit_expr),
+                help=[FILTER_LIMIT_HELP],
+                message=FILTER_LIMIT_UNTRUSTED,
+            )
+        result = options.with_shape(container("list", options.shape.element()))
+        picked = False
+        for key in ("values", "limit"):
+            other = values.get(key)
+            if other is None:
+                continue
+            picked = picked or other.label.untrusted or other.label.influenced
+            if other.label.private:
+                private = AValue(
+                    Label(
+                        confidentiality=Confidentiality.PRIVATE, provenance=other.label.provenance
+                    ),
+                    privacy_flow=other.privacy_flow,
+                )
+                result = result.taint(private)
+        result = result.step("allowlist.filter(...)", line, "call")
+        if picked:
+            origin = Step("allowlist.filter(...)", line, result.label.describe(), "source")
+            result = AValue(
+                result.label | SEVERAL,
                 result.shape,
                 result.integrity_flow,
                 result.privacy_flow,
@@ -1982,14 +2105,30 @@ def analyze_labels(
     sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
     try:
         handle = BOTTOM_VALUE
-        for _ in range(MAX_HANDLE_ROUNDS):
-            checker = Checker(module, source, resolution, decls, handle, **ordered)
+        # ADR-0080: the answers of each scripted extern function have a label of their own,
+        # found the same way. A round that is not the last raises one of these labels, and
+        # each can be raised three times.
+        scripts: dict[str, AValue] = {}
+        for _ in range(MAX_HANDLE_ROUNDS + 3 * len(decls.scripted)):
+            checker = Checker(
+                module, source, resolution, decls, handle, script_labels=scripts, **ordered
+            )
             diagnostics = checker.run()
-            if checker.handle_seen.label.flows_to(handle.label):
+            if checker.handle_seen.label.flows_to(handle.label) and all(
+                seen.label.flows_to(scripts.get(name, BOTTOM_VALUE).label)
+                for name, seen in checker.script_seen.items()
+            ):
+                for name in decls.scripted:
+                    decls.scripted[name] = scripts.get(name, BOTTOM_VALUE).label
                 return LabelAnalysis(diagnostics, handle.label)
             handle = handle.taint(checker.handle_seen)
+            for name, seen in checker.script_seen.items():
+                scripts[name] = scripts.get(name, BOTTOM_VALUE).taint(seen)
         handle = handle.taint(AValue(TOP))  # pragma: no cover - unreachable, see above
-        checker = Checker(module, source, resolution, decls, handle, **ordered)  # pragma: no cover
+        scripts = dict.fromkeys(decls.scripted, AValue(TOP))  # pragma: no cover
+        checker = Checker(  # pragma: no cover
+            module, source, resolution, decls, handle, script_labels=scripts, **ordered
+        )
         return LabelAnalysis(checker.run(), handle.label)  # pragma: no cover
     finally:
         sys.setrecursionlimit(limit)

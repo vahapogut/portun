@@ -58,6 +58,7 @@ from portun.blocks import (
     written_names,
 )
 from portun.declarations import (
+    FILTER_LIMIT,
     Declarations,
     ExternInfo,
     SinkKind,
@@ -68,6 +69,8 @@ from portun.declarations import (
 from portun.diagnostics import (
     ASSEMBLED_LABEL,
     ERROR_CODES,
+    FILTER_LIMIT_HELP,
+    FILTER_LIMIT_UNTRUSTED,
     Diagnostic,
     after_assert,
     assembled_help,
@@ -81,6 +84,7 @@ from portun.errors import (
 )
 from portun.labels import (
     BOTTOM,
+    TOP,
     Choice,
     Confidentiality,
     Integrity,
@@ -96,6 +100,7 @@ from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import to_portun
 from portun.runtime.llm import CALL_FAILED, INVALID_ANSWER, run_extract
+from portun.runtime.progress import PRIVATE_MODEL
 from portun.runtime.python_bridge import (
     call_python,
     call_python_method,
@@ -1083,7 +1088,7 @@ class Interpreter:
         data_pc, control_pc, iter_pc = frame.data_pc, frame.control_pc, frame.iter_pc
         outer = (frame.brk, frame.cont, frame.ret)
         iteration = iterable.label
-        element = combine([iterable.label])  # an item is computed from the iterable
+        element = combine([iterable.label.one()])  # an item is computed from the iterable
         returns = BOTTOM
         iterator = iter(items)
         while True:
@@ -1429,7 +1434,7 @@ class Interpreter:
             raise self._fault_at(fault, gen.iter.span) from None
         last = index + 1 == len(expr.generators)
         iteration = iterable.label
-        element = combine([iterable.label])
+        element = combine([iterable.label.one()])
         result = BOTTOM
         iterator = iter(items)
         while True:
@@ -1660,7 +1665,9 @@ class Interpreter:
         index = self.eval(expr.index, frame)
         extra = self._touch([container], [container, index], frame.control_pc)
         value = get_item(container.value, index.value)
-        return Labeled(value, combine([container.label, index.label]) | extra)
+        # One item is taken out (ADR-0079); a slice is an operation on the whole list.
+        held = container.label if isinstance(expr.index, A.Slice) else container.label.one()
+        return Labeled(value, combine([held, index.label]) | extra)
 
     def _slice(self, expr: A.Slice, frame: Frame) -> Labeled:
         labels: list[Label] = []
@@ -1697,7 +1704,14 @@ class Interpreter:
                 # it. It is passed explicitly, so the Python function's own default never runs.
                 values[param.name] = Labeled(copy_value(param.default), BOTTOM)
         reject_handles((v.value for v in values.values()), "an extern function")
-        implementation = self.services.externs.resolve(info.module, info.name)
+        # ADR-0080: a test may script this function. Every check below, the approval and
+        # the audit entry are the same; only the Python function is not called.
+        is_scripted = getattr(self.services.externs, "scripted", None)
+        scripted = is_scripted is not None and is_scripted(info.module, info.name)
+        mark: dict[str, Any] = {"scripted": True} if scripted else {}
+        implementation = None
+        if not scripted:
+            implementation = self.services.externs.resolve(info.module, info.name)
         sink = info.sink
         # ADR-0076: destinations, trusted parameters and every argument of a dangerous sink
         # are logged in full, for a call that is allowed and for one that is blocked.
@@ -1791,13 +1805,22 @@ class Interpreter:
                 )
                 approved = self.services.approvals.decide(request) is True
                 decision = "approved" if approved else "denied"
-                self._audit("approval", call.span, info.name, decision, labels, raw, targets)
+                self._audit(
+                    "approval", call.span, info.name, decision, labels, raw, targets, **mark
+                )
                 if not approved:
                     raise self._denied(call.func.span)
-            self._audit("sink", call.span, info.name, "allowed", labels, raw, targets)
-        result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
+            self._audit("sink", call.span, info.name, "allowed", labels, raw, targets, **mark)
+        if implementation is None:
+            result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
+        else:
+            result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
         value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
         label = _combined(values.values())
+        if scripted:
+            # Which answer this call got depends on every call of this function before it
+            # (ADR-0059): the checker's label of this function's answers is the floor.
+            label = label | self.decls.scripted.get(info.name, TOP)
         private = info.source_private or self.decls.type_is_private(info.returns)
         if info.source_untrusted or private:
             # §6.1: a source result is its declared label joined with the arguments.
@@ -1811,6 +1834,8 @@ class Interpreter:
     def _namespace_call(self, call: A.Call, ns: str, attr: str, frame: Frame) -> Labeled:
         name = f"{ns}.{attr}"
         params = list(NAMESPACE_FUNCTIONS[ns][attr])
+        if name == "extern.script":
+            return self._extern_script(call, params, frame)
         values, exprs = self._bind_declared(name, params, call, frame)
         reject_handles((v.value for v in values.values()), f"{name}()")
         if name == "human.approve":
@@ -1819,9 +1844,38 @@ class Interpreter:
             return self._confirm(call, values, exprs)
         if name == "allowlist.match":
             return self._allowlist_match(call, values, exprs)
+        if name == "allowlist.filter":
+            return self._allowlist_filter(call, values, exprs)
         if name in TEST_FUNCTIONS:
             return self._script(call, name, values["answers"])
-        return self._llm(call, name, values, frame)
+        return self._llm(call, name, values, exprs, frame)
+
+    def _extern_script(self, call: A.Call, params: list[tuple[str, bool]], frame: Frame) -> Labeled:
+        """``extern.script`` (ADR-0080): only the extern resolver of ``portun test`` takes
+        scripted answers, so a program that is run cannot skip a function this way."""
+        script = getattr(self.services.externs, "script", None)
+        if script is None:
+            raise self._fault_at(
+                Fault("R313", "`extern.script` can only be used in a test"), call.span
+            )
+        mapping, error = match_call("extern.script", params, call)
+        function = mapping.get("function")
+        info = self.decls.externs.get(function.id) if isinstance(function, A.Name) else None
+        if error is not None or info is None:
+            message = error or "extern.script() takes the name of a declared extern function"
+            raise self._fault_at(Fault("R311", message), call.span)
+        answers = mapping.get("answers")
+        if answers is None:
+            script(info.module, info.name, None)
+            return Labeled(None, BOTTOM)
+        given = self.eval(answers, frame).value
+        if type(given) is not list:
+            kind = type_name(given)
+            raise self._fault_at(
+                Fault("R303", f"extern.script() answers must be a list, not {kind}"), answers.span
+            )
+        script(info.module, info.name, to_python(given))
+        return Labeled(None, BOTTOM)
 
     def _script(self, call: A.Call, name: str, answers: Labeled) -> Labeled:
         """``llm.script`` and ``human.script`` (ADR-0058): only the fakes of ``portun test``
@@ -1975,12 +2029,119 @@ class Interpreter:
         )
         return Labeled(copy_value(found), label)
 
-    def _llm(self, call: A.Call, name: str, values: dict[str, Labeled], frame: Frame) -> Labeled:
+    def _allowlist_filter(
+        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
+    ) -> Labeled:
+        """ADR-0079: the options that ``values`` names, without repeats, in the order of
+        the options, at most ``limit``. One audit entry per call (I5), with the options
+        that came back in full and only the number of values that named none."""
+        given, options, limit = values["values"], values["options"], values["limit"]
+        refused = {"values": given, "options": options, "limit": limit}
+        if options.label.untrusted:
+            error = self._security(
+                "S012",
+                exprs["options"].span,
+                "the options must be trusted",
+                origin=options.label,
+                help=["use options written in the program or returned by a trusted source"],
+            )
+            raise self._blocked(error, call.span, "allowlist.filter", refused, event="declassify")
+        if limit.label.untrusted:
+            error = self._security(
+                "S012",
+                exprs["limit"].span,
+                "the limit must be trusted",
+                origin=limit.label,
+                message=FILTER_LIMIT_UNTRUSTED,
+                help=[FILTER_LIMIT_HELP],
+            )
+            raise self._blocked(error, call.span, "allowlist.filter", refused, event="declassify")
+        if len(call.args) > 2:
+            raise Fault("R311", "allowlist.filter() takes `limit` by keyword")
+        for name, part in (("values", given), ("options", options)):
+            if type(part.value) not in (list, tuple):
+                kind = type_name(part.value)
+                raise Fault("R303", f"allowlist.filter() {name} must be a list, not {kind}")
+        if type(limit.value) is not int or limit.value < 1:
+            raise Fault("R303", f"{FILTER_LIMIT}, not {to_repr(limit.value)}")
+        matched: list[Any] = []
+        for option in options.value:
+            if any(_matches(option, seen, ignore_case=False) for seen in matched):
+                continue
+            if any(_matches(value, option, ignore_case=False) for value in given.value):
+                matched.append(option)
+        found = matched[: limit.value]
+        unmatched = sum(
+            1
+            for value in given.value
+            if not any(_matches(value, option, ignore_case=False) for option in matched)
+        )
+        # Integrity comes from the options only. Which options came back depends on the
+        # values and on the limit, so their confidentiality is kept (ADR-0031).
+        label = options.label
+        picked = False
+        for part in (given, limit):
+            picked = picked or part.label.untrusted or part.label.influenced
+            if part.label.private:
+                label = label | Label(
+                    confidentiality=Confidentiality.PRIVATE, provenance=part.label.provenance
+                )
+        if picked:
+            label = label | _SEVERAL
+        self._audit(
+            "declassify",
+            call.span,
+            "allowlist.filter",
+            "allowed",
+            {name: part.label for name, part in refused.items()},
+            picked=[value_text(option, content=True) for option in found],
+            count=len(found),
+            unmatched=unmatched,
+            over_limit=len(matched) - len(found),
+            limit=limit.value,
+            output_label=label_json(label),
+        )
+        return Labeled([copy_value(option) for option in found], label)
+
+    def _llm(
+        self,
+        call: A.Call,
+        name: str,
+        values: dict[str, Labeled],
+        exprs: dict[str, A.Expr],
+        frame: Frame,
+    ) -> Labeled:
         """I4: the provider gets text (and a schema) and no tools. The output is the join of
         every input and the data-pc, so even a fully compromised model can only produce values
         that are already as untrusted as what it read (§7.2). Every call is audited, a failed
-        one too."""
+        one too.
+
+        The name of the model is the program's to choose (``S001``, ``S016``): it decides
+        which model reads the data, it is sent to the provider outside the prompt, and it is
+        shown to a person. A private name is shown nowhere but in a log with content."""
         llm = self.services.llm
+        model_value = values.get("model")
+        if model_value is not None and "model" in exprs:
+            code = "S001" if model_value.label.untrusted else "S016"
+            if model_value.label.untrusted or model_value.label.assembled:
+                text = f"parameter `model` of {name}"
+                if code == "S001":
+                    error = self._security(
+                        code,
+                        exprs["model"].span,
+                        f"{text} requires a trusted value",
+                        origin=model_value.label,
+                        help=self._trusted_help(exprs["model"]),
+                    )
+                else:
+                    error = self._security(
+                        code,
+                        exprs["model"].span,
+                        f"{text} {ASSEMBLED_LABEL}",
+                        help=assembled_help(self._text(exprs["model"])),
+                    )
+                refused = {k: v for k, v in values.items() if k != "record_type"}
+                raise self._blocked(error, call.span, name, refused, event="llm")
         inputs = {k: v for k, v in values.items() if k != "record_type"}
         labels = {key: v.label for key, v in inputs.items()}
         label = _combined(inputs.values()).stored(frame.data_pc)
@@ -1988,16 +2149,17 @@ class Interpreter:
             # ADR-0059: which answer comes next depends on every call before this one; the
             # checker's handle label covers the pcs of all of them.
             label = label | self.handle_label
-        model_value = values.get("model")
         model = None
         if model_value is not None and model_value.value is not None:
             model = to_str(model_value.value)
-        extra: dict[str, Any] = {"provider": llm.name, "model": model or llm.default_model}
+        hidden = model is not None and model_value is not None and model_value.label.private
+        logged = None if hidden and not self.services.audit.content else model or llm.default_model
+        extra: dict[str, Any] = {"provider": llm.name, "model": logged}
         content: dict[str, Any] = {}
         value: Any
         progress, timer = self.services.progress, self.services.timer
         if progress is not None:
-            shown = extra["model"] or extra["provider"]
+            shown = PRIVATE_MODEL if hidden else model or llm.default_model or llm.name
             progress.started(name, self.source.path, call.span.line, shown)
         tokens, started = getattr(llm, "tokens", None), timer()
 
@@ -2119,6 +2281,7 @@ def _combined(values: Any) -> Label:
 
 
 _PICK: Final = Label(choice=Choice.PICKED)
+_SEVERAL: Final = Label(choice=Choice.SEVERAL)
 """What ``allowlist.match`` adds to its result when the matched value is not the program's own
 (ADR-0067)."""
 

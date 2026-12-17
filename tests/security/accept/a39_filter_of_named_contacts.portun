@@ -1,0 +1,22 @@
+# Must be accepted: the mail in the inbox names contacts, and at most two of them get a note.
+# The loop is controlled by picks, so the sink needs no allow_untrusted_control (ADR-0079).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(trusted, private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+contacts = my_contacts()
+named = [email.sender for email in read_inbox(5)]
+for to in allowlist.filter(named, contacts, limit=2):
+    send_email(to, "Thanks", "We got your message.")

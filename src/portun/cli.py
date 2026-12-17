@@ -52,7 +52,7 @@ from portun.errors import PortunSyntaxError
 from portun.explain import UnknownCode, UnknownDefinition, explanation
 from portun.formatter import FormatterError, format_source
 from portun.init import InitError, init_project
-from portun.loading import read_program
+from portun.loading import read_program, used_files
 from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
@@ -188,9 +188,9 @@ def _check_paths(paths: list[str]) -> tuple[list[Path], list[str]]:
         folder = config_path.parent
         entry = folder / config.project.entry
         notes = [f"no path given: checking {_shown(entry)}, the entry in {_shown(config_path)}"]
-        others = [
-            path for path in _find_programs([str(folder)]) if path.resolve() != entry.resolve()
-        ]
+        # A file the entry loads with `use` is checked with it (ADR-0077).
+        covered = {entry.resolve(), *used_files(entry)}
+        others = [p for p in _find_programs([str(folder)]) if p.resolve() not in covered]
         if others:
             were = "was" if len(others) == 1 else "were"
             count = _plural(len(others), f"other {FILE_EXTENSION} file")
@@ -309,6 +309,7 @@ def _cmd_test(args: argparse.Namespace) -> int:
         print("no tests found")
         return EXIT_OK
     passed = failed = broken = 0
+    real = {"external": 0, "dangerous": 0}
     for source, run in shown:
         name = display_path(source.path)
         print(name)
@@ -321,6 +322,8 @@ def _cmd_test(args: argparse.Namespace) -> int:
         for outcome in run.outcomes:
             print(f"  {'ok' if outcome.passed else 'FAILED':<6}  {outcome.name}")
         for outcome in run.outcomes:
+            for kind, count in outcome.real_calls.items():
+                real[kind] += count
             if outcome.passed:
                 passed += 1
                 continue
@@ -338,6 +341,10 @@ def _cmd_test(args: argparse.Namespace) -> int:
     if broken:
         parts.append(_plural(broken, "file") + " with errors")
     files_text = _plural(len(shown), "file")
+    if total:
+        # ADR-0080: a test calls every function that no `extern.script` names for real.
+        # The summary says how many of those calls could reach the outside world.
+        print(f"real calls: {real['external']} external, {real['dangerous']} dangerous")
     print(f"ran {_plural(total, 'test')} in {files_text}: {', '.join(parts)}")
     return EXIT_FAILURE if failed or broken else EXIT_OK
 

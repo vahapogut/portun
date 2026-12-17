@@ -125,7 +125,7 @@
       }
     },
     "declassifier": {
-      "match": "\\b(human|allowlist)\\s*\\.\\s*(approve|confirm|match|script)\\b",
+      "match": "\\b(human|allowlist|extern)\\s*\\.\\s*(approve|confirm|match|filter|script)\\b",
       "captures": {
         "1": { "name": "support.class.declassifier.portun" },
         "2": { "name": "support.function.declassifier.portun" }

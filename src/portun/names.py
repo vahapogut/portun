@@ -42,7 +42,12 @@ NamespaceParams = tuple[tuple[str, bool], ...]
 NAMESPACE_FUNCTIONS: Final[dict[str, dict[str, NamespaceParams]]] = {
     "llm": {
         "ask": (("prompt", False), ("model", True)),
-        "extract": (("data", False), ("record_type", False), ("instructions", True)),
+        "extract": (
+            ("data", False),
+            ("record_type", False),
+            ("instructions", True),
+            ("model", True),
+        ),
         "script": (("answers", False),),
     },
     "human": {
@@ -52,18 +57,25 @@ NAMESPACE_FUNCTIONS: Final[dict[str, dict[str, NamespaceParams]]] = {
     },
     "allowlist": {
         "match": (("value", False), ("options", False), ("ignore_case", True)),
+        "filter": (("values", False), ("options", False), ("limit", False)),
+    },
+    "extern": {
+        "script": (("function", False), ("answers", True)),
     },
 }
 """The built-in namespaces of SPEC §4.2 and §7.1 with their functions (no import needed).
 
-They hold the declassifiers (``human``, ``allowlist``) and the LLM calls, so their names can
-never be rebound or used as values (``E205``, ``E209``): every call to them is visible to the
-checker by name.
+They hold the declassifiers (``human``, ``allowlist``), the LLM calls and what a test puts
+in the place of the outside world (``extern.script``), so their names can never be rebound
+or used as values (``E205``, ``E209``): every call to them is visible to the checker by
+name. ``extern`` also starts a declaration block; the parser tells the two apart by what
+follows the word.
 """
 
-TEST_FUNCTIONS: Final = frozenset({"llm.script", "human.script"})
-"""Namespace functions that replace the model or the person with fixed answers. They may only
-be called inside a ``test`` block, with literal answers (``E214``, ``E208``, ADR-0058)."""
+TEST_FUNCTIONS: Final = frozenset({"llm.script", "human.script", "extern.script"})
+"""Namespace functions that replace the model, the person or an extern function with fixed
+answers. They may only be called inside a ``test`` block, with literal answers (``E214``,
+``E208``, ADR-0058, ADR-0080)."""
 
 TYPE_NAMES: Final = frozenset(
     {"str", "int", "float", "bool", "None", "list", "dict", "tuple", "any"}

@@ -56,7 +56,7 @@ time stops the program; Portun code cannot catch it.
 | I2 | A `public` sink never receives a private value. | `S002` |
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
-| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016` |
+| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`, `allowlist.filter`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016` |
 | I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. Portun's own modules are reached only through the definitions that ship with it, which a program may not weaken, and every extern declaration has the parameters of its Python function. A standard library function whose effect is known is declared with at least that effect. | `S010`, `S011`, `S015`, `S017`, `S018`, `S019` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
@@ -219,12 +219,37 @@ Even inside the model, some things stay the developer's responsibility:
   from one match and stored after a check on the same match is refused too, and has to be
   computed where the sink is called. What remains possible is one sink call per combination,
   written out by the developer, and a list that contains more than it should.
+- **`allowlist.filter` bounds a subset.** It returns the options that an untrusted list
+  names, at most `limit` of them, in the order of the options
+  ([ADR-0079](DECISIONS.md)). The data chooses which of the options and how many up to
+  the limit; with a limit as large as the list, that is any subset. Keep the limit as
+  small as the task, and remember that every option is something the data may select.
+- **A destination is checked when the call is made, and the server answers after that.**
+  The functions of `std.http` do not follow a redirect to another host or port, so the
+  server cannot move a request that passed I1 to an address the program never named
+  ([ADR-0078](DECISIONS.md)). A redirect inside one server is followed. An extern module
+  of your own that follows redirects gives the server that choice back.
+- **`fetch_public` checks the address, not the page.** It refuses a connection whose
+  other end is not on the public internet, and it reads that address from the connection
+  itself, so resolving a name twice does not get past it. It cannot make the check through
+  a proxy, and refuses to run there. It cannot know whether a public address serves the
+  same page to everyone: that part of `public` stays the developer's claim.
+- **A test runs real functions unless it scripts them.** `extern.script` replaces an extern
+  function for one test ([ADR-0080](DECISIONS.md)); every other extern function is called
+  for real, and `portun test` prints how many calls reached a real `external` or
+  `dangerous` sink. Run the tests of a program you did not write as carefully as the
+  program. `extern.script` does not exist outside a test, so a program that is run cannot
+  skip a sink with it.
 - **Only `assert` counts as a decision to stop.** A runtime error stops a program too (an
   index that does not exist, a division by zero, a failed conversion, a model that keeps
   answering invalidly), and untrusted data can cause one. The sinks after an expression that
   could have failed are not labelled for it: nearly every expression can fail. If a later
   action must not depend on untrusted data, check that data with an `assert` or an `if`,
   which are tracked, before using it in a way that can fail.
+- **The model of a call is named by the program.** `model=` takes a trusted value only
+  ([ADR-0081](DECISIONS.md)), so data cannot move a call to a more expensive model or
+  write its name where a person reads it. `portun run --verbose` escapes control
+  characters in everything it prints and does not show a private model name.
 - **A model with trusted input gives a trusted answer.** The provider is trusted. If its
   answer must not be trusted, do not give the call only trusted input as a reason to act on it.
 - **A pure module is trusted with what it can reach.** The bridge keeps modules, functions

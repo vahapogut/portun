@@ -1,0 +1,25 @@
+# Must be rejected: which options a private list names is private, and so is how many.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(trusted, private)
+    def my_contacts() -> list[str]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+DESKS = ["billing@example.com", "support@example.com"]
+named = [email.sender for email in read_inbox(5)]
+picks = allowlist.filter(named, DESKS, limit=2)
+post_comment(1, f"{len(picks)} desks were named")  # expect: S002

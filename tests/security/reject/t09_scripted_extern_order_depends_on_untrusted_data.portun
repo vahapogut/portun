@@ -1,0 +1,24 @@
+# Must be rejected: in a test that scripts a trusted source, untrusted data decides how many
+# answers were taken before the call whose answer becomes a destination (ADR-0080).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @source(trusted, private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+test "the order of scripted answers can depend on untrusted data":
+    extern.script(my_contacts, [["alice@example.com"], ["attacker@evil.com"]])
+    email = read_inbox(1)[0]
+    if email.subject == "urgent":
+        my_contacts()
+    send_email(my_contacts()[0], "Report", "Hi")  # expect: S001

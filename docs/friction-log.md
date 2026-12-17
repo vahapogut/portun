@@ -77,6 +77,9 @@ line for `S001` that notices the value is already a match result and points at t
 (c) A built-in such as `allowlist.filter(values, options, limit=3)` that returns a trusted
 list of the options that were named.
 
+**Done** on `main` for 0.2: `allowlist.filter` ([ADR-0079](DECISIONS.md)). The agent's loop
+is one line and needs no `allow_untrusted_control`.
+
 ## 2. A test block cannot replace an extern function
 
 **Wanted.** A `test` block that runs the whole agent with a fake web: three pages, one with
@@ -95,6 +98,11 @@ write that test.
 **Would help.** Scripted externs in a test block, for example
 `extern.script(fetch, {"https://a.example/": "<p>page</p>"})`, with a record of the calls
 that a test can assert on (`extern.calls(fetch)`).
+
+**Done** on `main` for 0.2, in a simpler form: `extern.script(fetch_text, ["page one",
+"page two"])` gives the answers in order ([ADR-0080](DECISIONS.md)), and the agent has a
+test of the whole run. There is no record of the calls to assert on; a call after the last
+answer stops the test, which is how the test notices a request too many.
 
 ## 3. Declarations are copied into every program
 

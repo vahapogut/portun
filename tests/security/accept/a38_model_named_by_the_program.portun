@@ -1,0 +1,22 @@
+# Must be accepted: the program names the model of a call, as a literal or as a constant.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+record Invoice:
+    sender: str
+    invoice_id: str
+
+SMALL = "small-model"
+
+for email in read_inbox(10):
+    summary = llm.ask(f"Give a title to: {email.subject}", model=SMALL)
+    invoice = llm.extract(email.body, Invoice, "Find the sender.", model="large-model")
+    again = llm.extract(email.body, Invoice, model=None)
+    print(len(summary))

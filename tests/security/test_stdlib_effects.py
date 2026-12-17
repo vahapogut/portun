@@ -771,6 +771,20 @@ RUNS_CODE = [
     ("asyncio", "create_subprocess_exec"),
     ("asyncio", "create_subprocess_shell"),
     ("asyncio.subprocess", "create_subprocess_shell"),
+    ("doctest", "testmod"),
+    ("doctest", "testfile"),
+    ("doctest", "run_docstring_examples"),
+    ("doctest", "debug_src"),
+    ("pydoc", "locate"),
+    ("pydoc", "importfile"),
+    ("pydoc", "render_doc"),
+    ("pydoc", "pipepager"),
+    ("site", "addsitedir"),
+    ("site", "main"),
+    ("logging.config", "dictConfig"),
+    ("logging.config", "fileConfig"),
+    ("logging.config", "listen"),
+    ("pkgutil", "resolve_name"),
 ]
 
 
@@ -798,6 +812,10 @@ MORE_CLASSES = [
     ("codeop", "CommandCompiler"),
     ("zipfile", "ZipFile"),
     ("tarfile", "TarFile"),
+    ("doctest", "DocTestRunner"),
+    ("pydoc", "Helper"),
+    ("zipimport", "zipimporter"),
+    ("logging.config", "DictConfigurator"),
 ]
 
 
@@ -828,9 +846,52 @@ def test_an_archive_is_opened_by_a_function_of_your_own():
     assert effects.rule("tarfile", "is_tarfile") is None
 
 
+READS_A_FILE = [
+    ("tokenize", "open", "filename", "reads what is in a file"),
+    ("linecache", "getline", "filename", "reads what is in a file"),
+    ("linecache", "getlines", "filename", "reads what is in a file"),
+    ("linecache", "updatecache", "filename", "reads what is in a file"),
+    ("codecs", "open", "filename", "writes, moves or deletes files"),
+    ("_pyio", "open", "file", "writes, moves or deletes files"),
+]
+
+
+@pytest.mark.parametrize(("module", "name", "path", "why"), READS_A_FILE)
+def test_more_ways_to_read_a_file(module, name, path, why):
+    """`open` under other names (`codecs.open` and `_pyio.open` write as well). Which file
+    is read is the program's choice, as it is for `read_text`, and what comes back is as
+    untrusted and private as any file."""
+    wanted = effects.rule(module, name)
+    assert (wanted.sink, wanted.untrusted, wanted.private) == ("local", True, True)
+    found = one(declared(module, f"{LABELS}    def {name}({path}: str) -> str\n"))
+    assert found.label == "it must be a `local` sink"
+    assert found.help[0] == f"{effects.shown(module)}.{name} {why}"
+    claim = f"    @source(trusted, public)\n    @sink(local)\n    def {name}({path}: trusted[str]) -> str\n"
+    assert one(declared(module, claim)).label == "the result must be `untrusted` and `private`"
+    found = one(declared(module, f"{LABELS}    @sink(local)\n    def {name}({path}: str) -> str\n"))
+    assert found.label == f"parameter `{path}` must be `trusted[...]`"
+    good = f"{LABELS}    @sink(local)\n    def {name}({path}: trusted[str]) -> str\n"
+    assert diagnostics(declared(module, good)) == []
+
+
+def test_what_only_part_of_a_module_is_listed_for():
+    """`pkgutil.resolve_name` imports what it is given; the rest of `pkgutil` is not judged.
+    Asking where the site packages are runs nothing."""
+    assert effects.rule("pkgutil", "iter_modules") is None
+    assert effects.rule("codecs", "encode") is None
+    assert effects.rule("tokenize", "generate_tokens") is None
+    assert effects.rule("linecache", "clearcache") is None
+    assert effects.rule("site", "getsitepackages") is None
+    assert effects.rule("logging", "getLogger") is None
+
+
 def test_the_page_says_what_is_covered_and_what_is_not():
     page = (Path(__file__).parents[2] / "docs" / "errors" / "S019.md").read_text("utf-8")
     for name in ("timeit", "cProfile", "pdb", "asyncio.create_subprocess", "zipfile", "tarfile"):
         assert f"`{name}" in page, name
+    for name in ("doctest", "pydoc", "site", "zipimport", "logging.config", "linecache"):
+        assert f"`{name}`" in page, name
+    for name in ("pkgutil.resolve_name", "_pyio.open", "codecs.open", "tokenize.open"):
+        assert f"`{name}`" in page, name
     assert "`zipfile.ZipFile`" in page
     assert "`tarfile.open`" in page

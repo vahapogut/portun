@@ -232,6 +232,10 @@ class AValue:
     def element(self) -> AValue:
         return self.with_shape(self.shape.element())
 
+    def one(self) -> AValue:
+        """This value as the container one item is taken out of (:meth:`Label.one`)."""
+        return self.with_label(self.label.one())
+
 
 BOTTOM_VALUE = AValue()
 

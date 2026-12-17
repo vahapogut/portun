@@ -46,7 +46,12 @@ To use an untrusted answer for a sensitive action, the program must declassify i
 | `anthropic` | Claude through the `anthropic` SDK (`pip install "portun[anthropic]"`) | `claude-opus-5-5` unless `[llm] model` is set |
 | `openai` | the `openai` SDK (`pip install "portun[openai]"`) | `[llm] model` is required |
 
-A program can name a model for one call: `llm.ask(prompt, model="claude-haiku-5-5")`.
+A program can name a model for one call: `llm.ask(prompt, model="claude-haiku-5-5")`, and
+the same for `llm.extract`. The name must be trusted (`S001`): it decides which model reads
+the data and what the call costs, and it is sent to the provider outside the prompt. To let
+data choose among models, match it against a list: `allowlist.match(name, MODELS)`. A
+private name is not shown by `--verbose` and is left out of the audit entry unless
+`--audit-content` is given ([ADR-0081](DECISIONS.md)).
 
 `--llm-fixture PATH` always wins over `[llm] provider`, so a test or demo run never reaches a
 real model.

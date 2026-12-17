@@ -394,6 +394,13 @@ OUT_OF_STEP: Final = (
 )
 
 
+ASKED_AGAIN: Final = (
+    "an answer that does not match the record is asked for again, up to [llm] max_retries "
+    "times, and every attempt takes the next answer of the script",
+    "script an answer that matches the record",
+)
+
+
 def _kind(answer: Any, known: str | None = None) -> str:
     """What a scripted answer is, in a message: ``a Note``, ``an int``, ``None``."""
     if answer is None:
@@ -425,7 +432,7 @@ class ScriptedLLM:
         """How many answers of the list have been given out."""
         self.nothing_scripted_help: list[str] = []
 
-    def _next(self, text: str, call: str) -> Response:
+    def _next(self, text: str, call: str, retry: ExtractRequest | None = None) -> Response:
         self.prompts.append(text)
         if self._function is not None:
             return self._function(text)
@@ -435,6 +442,15 @@ class ScriptedLLM:
                     "R309", f"no answer is scripted for this {call}", self.nothing_scripted_help
                 )
             noun = "answer" if self.taken == 1 else "answers"
+            if retry is not None and retry.attempt > 1:
+                # Not another call: the same `llm.extract`, asking again (run_extract).
+                raise Fault(
+                    "R309",
+                    f"the script has {self.taken} {noun}, and this {call} asked again "
+                    f"(attempt {retry.attempt} of the same call): answer {self.taken} did not "
+                    f"match record '{retry.record}': {retry.feedback}",
+                    list(ASKED_AGAIN),
+                )
             raise Fault(
                 "R309",
                 f"the script has {self.taken} {noun}, and this {call} is LLM call {self.taken + 1}",
@@ -462,7 +478,7 @@ class ScriptedLLM:
 
     def extract(self, request: ExtractRequest) -> Any:
         self.requests.append(request)
-        return self._next(request.data, "llm.extract")
+        return self._next(request.data, "llm.extract", request)
 
 
 @dataclass

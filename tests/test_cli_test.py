@@ -58,6 +58,7 @@ def test_passing_tests(tmp_path, capsys, monkeypatch):
         "good.portun\n"
         "  ok      doubles a number\n"
         "  ok      scripts the model\n"
+        "real calls: 0 external, 0 dangerous\n"
         "ran 2 tests in 1 file: 2 passed\n"
     )
     assert captured.err == ""
@@ -159,3 +160,62 @@ def test_test_has_no_option_to_skip_the_check():
     test_parser = commands.choices["test"]
     options = {opt for action in test_parser._actions for opt in action.option_strings}
     assert options == {"-h", "--help"}
+
+
+REAL_AND_SCRIPTED = """\
+extern python "tools":
+    @sink(external)
+    def post(url: dest[str]) -> None
+
+    @source(untrusted, public)
+    def page() -> str
+
+test "scripted":
+    extern.script(post)
+    extern.script(page, ["a page"])
+    text = page()
+    post("https://example.com/")
+    assert text == "a page"
+
+test "real":
+    post("https://example.com/a")
+    post("https://example.com/b")
+"""
+
+TOOLS = """\
+from pathlib import Path
+
+
+def post(url):
+    with Path("posted.txt").open("a", encoding="utf-8") as out:
+        out.write(url + "\\n")
+
+
+def page():
+    raise RuntimeError("the test must not read the real page")
+"""
+
+
+def test_the_summary_counts_the_calls_that_were_not_scripted(tmp_path, capsys, monkeypatch):
+    """ADR-0080: a function that no `extern.script` names is called for real, and the
+    summary says how many such calls could reach the outside world."""
+    monkeypatch.chdir(tmp_path)
+    write(tmp_path, "app.portun", REAL_AND_SCRIPTED)
+    write(tmp_path, "tools.py", TOOLS)
+    assert main(["test", "app.portun"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "app.portun\n"
+        "  ok      scripted\n"
+        "  ok      real\n"
+        "real calls: 2 external, 0 dangerous\n"
+        "ran 2 tests in 1 file: 2 passed\n"
+    )
+    posted = (tmp_path / "posted.txt").read_text(encoding="utf-8")
+    assert posted == "https://example.com/a\nhttps://example.com/b\n"
+
+
+def test_no_count_when_no_test_ran(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    write(tmp_path, "broken.portun", "if x\n")
+    assert main(["test", "broken.portun"]) == EXIT_FAILURE
+    assert "real calls" not in capsys.readouterr().out

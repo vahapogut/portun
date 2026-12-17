@@ -1653,6 +1653,13 @@ never made here: they go to the maintainers first.
     `asyncio.create_subprocess_shell`. `zipfile` and `tarfile` are covered as classes are:
     `zipfile.ZipFile`, `tarfile.TarFile` and `tarfile.open`, which returns one, cannot be
     declared.
+  - **Added after the second trial from outside, and the list is closed for 0.2.0:**
+    more modules that run code given to them or named to them (`doctest`, `pydoc`, `site`,
+    `zipimport`, `logging.config`, and `pkgutil.resolve_name`) need `@sink(dangerous)`;
+    more ways to read a file by its path (`tokenize.open`, `linecache.*`) need
+    `@sink(local)` with a trusted path and an `untrusted, private` result; `codecs.open`
+    and `_pyio.open` can also write, so they are held to the rule of `open`. `_pyio` is
+    read as `io`.
   - **Not covered:** `os.environ` (not a function, so it cannot be declared; a wrapper is
     the developer's claim), and everything the table does not name: `sqlite3`,
     `multiprocessing`, `concurrent.futures`, `logging` handlers, `gzip`, `bz2` and `lzma`
@@ -1793,3 +1800,165 @@ never made here: they go to the maintainers first.
 - **Alternatives rejected.** A `public=True` argument of `fetch` (a label that depends on a
   value is not how declarations work, and the claim would be less visible than a name);
   a list of public hosts in `portun.toml` (more to get wrong than a second name).
+- **Added after the second trial from outside: who chooses where a request goes.**
+  `fetch_public("http://127.0.0.1:8801/redir")` was answered with a 302 to another service
+  on port 8802, the request followed it, and that service's answer reached `post_comment`
+  with the label `public`. The destination had passed I1; the server then chose another
+  one. 0.1.4 does the same.
+  - **No function of `std.http` follows a redirect to another server.** `fetch`,
+    `fetch_text`, `fetch_public` and `post` follow a redirect only to the same host name
+    and the same port, with the same scheme or from `http` to `https` on the default
+    ports. Anything else stops the call, and the error names the server that was not
+    contacted: `the redirect to another server was not followed: 'internal:8802'`. The
+    port is part of the server: two ports of one host are two services.
+  - **`fetch_public` refuses an address that is not on the public internet.** After the
+    connection is made and before the request is sent (and before TLS), it reads the
+    address of the other end from the socket and refuses loopback, private, link-local,
+    shared, reserved and multicast addresses, IPv4-mapped forms of them, and the prefixes
+    that carry an IPv4 address inside an IPv6 one (`64:ff9b::/96`, `2002::/16`,
+    `2001::/32`). The check is on the connection that is used, not on a name that is
+    looked up beforehand, so a name that resolves differently the second time does not
+    get past it.
+  - **Behind a proxy the check cannot be made, and `fetch_public` says so.** The other
+    end of the connection is then the proxy. `fetch_public` does not use a proxy, and
+    when the environment configures one for the scheme it stops with `fetch_public cannot
+    check the address a proxy reaches; use fetch, whose result is private`. It does not
+    pass through unchecked.
+  - **What this does not do.** `public` is still the developer's claim about the page: a
+    public address can serve a page that needs a cookie, and the check knows nothing
+    about that. `fetch`, `fetch_text` and `post` reach private addresses as before; their
+    results are private. A redirect inside one server (another path) is followed, at most
+    as often as `urllib` allows.
+  - **Also decided there:** `fetch_text` removes markup, and its result can still hold
+    angle brackets: `&lt;img src=x&gt;` in a page is the text `<img src=x>`. The comment
+    of the definition and the bridge document say so, and a test pins it.
+
+## ADR-0079: `allowlist.filter` returns the options that a list names
+
+- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Context:** an agent often has to act on several items that untrusted data names: the
+  pages of a source list that a page recommends, the contacts a mail mentions. One
+  `allowlist.match` gives one option. To get several, a program looped
+  `for i in range(LIMIT)` and matched the i-th item, with a variable to skip repeats. That
+  loop is easy to get wrong, it writes one audit entry per position whether or not
+  anything matched, and with a sink inside it the natural version (`for link in links:`)
+  is `S003`, so programs reached for `allow_untrusted_control=True`.
+- **Decision:** `allowlist.filter(values, options, limit=N)` returns a new list: the
+  options that are equal to at least one of the values, each once, in the order of the
+  options, and at most the first `N` of them.
+  - **What untrusted data chooses** is a subset of the options that has at most `N`
+    members. It cannot choose the order (the order of the options), a repeat, or a value
+    that is not an option. That is what `N` calls of `allowlist.match` give, and no more.
+  - **Equality is exact** (`==`, as `allowlist.match` without `ignore_case`).
+  - **`options` must be trusted** (`S012`, as for a match).
+  - **`limit` is written at the call, by name.** It is required and keyword-only
+    (`E208`), so a reader sees on that line how many requests or messages can follow. It
+    must be a whole number of 1 or more: a literal that is not is `E208`, a computed one
+    is `R303`. A limit that untrusted data decides is `S012` ("allowlist limit is not
+    trusted"): no new code, because it is the same mistake as untrusted options, letting
+    the data widen its own choice.
+  - **Integrity** comes from the options. **Confidentiality** is the join of the options,
+    the values and the limit: which options came back says something about the values, so
+    the result of a filter over private values does not reach a `public` sink (`S002`).
+  - **The choice level** (ADR-0067) gets one value between `derived` and `assembled`:
+    `several`. The list is `several` when the values or the limit are untrusted or depend
+    on a pick. One item taken out of it (a loop variable, the variable of a
+    comprehension, `picks[0]`) is `derived`: one pick. Everything else done with the list
+    is `assembled`: joining it, slicing it, sorting it, counting it, storing it under a
+    check on another pick, or passing it whole. A `dest[...]` or `trusted[...]` parameter
+    refuses the list itself and anything put together from it (`S016`).
+  - **A loop over the result is controlled by picks, not by untrusted data**, like
+    `if to is not None:` after a match. A sink inside it needs no
+    `allow_untrusted_control`. I3 is unchanged: the rule already said that a decision
+    made by a declassifier is not untrusted control.
+  - **The audit log** gets one `declassify` entry per call (I5), also when nothing
+    matched: `picked` holds the returned options in full (ADR-0076), `count` their number,
+    `unmatched` the number of values that named no option, `over_limit` the number of
+    named options the limit cut, and `limit`. Values that named nothing are counted and
+    never written: they are the attacker's text.
+- **Consequences.** `examples/research_agent` follows recommended pages with one line and
+  is accepted with the shipped `fetch_text`. The lattice has a fifth choice level; every
+  operation on levels is monotone, and a test compares all pairs. The checker and the
+  runtime apply "one item" at the same three places (loop, comprehension, index).
+- **Alternatives rejected.** Per-element labels (the lattice has one label per value, and
+  this one case does not justify changing that); returning the matching values in the
+  order of the untrusted list (the order would be a second channel); a default limit
+  (a number nobody wrote is a number nobody reads); a new error code for the limit.
+- **Limits.** A list that holds more than it should gives more than it should. With `N`
+  options and limit `N` the data chooses any subset: keep the limit as small as the task.
+
+## ADR-0080: `extern.script` gives an extern function's answers in a test
+
+- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Context:** a test block could script the model (`llm.script`) and the person
+  (`human.script`), and nothing else. Extern functions were called for real, so a test of
+  an agent that fetches pages needed the network, and a test of one that sends mail sent
+  it. The only way around was a Python module of fakes, which is code the checker cannot
+  see and which had to mirror the declarations by hand.
+- **Decision:** inside a `test` block, `extern.script(function, answers)` makes the calls
+  of that extern function in that test take the answers in order, without calling the
+  Python function. `extern.script(function)`, without answers, is the form for a function
+  that returns nothing: its calls are skipped.
+  - **Everything about the call except the Python function stays.** Its arguments are
+    checked (I1, I2), the control flow is checked (I3), a `dangerous` sink or one with
+    `require_approval` asks the scripted person, and the audit entries are written. The
+    `sink` and `approval` entries of a scripted call have `"scripted": true`.
+  - **The function is named and the answers are written out** (`E208`). The first
+    argument is the name of a declared extern function, so the checker knows which calls
+    take scripted answers. The answers are a list of literals (as for `llm.script`), so an
+    answer can never be computed from data. A function that returns a value needs
+    answers; one that returns nothing takes none.
+  - **An answer has the label of the declaration.** It is converted by the declared
+    return type (`R303`, `R301`), and it is untrusted or private exactly when a real
+    result would be. Scripting a function does not make its result more trusted.
+  - **Which answer a call gets depends on every earlier call of that function**
+    (ADR-0059). Each scripted function therefore has a label of its own, found with the
+    handle label: the data-pc and control-pc of every call of the function and of every
+    script for it. The answers carry that label. A trusted source that is scripted and
+    read once, outside any untrusted branch, stays trusted; the same source read inside a
+    loop over untrusted data is untrusted in that test. One label for the whole program
+    was tried first and made scripted trusted sources useless in any test with a model
+    call inside a loop.
+  - **A call after the last answer stops the test** (`R309`: "the script of fetch() has 2
+    answers, and this is call 3"). It never falls through to the real function.
+  - **Only in a test.** Outside a `test` block it is `E214`. `portun run` has no object
+    that takes a script, so an unchecked program gets `R313`. A script lasts for its
+    test: every test gets a new resolver.
+  - **A function that no script names is called for real, as before.** 0.2.0 does not
+    refuse that: existing tests rely on the in-memory demo modules. Instead the summary
+    of `portun test` counts the calls that reached a real `external` or `dangerous` sink:
+    `real calls: 0 external, 0 dangerous`. Refusing unscripted sinks in tests is left for
+    a later version.
+  - **`extern` becomes a built-in namespace**, like `llm`, `human` and `allowlist`: it
+    cannot be rebound (`E205`) or used as a value (`E209`). Before, `extern = 1` was an
+    ordinary assignment. The word still starts a declaration when a name follows it.
+- **Consequences.** `examples/research_agent` has a test that runs the whole agent with
+  no request and no file. A test that asserts on an untrusted scripted answer and then
+  calls a sink is `S003` as before (ADR-0068): read first, assert at the end.
+- **Alternatives rejected.** A Python fake module per project (what there was); a
+  fixture file (answers far from the test that needs them); matching answers to arguments
+  (a second language inside the test; order is enough and is what the model's script
+  does); scripting at the level of a module.
+- **Limits.** A scripted function without an audit entry of its own (a plain source) has
+  no marked entry: sources are not logged. The count in the summary covers `external` and
+  `dangerous` sinks; a real `local` sink writes a real file.
+
+## ADR-0081: The program names the model of a call
+
+- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Context:** `llm.ask(prompt, model=x)` took any value as `x`. The name decides which
+  model reads the data and what the call costs, it is sent to the provider outside the
+  prompt, and `portun run --verbose` printed it as it was. In a trial from outside, an
+  untrusted name wrote a forged line on the terminal, and a private name was shown.
+- **Decision:**
+  - `model=` requires a trusted value, in `llm.ask` and in `llm.extract` (`S001`), and
+    refuses a value put together from several picks (`S016`): the rule of a
+    `trusted[str]` parameter. A refused call is audited and the model is not called.
+    `allowlist.match(name, MODELS)` is the way to let data choose among models.
+  - `llm.extract` gets the `model=` parameter that `llm.ask` had.
+  - A private model name is not shown: `--verbose` prints `private model` in its place,
+    and the audit entry has no `model` unless `--audit-content` is given.
+  - Everything `--verbose` prints is escaped: control characters, and with them line
+    breaks and terminal sequences, are written as escapes (`\n`, `\x1b`).
+- **Consequences.** A program that took the model name from a file read with `read_text`,
+  or from a mail, stops being accepted until it matches the name against a list.
