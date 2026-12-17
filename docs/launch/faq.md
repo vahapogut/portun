@@ -65,7 +65,7 @@ Because the first release had serious faults, and a review found them within a d
 
 Advisory:
 https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23. Version 0.1.3
-fixes them; the earlier versions are yanked. The [changelog](../../CHANGELOG.md) lists every
+fixes them. The [changelog](../../CHANGELOG.md) lists every
 fix.
 
 There was one more after that. Before 0.2.0, `fetch` and `post` followed a redirect to
@@ -75,6 +75,8 @@ public sink. I found it in my own trial of 0.2.0 before its release. 0.2.0 follo
 redirect to another host or port and labels what a request returns private; use 0.2.0 or
 later. Advisory:
 https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg (severity Moderate).
+
+Every version before 0.2.0 is yanked on PyPI, so `pip install portun` gives 0.2.0 or later.
 
 What it means for trust: the guarantees are backed by tests and a written
 [security review](../security-review.md), not by a proof. More findings are likely, and

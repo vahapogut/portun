@@ -27,7 +27,7 @@ one the public pages use, the title fits, and the limits are stated. The rest:
 | The research agent under attack: no request outside the list, nothing written elsewhere | [tests/examples/test_research_agent.py](../../tests/examples/test_research_agent.py) |
 | What the real run showed (the link bug, the cut-off destinations) | [friction log](../friction-log.md): a record of two runs, not a test |
 | What the review found, and in which version it was fixed | the advisory and the [changelog](../../CHANGELOG.md) |
-| The earlier versions are yanked | PyPI's install index, checked by the maintainer on 17 December 2026 |
+| Every version before 0.2.0 is yanked | PyPI's install index, checked by the maintainer on 17 December 2026 |
 | The review was the maintainer's own; no independent audit | the maintainer's statement |
 | The notes file could leak through a viewer; the example now removes what loads by itself | [tests/examples/test_research_agent.py](../../tests/examples/test_research_agent.py) |
 | 36 ways, five renderers, nothing loaded by itself, 33 clickable bare addresses in one | [friction log](../friction-log.md), entry 17: a record of the maintainer's trial, not a test |

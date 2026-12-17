@@ -15,7 +15,7 @@ Portun is alpha software. Security fixes go to the latest minor release (current
 | [GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23) | High | before 0.1.3 | 0.1.3 |
 | [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg) | Moderate | before 0.2.0 | 0.2.0 |
 
-Use 0.2.0 or later.
+Use 0.2.0 or later. Every version before 0.2.0 is yanked on PyPI.
 
 ## Reporting a vulnerability privately
 

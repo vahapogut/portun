@@ -11,6 +11,9 @@ All notable changes to Portun are listed here. The format follows
 - The advisory for the redirect problem that 0.2.0 fixed is published:
   [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg),
   severity Moderate. It affects every version before 0.2.0.
+- 0.1.3 and 0.1.4 are yanked on PyPI, as 0.1.0 to 0.1.2 already were: every version
+  before 0.2.0 is yanked. `pip install portun` gives 0.2.0 or later; a yanked version is
+  installed only when it is asked for by its exact number.
 
 ## [0.2.0] - 2026-12-17
 

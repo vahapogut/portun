@@ -328,8 +328,7 @@ destination in a program that declared everything correctly. Others were definit
 ship with Portun and labelled text read from a file, and the output of a command, as trusted.
 They are described in the security advisory
 [GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23)
-(severity High) and, fix by fix, in the [changelog](CHANGELOG.md). 0.1.3 fixes them; the
-versions before it are yanked on PyPI.
+(severity High) and, fix by fix, in the [changelog](CHANGELOG.md). 0.1.3 fixes them.
 
 A trial of 0.2.0 before its release found one more: in every earlier version, `fetch` and
 `post` followed a redirect to another server, and what came back counted as `public`. A
@@ -338,7 +337,8 @@ network, and the answer could reach a public sink. 0.2.0 follows no redirect to 
 host or port and labels what a request returns `private`. The advisory is
 [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg)
 (severity Moderate); see also [ADR-0078](docs/DECISIONS.md) and the
-[changelog](CHANGELOG.md). **Use 0.2.0 or later.**
+[changelog](CHANGELOG.md). **Use 0.2.0 or later**; every version before it is yanked on
+PyPI.
 
 The review was the maintainer's own, not an independent audit. No independent security
 audit has been done.

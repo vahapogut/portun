@@ -9,10 +9,10 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
    independent security audit has been done.
 2. If your review of the research agent and the friction log is still running, wait for its
    result. If it finds something, fix it first.
-3. PyPI was checked on 17 December 2026: its install index shows 0.1.0, 0.1.1 and 0.1.2 as
-   yanked. Look once more on the day that 0.2.0 is the latest version. 0.1.3 and 0.1.4
-   are not yanked and follow redirects in `fetch`: decide whether to yank them before you
-   post. The drafts name the finding, its advisory, and say "use 0.2.0 or later".
+3. PyPI was checked on 17 December 2026: its install index shows every version before
+   0.2.0 (0.1.0 to 0.1.4) as yanked, each with its advisory as the reason. Look once more
+   on the day that 0.2.0 is still the latest version and is not yanked. The drafts name
+   both findings and their advisories, and say that the versions before 0.2.0 are yanked.
 4. Check that both advisory pages open when you are signed out:
    https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23 and
    https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg
