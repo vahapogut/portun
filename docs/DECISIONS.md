@@ -1607,3 +1607,38 @@ never made here: they go to the maintainers first.
   effect-free standard library modules instead of a deny list: more secure and much more
   work to keep right; not for 0.2. Infer effects by analysing Python
   code: not sound, and the wrong promise to make.
+
+## ADR-0076: The audit log writes destinations in full
+
+- **Status:** accepted and implemented after 0.1.3.
+- **Context:** the audit log cut every value to 32 characters unless a run used
+  `--audit-content`. A URL was logged as `'https://arxiv.org/abs/2503.1881...`. The cut hides
+  the end of an address, a path or a command: a path, a query string with data in it, the
+  end of a host name (`https://api.example.com.evil.ex...`). That is the part an attacker
+  chooses, and the log is the record a person reads after an incident to learn where an
+  agent sent things and what it ran. `--audit-content` is no substitute: it also writes
+  every page, mail and prompt.
+- **Decision:** these values are written in full, whatever `--audit-content` says:
+  1. the argument of a `dest[...]` or `trusted[...]` parameter, and every argument of a
+     `dangerous` sink (the parameters that I1 protects), in `sink` and `approval` entries;
+  2. the same arguments of a call that the runtime **blocked**: the refused destination is
+     the value an investigation needs most;
+  3. the value of `allowlist.match` when it matched, and the value of `human.approve` when
+     a person approved it: from then on it is a destination.
+  Everything else stays a preview: content parameters (a mail body, the text of a file),
+  a value that matched nothing, and a value that a person refused.
+- **Private destinations are written too** (decided with the human). A trusted value can be
+  private: an address from the contact list, a path. Leaving it out would bring the gap
+  back for exactly the calls that matter. The consequence is stated in the documentation:
+  the log is as sensitive as the destinations in it, and a secret key does not belong in an
+  address or a command.
+- **Why a refused value of a declassifier stays cut:** it is text that somebody else wrote
+  and that went nowhere. A blocked sink call is different: there the program tried to use
+  the value as a destination.
+- **Consequence:** no program changes its behaviour. Entries of the log can be longer, and a
+  tool that relied on previews of 32 characters sees whole values. Invariants are not
+  touched; I5 gains detail.
+- **Alternatives:** a longer preview (hides the end of a longer address); a hash of the
+  full value next to the preview (proves equality, does not tell a reader where the data
+  went); a flag to turn it on (the log would be useless in the runs where nobody thought of
+  the flag).

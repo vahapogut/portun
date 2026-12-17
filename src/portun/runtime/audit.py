@@ -12,7 +12,12 @@ with provenance, of the values involved::
      "values": {"to": "'bob@example.com'", ...}}
 
 Values are previews cut to :data:`PREVIEW_LENGTH` characters unless ``--audit-content`` is set;
-LLM prompts and responses are only written with ``--audit-content`` (§7.2).
+LLM prompts and responses are only written with ``--audit-content`` (§7.2). Destinations are
+never cut (ADR-0076): the argument of a ``dest[...]`` or ``trusted[...]`` parameter, every
+argument of a ``dangerous`` sink, and a value that a declassifier let through. A preview
+hides the end of an address, a path or a command, which is the part an attacker chooses,
+so the log could not say where an agent sent something. The log is therefore as sensitive as
+the destinations in it.
 
 The log fails closed: if an entry cannot be written, the interpreter stops before the action
 it describes (``R315``). JSON escapes every control character, so the log is safe to print.

@@ -188,6 +188,9 @@ substitute, because it also writes every page and every prompt to the log.
 - every argument of a `trusted[...]` parameter;
 - every argument of a `dangerous` sink.
 
+**Done** in the release after 0.1.3 ([ADR-0076](DECISIONS.md)): these values, and a value
+that a declassifier let through, are written in full.
+
 They are the targets and the commands, they are short, and they are trusted values, so
 writing them out discloses nothing that the program text does not. Content parameters
 (a mail body, the text of a file) stay cut as they are.

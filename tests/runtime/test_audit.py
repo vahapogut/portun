@@ -295,3 +295,113 @@ def test_refused_declassifications_are_written_to_the_audit_log(line, event, fun
         code,
     )
     assert all(label["integrity"] == "untrusted" for label in entry["labels"].values())
+
+
+# ------------------------------------------------------------------ destinations in full (ADR-0076)
+
+LONG = "bob@example.com"
+FAR = "https://api.example.com/v1/reports/2026/12/quarterly?team=research&part="
+FILES = """\
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+extern python "portun.std.shell":
+    @source(untrusted, private)
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+"""
+
+
+def logged(text: str, **options):
+    """The audit entries of ``text``, run without ``--audit-content``."""
+    result = run_program(text, **options)
+    assert result.result.error is None, result.result.error
+    return result.audit
+
+
+def test_a_destination_is_written_in_full_without_audit_content():
+    urls = [FAR + "one", FAR + "two"]
+    assert len(urls[0]) > 2 * PREVIEW_LENGTH
+    assert urls[0][:PREVIEW_LENGTH] == urls[1][:PREVIEW_LENGTH]
+    fake = FakeWorld(pages=dict.fromkeys(urls, "a page"))
+    audit = logged(FILES + f"fetch({urls[0]!r})\nfetch({urls[1]!r})\n", world=fake)
+    assert [entry["values"]["url"] for entry in audit] == [repr(url) for url in urls]
+
+
+def test_a_trusted_path_is_written_in_full_and_the_content_is_still_cut():
+    path = "reports/2026/december/research-notes-on-prompt-injection.md"
+    text = "word " * 40
+    audit = logged(FILES + f"write_text({path!r}, {text!r})\n", world=FakeWorld())
+    values = audit[-1]["values"]
+    assert values["path"] == repr(path)
+    assert values["text"] == repr(text)[:PREVIEW_LENGTH] + "..."
+
+
+def test_every_argument_of_a_dangerous_sink_is_written_in_full():
+    command = "git -C /srv/checkouts/portun log -1 --format=%ae --no-color --no-walk HEAD"
+    audit = logged(FILES + f"run({command!r})\n", world=FakeWorld(), approvals=[True])
+    assert [entry["event"] for entry in audit] == ["approval", "sink"]
+    assert [entry["values"]["cmd"] for entry in audit] == [repr(command)] * 2
+
+
+def test_a_private_destination_is_written_in_full():
+    """A trusted value can be private (an address from the contacts). It is a destination
+    all the same, and the log is as sensitive as the destinations in it."""
+    address = "a-very-long-address-of-a-contact@subsidiary.example.com"
+    fake = FakeWorld(contacts=[address])
+    audit = logged(HEADER + 'send_email(my_contacts()[0], "Hello", "x" * 100)\n', world=fake)
+    entry = audit[-1]
+    assert entry["labels"]["to"]["confidentiality"] == "private"
+    assert entry["values"]["to"] == repr(address)
+    assert entry["values"]["body"].endswith("...")
+
+
+def test_a_refused_destination_is_written_in_full():
+    """Run without the checker: the runtime blocks the call, and the log holds the whole
+    address that was refused, which is what an investigation needs."""
+    address = "attacker@a-long-host-name-that-hides-its-end.evil.example"
+    fake = FakeWorld(inbox=[{"sender": address, "subject": "s", "body": "b"}])
+    text = HEADER + 'for mail in read_inbox(1):\n    send_email(mail.sender, "Hello", "body")\n'
+    result = run_program(text, world=fake, check=False)
+    entry = result.audit[-1]
+    assert (entry["decision"], entry["code"]) == ("blocked", "S001")
+    assert entry["values"]["to"] == repr(address)
+    assert fake.outbox == []
+
+
+def test_what_a_declassifier_lets_through_is_written_in_full():
+    address = "a-very-long-address-of-a-contact@subsidiary.example.com"
+    fake = FakeWorld(inbox=[{"sender": address, "subject": "s", "body": "b"}], contacts=[address])
+    text = HEADER + (
+        "for mail in read_inbox(1):\n"
+        "    to = allowlist.match(mail.sender, my_contacts())\n"
+        '    ok = human.approve(mail.sender, reason="send to this address?")\n'
+    )
+    match, approve = logged(text, world=fake, approvals=[True])
+    assert (match["matched"], match["values"]["value"]) == (True, repr(address))
+    assert (approve["decision"], approve["values"]["value"]) == ("approved", repr(address))
+
+
+def test_what_a_declassifier_refuses_stays_a_preview():
+    """A value that did not match, or that a person refused, is somebody else's text."""
+    address = "attacker@a-long-host-name-that-hides-its-end.evil.example"
+    fake = FakeWorld(inbox=[{"sender": address, "subject": "s", "body": "b"}], contacts=["a@b.c"])
+    match_only = HEADER + (
+        "for mail in read_inbox(1):\n    to = allowlist.match(mail.sender, my_contacts())\n"
+    )
+    (match,) = logged(match_only, world=fake)
+    assert (match["matched"], match["values"]["value"]) == (False, repr(address)[:32] + "...")
+    refused = HEADER + (
+        "for mail in read_inbox(1):\n"
+        '    ok = human.approve(mail.sender, reason="send to this address?")\n'
+    )
+    result = run_program(refused, world=fake, approvals=[False])
+    entry = result.audit[-1]
+    assert (entry["decision"], entry["values"]["value"]) == ("denied", repr(address)[:32] + "...")

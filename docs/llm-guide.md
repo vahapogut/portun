@@ -182,7 +182,10 @@ extern python "portun.std.files":
   trusted values. `private[T]` marks a record field or return value as private.
 - `allow_untrusted_control=True` lets a sink be called inside a loop or branch over untrusted
   data. Use it only when every argument that matters is already trusted or checked. Never on a
-  `dangerous` sink.
+  `dangerous` sink. To act on each item of an untrusted list without it, loop over
+  `range(limit)` and pass `allowlist.match(items[i], options)` (see `portun explain S003`).
+- Portun follows a value up to the sink. Text written to a file that another program
+  renders (Markdown, HTML) needs encoding for that reader: escape `<`, images and links.
 - Every call to a `dangerous` sink, or to one declared with `require_approval=True`, asks a
   person first and shows the arguments; a denial stops the program (`R314`).
 

@@ -819,7 +819,11 @@ send_email(reply_to, "Re: " + email.subject, summary)
 blocked), declassification, approval and LLM call, with the time, the location, the decision and
 the labels of the values involved (with `"choice"` for a value that depends on a match).
 Values are cut to 32 characters, and prompts and answers are
-left out, unless `--audit-content` is given. If an entry cannot be written, the program stops
+left out, unless `--audit-content` is given. Three kinds of values are always written in
+full: the argument of a `dest[...]` or `trusted[...]` parameter, every argument of a
+`dangerous` sink, and a value that `allowlist.match` matched or a person approved
+([ADR-0076](DECISIONS.md)). The log is therefore as sensitive as the destinations in it:
+do not put a secret key into an address or a command. If an entry cannot be written, the program stops
 before the action (`R315`). Calls to `print` and to sources are not logged.
 
 ## 9. The Python bridge

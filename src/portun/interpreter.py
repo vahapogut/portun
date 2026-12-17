@@ -506,9 +506,14 @@ class Interpreter:
         decision: str,
         labels: dict[str, Label],
         values: dict[str, Any] | None = None,
+        full: frozenset[str] = frozenset(),
         **extra: Any,
     ) -> None:
-        """Write one audit entry (I5). A failure raises ``R315`` before the action happens."""
+        """Write one audit entry (I5). A failure raises ``R315`` before the action happens.
+
+        ``full`` names the values that are never cut to a preview (ADR-0076): where a call
+        sends, writes or runs something is what the log is read for after an incident, and
+        a preview hides the end of an address, which is the part an attacker chooses."""
         audit = self.services.audit
         entry: dict[str, Any] = {
             "event": event,
@@ -519,7 +524,8 @@ class Interpreter:
         }
         if values is not None:
             entry["values"] = {
-                name: value_text(value, content=audit.content) for name, value in values.items()
+                name: value_text(value, content=audit.content or name in full)
+                for name, value in values.items()
             }
         entry.update(extra)
         audit.write(entry)
@@ -531,6 +537,7 @@ class Interpreter:
         function: str,
         values: dict[str, Labeled],
         event: str = "sink",
+        full: frozenset[str] = frozenset(),
     ) -> PortunSecurityError:
         """Record a blocked call (a sink, or a declassifier refused with ``S012``/``S013``),
         then return the error to raise. The call is refused even if the log cannot be
@@ -543,6 +550,7 @@ class Interpreter:
                 "blocked",
                 {name: v.label for name, v in values.items()},
                 {name: v.value for name, v in values.items()},
+                full,
                 code=error.diagnostic.code,
             )
         except Fault as fault:
@@ -1689,6 +1697,9 @@ class Interpreter:
         reject_handles((v.value for v in values.values()), "an extern function")
         implementation = self.services.externs.resolve(info.module, info.name)
         sink = info.sink
+        # ADR-0076: destinations, trusted parameters and every argument of a dangerous sink
+        # are logged in full, for a call that is allowed and for one that is blocked.
+        targets = frozenset(p.name for p in info.params if p.requires_trusted)
         for param in info.params:
             value, expr = values.get(param.name), exprs.get(param.name)
             if value is None or expr is None:
@@ -1702,7 +1713,7 @@ class Interpreter:
                 error = self._security(
                     "S001", expr.span, text, origin=value.label, help=self._trusted_help(expr)
                 )
-                raise self._blocked(error, call.span, info.name, values)
+                raise self._blocked(error, call.span, info.name, values, full=targets)
             if param.requires_trusted and value.label.assembled:  # I1, ADR-0067
                 if param.qualifier is None:
                     text = f"parameter {ptype} of a dangerous sink"
@@ -1714,7 +1725,7 @@ class Interpreter:
                     f"{text} {ASSEMBLED_LABEL}",
                     help=assembled_help(self._text(expr)),
                 )
-                raise self._blocked(error, call.span, info.name, values)
+                raise self._blocked(error, call.span, info.name, values, full=targets)
             if sink is not None and sink.kind is SinkKind.PUBLIC and value.label.private:  # I2
                 text = self._text(expr)
                 error = self._security(
@@ -1727,7 +1738,7 @@ class Interpreter:
                         f'human.approve({text}, reason="...")'
                     ],
                 )
-                raise self._blocked(error, call.span, info.name, values)
+                raise self._blocked(error, call.span, info.name, values, full=targets)
         if sink is not None:
             # ADR-0068: the call also depends on every assert that ran or could have run.
             here = frame.control_pc
@@ -1746,7 +1757,7 @@ class Interpreter:
                     message="public sink called under private control flow",
                     help=help,
                 )
-                raise self._blocked(error, call.span, info.name, values)
+                raise self._blocked(error, call.span, info.name, values, full=targets)
             if not sink.allow_untrusted_control and control.untrusted:  # I3
                 text = "called while the control flow depends on untrusted data"
                 help = [
@@ -1764,7 +1775,7 @@ class Interpreter:
                     what="the control flow",
                     help=help,
                 )
-                raise self._blocked(error, call.span, info.name, values)
+                raise self._blocked(error, call.span, info.name, values, full=targets)
             labels = {name: v.label for name, v in values.items()}
             raw = {name: v.value for name, v in values.items()}
             if sink.kind is SinkKind.DANGEROUS or sink.require_approval:
@@ -1778,10 +1789,10 @@ class Interpreter:
                 )
                 approved = self.services.approvals.decide(request) is True
                 decision = "approved" if approved else "denied"
-                self._audit("approval", call.span, info.name, decision, labels, raw)
+                self._audit("approval", call.span, info.name, decision, labels, raw, targets)
                 if not approved:
                     raise self._denied(call.func.span)
-            self._audit("sink", call.span, info.name, "allowed", labels, raw)
+            self._audit("sink", call.span, info.name, "allowed", labels, raw, targets)
         result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
         value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
         label = _combined(values.values())
@@ -1858,6 +1869,9 @@ class Interpreter:
             "approved" if approved else "denied",
             {"value": value.label},
             {"value": value.value},
+            # What a person let through is a destination from here on; what was refused
+            # stays a preview (ADR-0076).
+            frozenset({"value"}) if approved else frozenset(),
             **extra,
         )
         if not approved:
@@ -1948,6 +1962,7 @@ class Interpreter:
             "allowed",
             {"value": value.label, "options": options.label},
             {"value": value.value},
+            frozenset({"value"}) if found is not None else frozenset(),
             matched=found is not None,
             output_label=label_json(label),
         )

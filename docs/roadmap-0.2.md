@@ -1,8 +1,12 @@
 # Plan: a small release before the announcement, and 0.2
 
-**This is a plan. Nothing in it is implemented, and nothing will be until the maintainer
-chooses.** It has two parts that should not be mixed: a small release (0.1.4) that goes out
-before Portun is announced, and 0.2, which may break existing programs.
+**This is a plan.** It has two parts that should not be mixed: a small release (0.1.4) that
+goes out before Portun is announced, and 0.2, which may break existing programs.
+
+**Where it stands.** The maintainer chose A1, A2 and A3. A1 and A3 are on `main`; 0.1.4 has
+not been released, because A1 is being tried from outside first. Nothing of Part B is
+implemented. The maintainer's answers to the questions at the end are written into the
+items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
 breaks existing programs, a rough size and what it depends on. Sizes: **S** is up to a day
@@ -18,6 +22,8 @@ something is unclear the more secure option is taken and written down as an ADR.
 Small, no program stops working, nothing that needs a design discussion.
 
 ### A1. The audit log writes destinations in full (entry 7, security)
+
+**Status: on `main`, not released** ([ADR-0076](DECISIONS.md)).
 
 - **Goal:** after an incident, the audit log alone answers where the agent sent things and
   what it ran.
@@ -37,15 +43,14 @@ Small, no program stops working, nothing that needs a design discussion.
   A tool that parsed the 32-character previews would see longer strings.
 - **Size:** S.
 - **Depends on:** nothing.
-- **To decide (ADR):** a trusted destination can still be private (an address from the
-  contact list, a path). Writing it in full puts it in a local file. The more secure
-  reading for an audit log is to write it; the ADR should say so, and the documentation of
-  the log should say that it holds destinations. Second question: the value that
-  `allowlist.match` returned and the value that a person approved become destinations
-  later. Proposal: log the value that came out of a declassifier in full, and keep a value
-  that was refused cut, because that one is the attacker's text.
+- **Decided:** a private destination is written in full as well. The documentation says
+  that the log is as sensitive as the destinations in it and that a secret key does not
+  belong in an address or a command. A value that `allowlist.match` matched or that a
+  person approved is written in full; a value that was refused stays cut.
 
 ### A2. The new README reaches PyPI
+
+**Status: waits for the release of 0.1.4.**
 
 - **Goal:** a visitor who arrives from PyPI sees the same first screen and the same
   Security section as a visitor on GitHub.
@@ -59,7 +64,9 @@ Small, no program stops working, nothing that needs a design discussion.
 - **Depends on:** A1, if both go into the same release. The release itself needs the
   maintainer's word.
 
-### A3. Two sentences in the guide (entries 1 and 17), optional
+### A3. Two sentences in the guide (entries 1 and 17)
+
+**Status: on `main`, not released.**
 
 - **Goal:** the two things that `portun check` cannot tell a developer are at least written
   where they will be read.
@@ -82,12 +89,26 @@ Seven separate items; each can be taken or left.
 | Item | Goal | Acceptance tests | Breaks programs | Size | Depends on |
 |---|---|---|---|---|---|
 | **B1a. Load declarations** (entry 3) | A program names a file of declarations instead of copying them. | `use "defs/http.portun"` gives the same checker result as the pasted text; `S017` and `S018` still apply to what is loaded; a file outside the project is refused; a test that a loaded file cannot contain statements. | No | M | Nothing. B2, B3 and B5 become much easier with it. |
-| **B1b. Matching a list** (entries 1, 14) | Acting on the items of an untrusted list that are in an allow list is one call. | `allowlist.filter(values, options, limit=3)` returns only options, at most `limit`, without repeats; the research agent's loop is written with it and is accepted without `allow_untrusted_control`; one audit entry per call; a value joined from several results is still refused (`S016`). | No | M | **Needs an ADR first:** how many items come out depends on untrusted data, so a loop over the result touches I3. See "Questions for the maintainer". |
+| **B1b. Matching a list** (entries 1, 14) | Acting on the items of an untrusted list that are in an allow list is one call. | `allowlist.filter(values, options, limit=3)` returns only options, at most `limit`, without repeats; the research agent's loop is written with it and is accepted without `allow_untrusted_control`; one audit entry per call; a value joined from several results is still refused (`S016`). | No | M | An ADR with the conditions below. |
 | **B1c. Scripted externs in tests** (entry 2) | A test block can replace an extern function, as `llm.script` replaces the model. | A test block runs `research()` with a scripted `fetch` and no network; the script is only available inside `test` blocks; `portun run` never uses one. | No | M | Nothing. |
 | **B1d. Values for a program** (entry 4) | A program gets its file names from trusted configuration, and can be run from any folder. | A `[vars]` table in `portun.toml` is readable as trusted values; values from the command line are possible only for names the table declares; running the example from the repository root works. | No, if paths stay relative to the current folder by default. | M | Nothing. |
 | **B1e. `exists` and `fetch_text`** (entries 5, 6) | The two helpers that every file or web agent writes itself ship with Portun. | Shipped definitions with labels (`exists`: trusted path, untrusted result; `fetch_text`: as `fetch`); the signature test of the shipped definitions covers them; the research agent drops `notes_store.py` and its own `clean`. | No | S | Nothing. |
 | **B1f. Cost and progress** (entries 12, 13) | A run says what it cost and shows that it is alive. | Every `llm` entry has the token counts the provider reported and a duration; `portun run --verbose` prints one line per sink call and model call; no key or prompt appears in either. | No | S | A1 (same code). |
 | **B1g. Messages** (entries 8, 9) | A script out of step and `portun check` without a path say what they mean. | `R309` names the answer's position, its kind and the call that needed another; `portun check` prints which file it chose and why. Exact texts are tested. | No | S | Nothing. |
+
+**B1b, decided:** it stays. `allowlist.filter` gives no more than `allowlist.match` in a
+loop with a limit gives today, and I3 does not change. Conditions:
+
+- `limit` is required and must be trusted;
+- the result holds only options, without repeats, in the order of the options (not in the
+  order the untrusted list named them);
+- a result counts as several picks, so a value put together from it is still refused where
+  a trusted value is required (`S016`);
+- the audit entry says how many options came back.
+
+Acceptance tests to add for these: a call without `limit` and one with an untrusted `limit`
+are rejected; two untrusted lists that name the same options in another order give the
+same result; the entry's count equals the length of the result.
 
 Left out on purpose: handling a failed call (entry 5, second half). A `try` for runtime
 errors sits next to I7 (a program must not catch a security error), and that needs its own
@@ -107,10 +128,10 @@ design as well: an ADR in 0.2, an implementation later.
   - every shipped definition and every example carries a label; `portun init` creates a
     project that checks clean;
   - `portun fmt` never adds a label;
-  - in the warning stage, `portun run` still runs the program and prints the warning.
-- **Breaks existing programs:** yes, nearly all of them, in two steps. 0.2 warns; the
-  release after it refuses. A project created by `portun init` before the change gets the
-  warning too.
+  - the error message shows the line to add, as `S017` shows the shipped definition.
+- **Breaks existing programs:** yes, nearly all of them, at once. **Decided:** no release
+  of warnings; 0.2 makes it an error, as 0.1.3 did with `S017`. A project created by
+  `portun init` before the change stops checking until its declarations are edited.
 - **Size:** M.
 - **Depends on:** B1a makes the migration one edit per project instead of one per file.
   The smaller lint of the ADR (a path written with untrusted text and read back as trusted)
@@ -154,6 +175,8 @@ design as well: an ADR in 0.2, an implementation later.
   With plans written ahead of time, a person would write one Portun program per task, and
   the result would measure the person. Numbers that can stand next to CaMeL's need a plan
   that a model writes. Real runs cost money and need the maintainer's approval each time.
+- **Decided:** nothing yet. When its turn comes, a small subset is run first to measure the
+  cost, and a budget limit is set before anything larger.
 
 ### B5. Open-ended agents: a model writes the plan
 
@@ -211,7 +234,7 @@ badly.
 **0.2: tighten the declarations, once, and remove the daily friction.**
 
 1. B1a (load declarations) first. It makes every later change to declarations one edit.
-2. B3 (ADR-0075) and B2 (ADR-0072, warning stage) in the same release. Both make people
+2. B3 (ADR-0075) and B2 (ADR-0072) in the same release. Both make people
    edit declarations; asking for it once is kinder than twice, and both close a way to
    declare something as safer than it is.
 3. B1e, B1f and B1g: small, and each removes something every new user meets in the first
@@ -229,14 +252,11 @@ One thing that is not a feature belongs next to this list: no independent securi
 has been done. Before B5, an outside review of the checker and the bridge would be worth
 more than any item above.
 
-## Questions for the maintainer
+## Answers of the maintainer
 
-1. **B1b and I3.** `allowlist.filter` returns a list whose length untrusted data chose,
-   among the lists the options allow. Today a loop over that would be untrusted control.
-   Is a result of a declassifier trusted as a whole, including its length, as the result of
-   `allowlist.match` already is when a program tests it against `None`? If the answer needs
-   I3 to be read more loosely, this item should be dropped.
-2. **A1.** May a private destination be written to the log in full?
-3. **B2.** One release of warnings before the error, or two?
-4. **B4.** Who pays for the runs with a real model, and which model?
-5. **0.1.4.** A1 and A2 only, or A3 as well?
+1. **B1b and I3:** B1b stays, under the conditions written in B1. I3 is not changed.
+2. **A1:** a private destination is written in full; the documentation says how sensitive
+   the log is.
+3. **B2:** no release of warnings; an error in 0.2, with the line to add in the message.
+4. **B4:** no decision now; a small subset first, to measure the cost and set a budget.
+5. **0.1.4:** A1, A2 and A3.

@@ -238,6 +238,10 @@ Even inside the model, some things stay the developer's responsibility:
   ([`examples/research_agent`](../examples/research_agent) takes the force out of images,
   HTML and unlisted links before it saves notes), or open the file with a program that
   treats it as text.
+- **The audit log is as sensitive as the destinations in it.** Addresses, paths and
+  commands are written in full, also when they are private, because that is what the log is
+  read for. A secret key in a URL or on a command line ends up in the log: pass secrets
+  through the environment of the Python module instead.
 - **The audit log is a local file.** It records what happened; it does not protect itself
   from someone with access to the machine.
 - **Labels are per value, not per field.** A record read from an untrusted source is untrusted

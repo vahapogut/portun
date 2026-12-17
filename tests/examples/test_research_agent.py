@@ -57,9 +57,7 @@ def page(title: str, links: list[str]) -> dict[str, Any]:
 
 
 def run(fake: Disk, llm: Any, name: str = "main", **options: Any):
-    return run_program(
-        program(name), world=fake, llm=llm, pure=("re",), audit_content=True, **options
-    )
+    return run_program(program(name), world=fake, llm=llm, pure=("re",), **options)
 
 
 def sinks(audit: list[dict[str, Any]]) -> list[dict[str, Any]]:

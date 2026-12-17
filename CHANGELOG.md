@@ -16,6 +16,14 @@ All notable changes to Portun are listed here. The format follows
 
 ### Security
 
+- The audit log writes destinations in full. Every value was cut to 32 characters unless a
+  run used `--audit-content`, so the log showed `'https://arxiv.org/abs/2503.1881...` and
+  could not say where an agent had sent something: the cut hides the path, the query string
+  and the end of a host name. The argument of a `dest[...]` or `trusted[...]` parameter,
+  every argument of a `dangerous` sink (also of a call that was blocked), a value that
+  `allowlist.match` matched and a value that a person approved are now always whole. Content
+  parameters stay previews. The log is as sensitive as the destinations in it: do not put a
+  secret key into an address or a command ([ADR-0076](docs/DECISIONS.md)).
 - `examples/research_agent` wrote the merged notes to its file as the model returned them. A
   model that obeys a page could add a Markdown image whose address carried the saved notes,
   and a viewer that loads remote images would have sent them. The example now escapes HTML
@@ -25,6 +33,9 @@ All notable changes to Portun are listed here. The format follows
 
 ### Changed
 
+- The guide and `portun explain S003` show how to act on each item of an untrusted list:
+  loop over `range(limit)` and match the item. The guide says that text written to a file
+  which another program renders needs encoding for that reader.
 - The README opens with the flagship error and a one-minute trial, and its Security section
   names the advisory GHSA-9476-pw48-2w23 and the version that fixes it.
 - The README and the threat model said that the attack suite has eleven scenarios; it has
