@@ -325,8 +325,8 @@ They are described in the security advisory
 (severity High) and, fix by fix, in the [changelog](CHANGELOG.md). **0.1.3 fixes them. Use
 0.1.3 or later**; the versions before it are yanked on PyPI.
 
-That review was the author's own, not an independent audit. No independent security audit
-has been done.
+The review was the maintainer's own, not an independent audit. No independent security
+audit has been done.
 
 Portun is alpha. Its evidence is a test suite and a
 [security review](docs/security-review.md) that maps every invariant to code and tests, not

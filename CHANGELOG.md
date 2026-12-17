@@ -6,6 +6,11 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README's Security section says that the review was the maintainer's own, not an
+  independent audit.
+
 ## [0.1.4] - 2026-12-17
 
 A small release before Portun is announced. The audit log now says where an agent sent

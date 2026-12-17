@@ -180,7 +180,8 @@ def test_the_threat_model_names_content_that_another_program_processes():
 
 def test_the_readme_says_that_no_independent_audit_was_done():
     section = read(ROOT / "README.md").split("\n## Security\n", 1)[1].split("\n## ", 1)[0]
-    assert "No independent security audit has been done" in " ".join(section.split())
+    text = " ".join(section.split())
+    assert "No independent security audit has been done" in text
 
 
 PUBLIC_TEXTS = [

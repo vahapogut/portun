@@ -13,9 +13,9 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
    yanked. Look once more on the day that 0.1.3 is still the latest version.
 4. Check that the advisory page opens when you are signed out:
    https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23
-5. Push the commits of this part, so that the README on GitHub has the new first screen and
-   the Security section. The page on PyPI keeps the README of 0.1.3 until the next release:
-   either accept that, or release a version with the new README before you post.
+5. The README with the new first screen and the Security section is on GitHub, and since
+   0.1.4 the page on PyPI shows it too. If you change the README again before you post, the
+   PyPI page keeps the text of 0.1.4 until the next release.
 6. Open the repository signed out, in a private window: the README renders, the first
    screen shows the error, the links work, the CI badge or run is green.
 7. In a clean virtual environment, run the five commands of the first screen and the
