@@ -1514,3 +1514,92 @@ never made here: they go to the maintainers first.
   Python code, or that declare a function with `*args` or `**kwargs`, no longer start.
   What remains a claim is the meaning of a declaration: which parameter is the destination
   and whether a result is trusted.
+
+## ADR-0075: Standard library functions with known effects need their sink (proposed)
+
+- **Status:** proposed for 0.2. Not implemented.
+- **Context:** a declaration says what a Python function does, and Portun believes it. For
+  the standard library Portun does not have to believe anything: what `subprocess.getoutput`
+  or `smtplib.SMTP.sendmail` does is known. Today
+
+  ```text
+  extern python "subprocess":
+      def getoutput(cmd: str) -> str
+
+  for mail in read_inbox(1):
+      print(getoutput("echo " + mail.subject))
+  ```
+
+  is accepted by `portun check` and run by 0.1.3: text from a mail is executed as a
+  command, no sink is checked (I1 and I3 never apply) and the audit log has no call. `S018`
+  passes, because the names match. The same holds for `os.system`, `shutil.rmtree`,
+  `urllib.request.urlopen` and the rest. Nobody has to attack anything for this to happen:
+  it is the shortest way to "just run a command" that a person or a model writing Portun
+  code will find.
+- **Decision (proposed):** Portun ships a table of standard library functions whose effect
+  is known, each with the sink it must be declared with. The checker refuses a declaration
+  that has less, with the next free code (`S019`):
+
+  | Effect | Examples | Required |
+  |---|---|---|
+  | runs a command or code | `subprocess.*`, `os.system`, `os.popen`, `os.exec*`, `os.spawn*`, `os.startfile`, `pty.spawn`, `runpy.*`, `importlib.import_module`, `builtins.eval`, `builtins.exec`, `ctypes.*`, `pickle.load(s)`, `marshal.load(s)`, `shelve.open` | `@sink(dangerous)` |
+  | sends data out | `urllib.request.*`, `http.client.*`, `smtplib.*`, `ftplib.*`, `poplib.*`, `imaplib.*`, `socket.*`, `ssl.*`, `xmlrpc.client.*`, `webbrowser.*` | `@sink(external)`, with at least one `dest[...]` parameter |
+  | writes, moves or deletes files | `shutil.*`, `os.remove`, `os.unlink`, `os.rename`, `os.replace`, `os.rmdir`, `os.removedirs`, `os.mkdir`, `os.makedirs`, `os.chmod`, `os.chown`, `os.link`, `os.symlink`, `os.truncate`, `os.write`, `tempfile.*`, `builtins.open` | `@sink(local)`, path parameters `trusted[...]` |
+  | changes the process | `os.putenv`, `os.unsetenv`, `os.chdir`, `os.kill`, `os.abort`, `os._exit`, `sys.exit`, `signal.*` | `@sink(dangerous)` |
+
+  `dangerous` is accepted wherever another kind is required: it asks for more (every
+  argument trusted, approval at each call). A sink of a weaker or of another kind is the
+  error. As with `S017`, a program may ask for more than the table, never for less.
+- **Whole modules by default.** For a module in the table every function needs the sink,
+  except the ones on a short list of functions without effects (`shutil.which`,
+  `shutil.disk_usage`, `urllib.parse.*`, `os.path.*`, `os.getcwd`, `os.listdir`, ...). A
+  function that the table does not know, in a module that it knows, gets the module's
+  requirement: a new function in a later Python version is then refused until someone has
+  looked at it, not accepted.
+- **Two places.** The checker compares by name, without importing anything, so the error
+  appears in the editor and in CI. Names are not enough: `posix.system` and `nt.system` are
+  `os.system`, and a module of the developer's own can contain
+  `from subprocess import getoutput`, which is then declared as `mytools.getoutput`. So the
+  bridge, which since ADR-0074 looks at every declared function before a program starts,
+  also compares the object it loaded with the objects in the table (by identity), and the
+  program does not start when a listed function is declared with less under another name.
+- **What this does not do.** It cannot see inside a function. `def run_it(cmd): return
+  subprocess.getoutput(cmd)` in a module of the developer's own, declared without a sink,
+  is accepted, as any declaration of an own module is (see the threat model: the author of
+  the program and its Python modules is trusted). The rule removes the mistake and the
+  shortcut, not the author's ability to lie. The documentation must say so in these words.
+- **Pure modules** are not affected: `import subprocess` under `[python] pure` already
+  fails at the first effect inside the pure-call window (`S011`).
+- **Programs that stop being accepted:** every program that declares a listed function
+  without its sink, and with it programs where such a call then fails I1 or I3. That is the
+  purpose; it is a 0.2 change and belongs in the changelog in bold.
+- **Open questions for the human:**
+  1. Results. `getoutput` and `urlopen` also return data from outside. Should the table
+     require `@source(untrusted)` (and `private` for file and command output), as
+     ADR-0071 does for the shipped definitions? Proposed: yes, in the same table. This
+     overlaps with ADR-0072 (every result names its trust), which would make it moot.
+  2. Reading. `builtins.open` for reading, `os.listdir`, `os.environ`, `pathlib` reads:
+     no sink, but should the result have to be `untrusted, private`? Proposed: yes for
+     `open` and `os.getenv`; leave listings alone.
+  3. Classes and methods. `smtplib.SMTP(...)` returns an object, and its methods are called
+     through a handle, where no sink is declared at all. Proposed: a listed class cannot be
+     declared as an extern function; a wrapper function with a sink is the way. Is refusing
+     them outright acceptable?
+  4. `dangerous` or refusal for code execution (`eval`, `exec`, `pickle.loads`, `ctypes`)?
+     Proposed: `dangerous`, because approval at each call is a real control; refusal is
+     the stricter choice.
+  5. The identity comparison at run time catches re-exports from a module of the
+     developer's own. Should that be an error, or is a re-export already "a module of your
+     own" that the threat model trusts? Proposed: an error; the re-export is the easiest
+     way around the rule and costs nothing to catch.
+  6. Third-party packages with equally well-known effects (`requests`, `httpx`,
+     `paramiko`, `boto3`): same table, a second table, or out of scope for 0.2? Proposed:
+     out of scope; the standard library is a closed list, packages are not.
+  7. One code (`S019`) for both places, or `S019` in the checker and `S018` extended in the
+     bridge? Proposed: `S019` for both.
+- **Alternatives:** refuse the standard library as extern modules altogether: breaks
+  harmless uses (`math`, `json` through wrappers, `fnmatch`) and teaches people to wrap
+  everything, which hides the effect in a module that Portun cannot see. An allow list of
+  effect-free standard library modules instead of a deny list: more secure and much more
+  work to keep right; worth deciding with question 6. Infer effects by analysing Python
+  code: not sound, and the wrong promise to make.
