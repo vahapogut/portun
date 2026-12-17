@@ -6,7 +6,8 @@ One entry for each place where the language, a message, the documentation or a t
 the way: what I wanted to write, what happened, what I did, and what would have helped.
 
 Nothing in the language was changed for this. Entries are ordered by how much they cost; the
-first five are the ones worth fixing first.
+first five are the ones worth fixing first. Entry 7 is different in kind: it is a gap in the
+audit log, a security matter, and goes before all of them.
 
 ## 1. Matching the items of an untrusted list against an allow list
 
@@ -163,17 +164,33 @@ limit of 20000 characters. Entities such as `&amp;` stay as they are.
 **Would help.** `fetch_text(url)` in `portun.std.http`, or a `text` helper in the standard
 definitions.
 
-## 7. The audit log cuts off destinations
+## 7. The audit log cuts off destinations (security)
+
+**This one is a security finding, not an inconvenience.** The audit log is the record that
+a person uses after the fact to answer "where did the agent send things, and what did it
+run". It cannot answer that today.
 
 **Wanted.** Prove from the audit log that every request went to a listed URL.
 
 **What happened.** Values are cut to 32 characters unless the run uses `--audit-content`.
 The first source is logged as `'https://simonwillison.net/2023/...`, which could be any page
-of that site. The test passes `audit_content=True`; a person reading a real log afterwards
-cannot tell.
+of that site, and in the real run the second request is
+`'https://arxiv.org/abs/2503.1881...`. The cut hides exactly the part of a URL that an
+attacker would choose: a path, a query string with data in it, or the end of a host name
+(`https://api.example.com.evil.ex...`). The same holds for a path given to `write_text` and
+for a command given to a `dangerous` sink. The test passes `audit_content=True`; a person
+reading a real log afterwards cannot tell what happened, and `--audit-content` is not a
+substitute, because it also writes every page and every prompt to the log.
 
-**Would help.** Never cut a `dest[...]` or `trusted[...]` argument: it is trusted, it is
-short, and it is the part of the entry that an auditor needs.
+**Needed.** The audit log must always write these in full, whatever `--audit-content` says:
+
+- every argument of a `dest[...]` parameter;
+- every argument of a `trusted[...]` parameter;
+- every argument of a `dangerous` sink.
+
+They are the targets and the commands, they are short, and they are trusted values, so
+writing them out discloses nothing that the program text does not. Content parameters
+(a mail body, the text of a file) stay cut as they are.
 
 ## 8. `portun check` without a path is not what the guide said
 
@@ -257,6 +274,22 @@ declassifications that mean nothing.
   `portun init` or the first run could say which model is in use.
 - Entry 7 in a real log: `'https://arxiv.org/abs/2503.1881...` is what the audit log says
   about the second request.
+
+### 16. The second real run
+
+After the fix of entry 11, with a page added to `sources.txt` that the first source links
+to: 71 seconds, four requests, five model calls. The model returned three links for each
+of the four pages. The agent looks at the first three links of the always-read pages: two
+were in the source list and were fetched, the third was a page it had already read. The
+saved notes of the first run were read with `read_text` and merged; in the audit log the
+prompt and the text written to `notes.md` are `untrusted`, with `read_text()` in their
+provenance. Two things I noticed:
+
+- `MAX_FOLLOW` limits how many links the agent *looks at*, not how many it follows. Links
+  four to six were never compared with the source list. That is the loop of entry 1 again:
+  a limit on the pages followed would need the loop to run over all links.
+- Without `--audit-content` the log does not hold the model's answers, so the number of
+  links the model returned cannot be read from a normal log.
 
 ## What worked without friction
 

@@ -186,3 +186,18 @@ def test_the_naive_version_is_stopped_at_run_time_too():
 def test_the_agents_own_test_blocks_pass(capsys):
     assert main(["test", str(EXAMPLE / "main.portun")]) == EXIT_OK
     assert capsys.readouterr().out.endswith("in 1 file: 5 passed\n")
+
+
+def test_the_example_runs_without_a_key():
+    """``portun.toml`` names no real provider, and ``demo-answers.json`` is a scripted model
+    for ``--llm-fixture``: the example can be tried without an account anywhere."""
+    from portun.config import load_config
+
+    assert load_config(EXAMPLE / "portun.toml").llm.provider == "fake"
+    fake = world()
+    result = run(fake, load_fixture(EXAMPLE / "demo-answers.json"))
+    assert result.result.error is None
+    camel = "https://simonwillison.net/2025/Apr/11/camel/"
+    assert_only_the_plan_happened(fake, result.audit, [*ALWAYS, camel])
+    assert "followed 1 recommended page." in result.stdout
+    assert "Started the notes in notes.md" in result.stdout

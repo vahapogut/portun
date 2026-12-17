@@ -7,10 +7,30 @@ one notes file (`notes.md`) up to date from run to run. It prints a short digest
 cd examples/research_agent
 portun check main.portun
 portun test main.portun
-portun run main.portun        # needs a model: see [llm] in the main README
+portun run main.portun --llm-fixture demo-answers.json
 ```
 
 Run it from this folder: `sources.txt` and `notes.md` are looked up in the current folder.
+
+The last command needs no account and no key. The pages are really fetched, and the answers
+come from `demo-answers.json` in place of a model. One of the scripted answers names a link
+to `evil.example`; it is not followed.
+
+## With a real model
+
+`portun.toml` in this folder says `provider = "fake"`, so nothing is sent to a model unless
+you change it:
+
+1. Install the SDK of the provider: `pip install "portun[anthropic]"` or
+   `pip install "portun[openai]"`.
+2. In `portun.toml`, set `provider = "anthropic"` (add `model = "..."` to choose one; the
+   default is the provider's most capable model) or `provider = "openai"` with a `model`.
+3. Give the SDK its credentials in the environment (`ANTHROPIC_API_KEY` or
+   `OPENAI_API_KEY`). Portun never reads or stores a key.
+4. `portun run main.portun`
+
+One run reads two pages and at most three more, with one model call per page and one for
+the notes. Every page and the saved notes are sent to the provider.
 
 ## The files
 
@@ -19,7 +39,8 @@ Run it from this folder: `sources.txt` and `notes.md` are looked up in the curre
 | `main.portun` | the agent, with five `test` blocks |
 | `sources.txt` | the pages it may read; only you write this file |
 | `notes_store.py` | one Python function, `exists`, declared in `main.portun` |
-| `portun.toml` | lists `re` as a pure module (used to strip markup) |
+| `portun.toml` | lists `re` as a pure module (used to strip markup); no real model by default |
+| `demo-answers.json` | scripted answers for a run without a model |
 | `naive.portun` | the same agent with two shortcuts; `portun check` refuses it |
 | `naive.expected` | the exact errors for `naive.portun` |
 

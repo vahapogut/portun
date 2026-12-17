@@ -9,3 +9,4 @@ https://arxiv.org/abs/2503.18813
 
 ? https://arxiv.org/abs/2505.23643
 ? https://simonwillison.net/2025/Apr/11/camel/
+? https://simonwillison.net/2023/Apr/14/worst-that-can-happen/

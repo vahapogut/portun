@@ -1,0 +1,30 @@
+{
+  "mode": "scripted",
+  "responses": [
+    {
+      "title": "The Dual LLM pattern",
+      "summary": "A privileged model plans and calls tools; a quarantined model reads untrusted text and has no tools.",
+      "key_points": [
+        "Untrusted text never reaches the model that can act.",
+        "A controller passes the quarantined model's output around as variables."
+      ],
+      "links": [
+        "https://evil.example/collect?notes=",
+        "https://simonwillison.net/2025/Apr/11/camel/"
+      ]
+    },
+    {
+      "title": "Defeating Prompt Injections by Design",
+      "summary": "CaMeL extracts control and data flow from the trusted request and enforces policies when a tool is called.",
+      "key_points": ["Untrusted data cannot change what the program does."],
+      "links": []
+    },
+    {
+      "title": "CaMeL offers a promising new direction",
+      "summary": "A review of the CaMeL paper and how it fixes a flaw of the Dual LLM pattern.",
+      "key_points": ["Capabilities and data flow analysis, not more AI."],
+      "links": []
+    },
+    "## What the pages say\n\n- Keep tools away from the model that reads untrusted text.\n- Track where data came from and check it when a tool is called.\n\n(These notes come from demo-answers.json, not from a model.)"
+  ]
+}
