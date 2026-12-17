@@ -1515,9 +1515,9 @@ never made here: they go to the maintainers first.
   What remains a claim is the meaning of a declaration: which parameter is the destination
   and whether a result is trusted.
 
-## ADR-0075: Standard library functions with known effects need their sink (proposed)
+## ADR-0075: Standard library functions with known effects need their sink
 
-- **Status:** proposed for 0.2. Not implemented.
+- **Status:** accepted for 0.2. Not implemented yet: 0.1.3 accepts the program below.
 - **Context:** a declaration says what a Python function does, and Portun believes it. For
   the standard library Portun does not have to believe anything: what `subprocess.getoutput`
   or `smtplib.SMTP.sendmail` does is known. Today
@@ -1536,9 +1536,9 @@ never made here: they go to the maintainers first.
   `urllib.request.urlopen` and the rest. Nobody has to attack anything for this to happen:
   it is the shortest way to "just run a command" that a person or a model writing Portun
   code will find.
-- **Decision (proposed):** Portun ships a table of standard library functions whose effect
+- **Decision:** Portun ships a table of standard library functions whose effect
   is known, each with the sink it must be declared with. The checker refuses a declaration
-  that has less, with the next free code (`S019`):
+  that has less, with the next free code (`S019`, one code for the checker and the bridge):
 
   | Effect | Examples | Required |
   |---|---|---|
@@ -1573,33 +1573,37 @@ never made here: they go to the maintainers first.
 - **Programs that stop being accepted:** every program that declares a listed function
   without its sink, and with it programs where such a call then fails I1 or I3. That is the
   purpose; it is a 0.2 change and belongs in the changelog in bold.
-- **Open questions for the human:**
-  1. Results. `getoutput` and `urlopen` also return data from outside. Should the table
-     require `@source(untrusted)` (and `private` for file and command output), as
-     ADR-0071 does for the shipped definitions? Proposed: yes, in the same table. This
-     overlaps with ADR-0072 (every result names its trust), which would make it moot.
-  2. Reading. `builtins.open` for reading, `os.listdir`, `os.environ`, `pathlib` reads:
-     no sink, but should the result have to be `untrusted, private`? Proposed: yes for
-     `open` and `os.getenv`; leave listings alone.
-  3. Classes and methods. `smtplib.SMTP(...)` returns an object, and its methods are called
-     through a handle, where no sink is declared at all. Proposed: a listed class cannot be
-     declared as an extern function; a wrapper function with a sink is the way. Is refusing
-     them outright acceptable?
-  4. `dangerous` or refusal for code execution (`eval`, `exec`, `pickle.loads`, `ctypes`)?
-     Proposed: `dangerous`, because approval at each call is a real control; refusal is
-     the stricter choice.
-  5. The identity comparison at run time catches re-exports from a module of the
-     developer's own. Should that be an error, or is a re-export already "a module of your
-     own" that the threat model trusts? Proposed: an error; the re-export is the easiest
-     way around the rule and costs nothing to catch.
-  6. Third-party packages with equally well-known effects (`requests`, `httpx`,
-     `paramiko`, `boto3`): same table, a second table, or out of scope for 0.2? Proposed:
-     out of scope; the standard library is a closed list, packages are not.
-  7. One code (`S019`) for both places, or `S019` in the checker and `S018` extended in the
-     bridge? Proposed: `S019` for both.
+- **Results.** The table also says what a result must be labelled, as ADR-0071 does for
+  the shipped definitions:
+
+  | Result | Examples | Required |
+  |---|---|---|
+  | comes from outside the machine | `urllib.request.urlopen`, `http.client`, `socket` reads | `@source(untrusted)` |
+  | output of a command | `subprocess.getoutput`, `subprocess.check_output`, `os.popen` | `@source(untrusted, private)` |
+  | contents of a file | `builtins.open`, `shutil` reads, `tempfile` reads | `@source(untrusted, private)` |
+  | the environment | `os.getenv`, `os.environ` access | `@source(private)` |
+
+  A file can hold what an earlier run, a download or another person wrote, so its contents
+  are untrusted. Environment variables are written by whoever starts the program, like
+  `portun.toml`: they are private (they often hold secrets) and trusted. Listings
+  (`os.listdir`, `os.scandir`) are left alone.
+- **Decided with the human:**
+  1. Results are in the same table (above).
+  2. Reading: `open` and other file reads need `untrusted, private`; `os.getenv` needs
+     `private` only, not `untrusted`.
+  3. A listed class (`smtplib.SMTP`, `socket.socket`, `subprocess.Popen`) cannot be
+     declared as an extern function: its methods would be called through a handle, where no
+     sink is declared. A wrapper function with a sink is the way.
+  4. Code execution (`eval`, `exec`, `pickle.loads`, `ctypes`) needs `dangerous`; it is
+     not refused outright, because approval at each call is a real control.
+  5. A listed function that is re-exported from a module of the developer's own and
+     declared there with less is an error, found by the bridge before the program starts.
+  6. Third-party packages (`requests`, `httpx`, `paramiko`, `boto3`) are out of scope for
+     0.2: the standard library is a closed list, packages are not.
+  7. One code, `S019`, for the checker and the bridge.
 - **Alternatives:** refuse the standard library as extern modules altogether: breaks
   harmless uses (`math`, `json` through wrappers, `fnmatch`) and teaches people to wrap
   everything, which hides the effect in a module that Portun cannot see. An allow list of
   effect-free standard library modules instead of a deny list: more secure and much more
-  work to keep right; worth deciding with question 6. Infer effects by analysing Python
+  work to keep right; not for 0.2. Infer effects by analysing Python
   code: not sound, and the wrong promise to make.
