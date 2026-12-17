@@ -32,6 +32,16 @@ All notable changes to Portun are listed here. The format follows
   check and no audit entry. **This check catches a mistake and is not a guarantee:** a
   function of your own that calls `subprocess` is still whatever its declaration says, and
   modules the list does not name, including all third-party packages, are not checked.
+  The list also has the modules that run code given to them (`timeit`, `cProfile`,
+  `profile`, `pdb`, `bdb`, `trace`, `code`, `codeop`), the two subprocess functions of
+  `asyncio`, and the archive classes: `zipfile.ZipFile`, `tarfile.TarFile` and
+  `tarfile.open` cannot be declared.
+- **What `fetch` and `post` return is private** ([ADR-0078](docs/DECISIONS.md)). Portun
+  cannot know whether an address is open to everyone, so a fetched page no longer reaches a
+  `public` sink (`S002`), and the status code of a `post` no longer decides whether one
+  runs. For a page that anyone can read without signing in there is `fetch_public`, whose
+  name and comment make that claim. A block of your own for `portun.std.http` that says
+  `@source(untrusted, public)` on `fetch` or `post` is `S017`.
 
 ### Added
 
@@ -47,6 +57,14 @@ All notable changes to Portun are listed here. The format follows
   support it.
 - `portun explain std.http` (and `std.files`, `std.shell`, `demo.mail`, `demo.issues`)
   prints a shipped definition with its labels.
+- `exists(path)` in `std.files` says whether there is a file to read, and `fetch_text(url)`
+  in `std.http` returns the text of a page without its markup, with the address of each
+  link in brackets before its text. Both are `untrusted, private`.
+  `examples/research_agent` no longer has a Python module or markup code of its own.
+- Every `llm` entry of the audit log has `duration_ms`, and `input_tokens` and
+  `output_tokens` as the provider reported them. Portun does not estimate a count.
+- `portun run --verbose` prints a line on stderr for every sink call and model call as it
+  happens, and the totals at the end. The lines never hold a value, a prompt or an answer.
 
 ### Changed
 
@@ -58,6 +76,10 @@ All notable changes to Portun are listed here. The format follows
   `allow_untrusted_control=True` to a shipped sink.
 - A duplicate declaration (`E204`) names the file of the first declaration when that is a
   loaded file.
+- A script that is out of step says where: "answer 3 of the script is a Note, and llm.ask
+  needs text", and "the script has 2 answers, and this llm.ask is LLM call 3" (`R309`).
+- `portun check` without a path says which file it chose and how many other `.portun`
+  files of the project it did not check.
 - The README's Security section says that the review was the maintainer's own, not an
   independent audit.
 

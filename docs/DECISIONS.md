@@ -1647,10 +1647,16 @@ never made here: they go to the maintainers first.
     `os.read` (its result is file contents); the classes of `pathlib`.
   - **A result is only asked about when there is one.** A declaration without a return
     type throws the value away and needs no label.
+  - **Added after the first trial from outside:** modules that run code given to them
+    (`timeit`, `cProfile`, `profile`, `pdb`, `bdb`, `trace`, `code`, `codeop`) need
+    `@sink(dangerous)`, as do `asyncio.create_subprocess_exec` and
+    `asyncio.create_subprocess_shell`. `zipfile` and `tarfile` are covered as classes are:
+    `zipfile.ZipFile`, `tarfile.TarFile` and `tarfile.open`, which returns one, cannot be
+    declared.
   - **Not covered:** `os.environ` (not a function, so it cannot be declared; a wrapper is
-    the developer's claim), and everything the table does not name: `sqlite3`, `zipfile`,
-    `tarfile`, `logging` handlers, `asyncio` subprocesses, `multiprocessing`, and every
-    third-party package.
+    the developer's claim), and everything the table does not name: `sqlite3`,
+    `multiprocessing`, `concurrent.futures`, `logging` handlers, `gzip`, `bz2` and `lzma`
+    files, the rest of `asyncio`, and every third-party package.
 
 ## ADR-0076: The audit log writes destinations in full
 
@@ -1749,3 +1755,41 @@ never made here: they go to the maintainers first.
   show what it can call); a path from `portun.toml` or from a value (the path must be
   readable in the program text); nested loading; letting a later declaration win (silent
   replacement is how a weaker declaration would get in).
+
+## ADR-0078: What a request returns is private; `fetch_public` makes the other claim
+
+- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Context:** ADR-0072 made every declaration write `public` or `private`, and left the
+  shipped labels as they were. Three shipped results were `public`: `fetch`, `post` and
+  `list_issues`. For `fetch` and `post` that word is a claim Portun cannot back: the same
+  call reads a news page, a page behind a login, an address inside the network, or one with
+  a key in it. With `public`, this was accepted: fetch a page of an intranet, post it as a
+  comment on a public issue. I2 said nothing, because the definition had said that anyone
+  may read the page.
+- **Decision:**
+  - `fetch` and `post` return `untrusted, private`. Private claims nothing: the page cannot
+    reach a public sink until a person approves it.
+  - `fetch_public(url: dest[str]) -> str` is the same request with `untrusted, public`, for
+    a page that anyone on the internet can read without signing in. Like
+    `read_trusted_text` (ADR-0071), the claim is in the name and in a comment above the
+    definition that says when it must not be used. A test pins both.
+  - `list_issues` stays `untrusted, public`: it is the in-memory demo of a public tracker,
+    and the example that posts a comment back needs it.
+  - `S017` refuses a declaration of `fetch` or `post` that says `public`, as it refuses any
+    declaration that asks for less than the shipped one.
+  - New shipped functions take the label that claims nothing: `fetch_text` (the text of a
+    page without its markup) is `untrusted, private` like `fetch`, and `exists` (whether
+    there is a file to read) is `untrusted, private` with a `trusted[...]` path, like
+    `read_text`. Removing markup is not a defense against what a page says, and the
+    documentation of `fetch_text` says so.
+- **Consequences.** A program that sends what it fetched to a `public` sink stops being
+  accepted (`S002`) until it uses `fetch_public` or asks a person; the status code of a
+  `post` can no longer decide whether a public sink runs. A program that writes its own
+  block for `portun.std.http` with `@source(untrusted, public)` on `fetch` or `post` gets
+  `S017`. No example of the repository needed more than the word.
+- **Not changed.** A declaration of `urllib.request.urlopen` of the program's own may still
+  say `public` (`S019` asks for `untrusted` only): there the word is written by the
+  developer for one use, not by Portun for every address.
+- **Alternatives rejected.** A `public=True` argument of `fetch` (a label that depends on a
+  value is not how declarations work, and the claim would be less visible than a name);
+  a list of public hosts in `portun.toml` (more to get wrong than a second name).

@@ -36,10 +36,9 @@ the notes. Every page and the saved notes are sent to the provider.
 
 | File | What it is |
 |---|---|
-| `main.portun` | the agent, with six `test` blocks |
+| `main.portun` | the agent, with four `test` blocks |
 | `sources.txt` | the pages it may read; only you write this file |
-| `notes_store.py` | one Python function, `exists`, declared in `main.portun` |
-| `portun.toml` | lists `re` as a pure module (used to strip markup); no real model by default |
+| `portun.toml` | lists `re` as a pure module (used on the notes before they are saved); no real model by default |
 | `demo-answers.json` | scripted answers for a run without a model |
 | `naive.portun` | the same agent with two shortcuts; `portun check` refuses it |
 | `naive.expected` | the exact errors for `naive.portun` |
@@ -52,7 +51,7 @@ read only when one of the other pages recommends it. Nothing else is ever fetche
 | Text | Read with | Label | May decide |
 |---|---|---|---|
 | `sources.txt` | `read_trusted_text` | trusted | which URLs are fetched |
-| a page | `fetch` | untrusted | what the notes say |
+| a page | `fetch_text` | untrusted | what the notes say |
 | the model's notes on a page | `llm.extract` | untrusted | what the notes say |
 | links the model found in a page | `llm.extract` | untrusted | which of the `? ` pages is read, through `allowlist.match` |
 | `notes.md` from an earlier run | `read_text` | untrusted | what the notes say |

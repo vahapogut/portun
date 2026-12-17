@@ -140,7 +140,7 @@ CASES = {
         "parameter `path` must be `trusted[...]`",
     ),
     "dest moved": (
-        'extern python "portun.std.http":\n    @source(untrusted, public)\n    @sink(external)\n'
+        'extern python "portun.std.http":\n    @source(untrusted, private)\n    @sink(external)\n'
         "    def post(url: str, data: dest[str]) -> int\n",
         "parameter `url` must be `dest[...]`",
     ),
@@ -161,7 +161,7 @@ CASES = {
         "the parameters must be `(path)`, with these names and in this order",
     ),
     "one missing": (
-        'extern python "portun.std.http":\n    @source(untrusted, public)\n    @sink(external)\n'
+        'extern python "portun.std.http":\n    @source(untrusted, private)\n    @sink(external)\n'
         "    def post(url: dest[str]) -> int\n",
         "the parameters must be `(url, data)`, with these names and in this order",
     ),
@@ -407,12 +407,13 @@ def test_the_shipped_definition_is_shown_with_both_words():
         "it declares:  @source(trusted, private) def my_contacts() -> list[str]"
     )
     public = 'extern python "portun.std.http":\n    @source(trusted, public)\n' + (
-        "    @sink(external)\n    def fetch(url: dest[str]) -> str\n"
+        "    @sink(external)\n    def fetch_public(url: dest[str]) -> str\n"
     )
     diagnostic = one(public)
     assert diagnostic.label == "the result must be `untrusted`"
     assert diagnostic.help[1] == (
-        "it declares:  @source(untrusted, public) @sink(external) def fetch(url: dest[str]) -> str"
+        "it declares:  @source(untrusted, public) @sink(external) "
+        "def fetch_public(url: dest[str]) -> str"
     )
 
 
@@ -422,3 +423,26 @@ def test_a_function_without_a_result_is_shown_without_source():
     assert diagnostic.help[1] == (
         "it declares:  @sink(local) def write_text(path: trusted[str], text: str) -> None"
     )
+
+
+def test_a_fetch_declared_public_asks_for_less():
+    """ADR-0078: Portun cannot know that an address is open to everyone, so the shipped
+    `fetch` is private, and a declaration that says `public` weakens it. `fetch_public` is
+    the name for that claim."""
+    text = (
+        'extern python "portun.std.http":\n    @source(untrusted, public)\n'
+        "    @sink(external)\n    def fetch(url: dest[str]) -> str\n"
+    )
+    diagnostic = one(text)
+    assert diagnostic.code == "S017"
+    assert diagnostic.label == "the result must be `private`"
+
+
+def test_a_fetched_page_does_not_reach_a_public_sink():
+    text = (
+        "use std.http\nuse demo.issues\n"
+        'post_comment(1, fetch("https://intranet.example/salaries"))\n'
+    )
+    assert [d.code for d in check_source(Source(text)).diagnostics] == ["S002"]
+    public = text.replace("fetch(", "fetch_public(")
+    assert [d.code for d in check_source(Source(public)).diagnostics] == []

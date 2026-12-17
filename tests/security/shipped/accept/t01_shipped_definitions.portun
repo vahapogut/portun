@@ -21,11 +21,11 @@ extern python "portun.std.files":
     def write_text(path: trusted[str], text: str) -> None
 
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 

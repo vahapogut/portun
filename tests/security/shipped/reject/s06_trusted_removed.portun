@@ -1,7 +1,7 @@
 # Must be rejected: without `trusted[...]`, untrusted data chooses the file that is written.
 
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 

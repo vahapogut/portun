@@ -230,11 +230,11 @@ type name, qualifier or namespace is `E205`. See [Records](#records) for their v
 
 ```portun
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 
@@ -1097,8 +1097,12 @@ Options of `portun run`:
 | `--audit-content` | write full values, prompts and answers to the audit log |
 | `--approvals interactive\|deny` | ask a person on the terminal (default; denied when stdin is not a terminal, and only `y` or `yes` approves), or deny every approval |
 | `--llm-fixture PATH` | answer every LLM call with the fake provider described by a JSON file; no real model is called, whatever `[llm] provider` says |
+| `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer |
 
 `portun check` prints diagnostics on stdout, followed by a summary line in the text format.
+Without a path it checks the entry of the project only, and says so first: which file it
+chose, and how many other `.portun` files of the project it left out (`portun check .`
+checks them all). With `--format json` that note goes to stderr.
 `portun run` prints the program's output on stdout and diagnostics on stderr. `portun test`
 prints one line per test (`ok` or `FAILED`), then the output and error of each failed test, then
 a summary.

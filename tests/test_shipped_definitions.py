@@ -49,11 +49,14 @@ class Row:
 
 
 TABLE = [
+    Row("files", "portun.std.files", "exists", "untrusted, private", "-", "path: trusted"),
     Row("files", "portun.std.files", "read_text", "untrusted, private", "-", "path: trusted"),
     Row("files", "portun.std.files", "read_trusted_text", "trusted, private", "-", "path: trusted"),
     Row("files", "portun.std.files", "write_text", "-", "local", "path: trusted, text"),
-    Row("http", "portun.std.http", "fetch", "untrusted, public", "external", "url: dest"),
-    Row("http", "portun.std.http", "post", "untrusted, public", "external", "url: dest, data"),
+    Row("http", "portun.std.http", "fetch", "untrusted, private", "external", "url: dest"),
+    Row("http", "portun.std.http", "fetch_public", "untrusted, public", "external", "url: dest"),
+    Row("http", "portun.std.http", "fetch_text", "untrusted, private", "external", "url: dest"),
+    Row("http", "portun.std.http", "post", "untrusted, private", "external", "url: dest, data"),
     Row("issues", "portun_demo.issues", "list_issues", "untrusted, public", "-", ""),
     Row("issues", "portun_demo.issues", "post_comment", "-", "public", "issue_id: trusted, text"),
     Row("mail", "portun_demo.mail", "read_inbox", "untrusted, private", "-", "limit"),
@@ -144,6 +147,33 @@ def test_a_trusted_read_is_announced_by_its_name_and_a_comment():
     comment = before[before.rindex("\n\n") :]
     assert "only the developer writes" in comment
     assert "never" in comment.lower()
+
+
+PUBLIC_RESULTS = {"fetch_public", "list_issues"}
+"""The shipped functions whose result anyone may read. Each is a claim too: Portun cannot
+know whether an address is open to everyone, so `fetch` and `post` do not make it."""
+
+
+def test_every_shipped_result_is_private_unless_the_table_says_why_not():
+    public = {row.function for row in shipped_rows(DEFS) if row.result.endswith("public")}
+    assert public == PUBLIC_RESULTS
+
+
+def test_a_public_fetch_is_announced_by_its_name_and_a_comment():
+    """``fetch_public`` must read as a claim in a review, and say what it claims."""
+    text = (DEFS / "http.portun").read_text(encoding="utf-8")
+    before = text[: text.index("def fetch_public")]
+    comment = before[before.rindex("\n\n") :]
+    assert "claim" in comment
+    assert "anyone" in comment
+    assert "never" in comment.lower()
+
+
+def test_fetch_public_is_the_same_request_as_fetch():
+    from portun.std import http
+
+    assert http.fetch_public is not http.fetch
+    assert http.fetch_public.__code__.co_varnames[:1] == ("url",)
 
 
 def test_portun_init_loads_the_shipped_labels(tmp_path, monkeypatch, capsys):

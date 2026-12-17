@@ -19,7 +19,7 @@ record PageNotes:
     links: list[str]
 
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
@@ -168,6 +168,9 @@ file is there depends on what earlier runs did.
 one dead link in `sources.txt` stops the whole run before any notes are saved. A weekly
 agent needs "this source failed, go on".
 
+**Done** on `main` for 0.2, the first half: `exists(path)` is in `std.files`, with a trusted
+path and an untrusted, private answer. A failed call still stops the program.
+
 ## 6. A fetched page is HTML, and nothing turns it into text
 
 **Wanted.** Give the model the text of a page.
@@ -179,6 +182,9 @@ limit of 20000 characters. Entities such as `&amp;` stay as they are.
 
 **Would help.** `fetch_text(url)` in `portun.std.http`, or a `text` helper in the standard
 definitions.
+
+**Done** on `main` for 0.2: `fetch_text(url)` in `std.http`. Entities become characters,
+and the address of a link stays in brackets before its text.
 
 ## 7. The audit log cuts off destinations (security)
 
@@ -223,6 +229,10 @@ skipped and the result was "checked 1 file: no errors". `portun check .` checks 
 a `naive.portun` that must fail, a way to say so (`# expect: S001`) so that `portun check .`
 can pass on a healthy project.
 
+**Done** on `main` for 0.2, the first half: without a path, `portun check` says which file
+it chose and how many other `.portun` files of the project it did not check. A way to say
+that a file is expected to fail is still missing.
+
 ## 9. A script that runs out of step gives a message without a place
 
 **What happened.** With one answer too many in a script, a record was returned where
@@ -231,6 +241,9 @@ does not say which answer of the script it was or what it got.
 
 **Would help.** "answer 4 of the script is a PageNotes, and `llm.ask` at line 102 needs
 text".
+
+**Done** on `main` for 0.2: "answer 4 of the script is a PageNotes, and llm.ask needs
+text"; the diagnostic points at the call.
 
 ## 10. Small things
 
@@ -269,6 +282,9 @@ count three calls and not say what they cost.
 **Would help.** Token counts (as the provider reports them) and the duration in every `llm`
 entry, and a one-line summary at the end of `portun run`.
 
+**Done** on `main` for 0.2: `duration_ms`, `input_tokens` and `output_tokens` in every
+`llm` entry, and the totals as the last line of `portun run --verbose`.
+
 ### 13. Forty-five seconds without a line of output
 
 The digest is printed at the end, so the terminal stayed empty for the whole run. That is
@@ -277,6 +293,8 @@ without every program printing by hand.
 
 **Would help.** `portun run --verbose`: one line per sink call and model call as it happens
 (the audit log already has them).
+
+**Done** on `main` for 0.2: `portun run --verbose`.
 
 ### 14. The loop with a limit fills the audit log with empty matches
 

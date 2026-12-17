@@ -82,6 +82,8 @@ class Module:
     classes: frozenset[str] = frozenset()
     """Classes that cannot be declared as a function: their methods would be called through
     a handle, where no sink is declared."""
+    returns: dict[str, str] = field(default_factory=dict)
+    """Functions that return an object of one of the classes: the same problem."""
     subpackages: bool = False
     optional: frozenset[str] = frozenset()
     """Names that only some platforms or Python versions have."""
@@ -136,6 +138,25 @@ MODULES: Final[dict[str, Module]] = {
         functions={"open": _OPEN, "open_code": Rule(LOCAL, FILES, ("path",), True, True)},
         classes=frozenset({"FileIO"}),
     ),
+    # Code given as text or as a callable, run under another name; a debugger or a console
+    # hands the process to whoever types.
+    "timeit": Module(
+        default=_CODE, functions=_all(None, "default_timer"), classes=frozenset({"Timer"})
+    ),
+    "cProfile": Module(default=_CODE, classes=frozenset({"Profile"})),
+    "profile": Module(default=_CODE, classes=frozenset({"Profile"})),
+    "pdb": Module(default=_CODE, classes=frozenset({"Pdb"})),
+    "bdb": Module(default=_CODE, classes=frozenset({"Bdb", "Breakpoint"})),
+    "trace": Module(default=_CODE, classes=frozenset({"Trace", "CoverageResults"})),
+    "code": Module(
+        default=_CODE, classes=frozenset({"InteractiveInterpreter", "InteractiveConsole"})
+    ),
+    "codeop": Module(default=_CODE, classes=frozenset({"Compile", "CommandCompiler"})),
+    # Only the two functions that start a program; the rest of asyncio is not judged.
+    "asyncio": Module(
+        functions=_all(_COMMAND, "create_subprocess_exec", "create_subprocess_shell")
+    ),
+    "asyncio.subprocess": Module(default=_COMMAND, classes=frozenset({"Process"})),
     # ------------------------------------------------------------- sends data out
     "urllib.request": Module(
         default=_REQUEST,
@@ -232,6 +253,10 @@ MODULES: Final[dict[str, Module]] = {
     "pathlib": Module(
         classes=frozenset({"Path", "PosixPath", "WindowsPath"}),
     ),
+    # Archives: the object does the work, and `extractall` writes wherever the archive
+    # says. `shutil.unpack_archive` is a function and a `local` sink above.
+    "zipfile": Module(classes=frozenset({"ZipFile", "PyZipFile", "Path"})),
+    "tarfile": Module(classes=frozenset({"TarFile"}), returns={"open": "TarFile"}),
     # ------------------------------------------------------------- os: a little of each
     "os": Module(
         # Fail closed: `os` is where most effects live, so a function nobody has looked at
@@ -399,7 +424,7 @@ def named() -> Iterator[tuple[str, str, bool]]:
     """Every function and class the table names: ``(module, name, optional)``. A test walks
     this and fails when a name does not exist in the Python that runs it."""
     for module, entry in MODULES.items():
-        for name in (*entry.functions, *entry.classes):
+        for name in (*entry.functions, *entry.classes, *entry.returns):
             yield module, name, entry.missing_on_some_platforms or name in entry.optional
 
 
@@ -448,6 +473,11 @@ def _judge(info: ExternInfo, module: str, name: str) -> Finding | None:
     where = f"{shown(module)}.{name}"
     if is_class(module, name):
         label = f"`{where}` is a class: its methods would be called without a sink"
+        return Finding(label, [WRAP_A_CLASS, NOT_A_GUARANTEE])
+    found = _module(module)
+    if found is not None and name in found[1].returns:
+        made = f"{shown(module)}.{found[1].returns[name]}"
+        label = f"`{where}` returns a `{made}`: its methods would be called without a sink"
         return Finding(label, [WRAP_A_CLASS, NOT_A_GUARANTEE])
     wanted = rule(module, name)
     if wanted is None:

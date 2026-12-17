@@ -85,6 +85,22 @@ the label of the output and, for `llm.extract`, the number of attempts. A failed
 logged with `"decision": "failed"` and its error code. Prompts and answers are only written
 with `--audit-content`.
 
+Every entry also says what the call took: `duration_ms`, and `input_tokens` and
+`output_tokens` as the provider reported them (for `llm.extract`, of all attempts
+together). Portun does not estimate: the fake provider reports no tokens, so its entries
+have none. `portun run --verbose` prints one line on stderr when a sink is called and one
+for each model call, which starts when the call starts, and the totals at the end:
+
+```text
+portun: main.portun:7: fetch_text allowed
+portun: main.portun:8: llm.extract (claude-opus-5-5) ... allowed in 2.3 s, 1000 input and 20 output tokens
+portun: main.portun:10: write_text allowed
+portun: 1 model call in 2.3 s, 1000 input and 20 output tokens; 2 sink calls
+```
+
+The lines name the function, the place and the decision. They never hold an argument, a
+prompt or an answer.
+
 ## Fixtures
 
 `--llm-fixture PATH` reads a JSON file that describes the fake provider. Two modes:

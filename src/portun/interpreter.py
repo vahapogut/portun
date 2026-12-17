@@ -529,6 +529,8 @@ class Interpreter:
             }
         entry.update(extra)
         audit.write(entry)
+        if self.services.progress is not None:
+            self.services.progress.entry(entry)
 
     def _blocked(
         self,
@@ -1828,7 +1830,12 @@ class Interpreter:
         script = getattr(fake, "script", None)
         if script is None:
             raise self._fault_at(Fault("R313", f"`{name}` can only be used in a test"), call.span)
-        script(to_python(answers.value))
+        if name == "llm.script" and type(answers.value) is list:
+            # The names of the answers' types, for the message of a script out of step:
+            # a record is a plain dict once it is a Python value.
+            script(to_python(answers.value), kinds=[type_name(item) for item in answers.value])
+        else:
+            script(to_python(answers.value))
         return Labeled(None, BOTTOM)
 
     def _check_prompt(self, value: Labeled, expr: A.Expr, what: str, call: A.Call) -> None:
@@ -1988,6 +1995,23 @@ class Interpreter:
         extra: dict[str, Any] = {"provider": llm.name, "model": model or llm.default_model}
         content: dict[str, Any] = {}
         value: Any
+        progress, timer = self.services.progress, self.services.timer
+        if progress is not None:
+            shown = extra["model"] or extra["provider"]
+            progress.started(name, self.source.path, call.span.line, shown)
+        tokens, started = getattr(llm, "tokens", None), timer()
+
+        def cost() -> dict[str, int]:
+            """What the call took: its duration, and the tokens the provider reported for
+            it (every attempt of an extract). Never a prompt, an answer or a key."""
+            spent: dict[str, int] = {"duration_ms": round((timer() - started) * 1000)}
+            after = getattr(llm, "tokens", None)
+            if after is not None:
+                before = tokens or (0, 0)
+                spent["input_tokens"] = after[0] - before[0]
+                spent["output_tokens"] = after[1] - before[1]
+            return spent
+
         try:
             if name == "llm.ask":
                 content["prompt"] = to_str(values["prompt"].value)
@@ -2030,6 +2054,7 @@ class Interpreter:
                 code=fault.code,
                 reason=fault.message,
                 **extra,
+                **cost(),
             )
             raise
         content["response"] = value
@@ -2042,6 +2067,7 @@ class Interpreter:
             content if self.services.audit.content else None,
             output_label=label_json(label),
             **extra,
+            **cost(),
         )
         return Labeled(value, label)
 

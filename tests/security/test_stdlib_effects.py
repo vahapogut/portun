@@ -20,6 +20,7 @@ import io
 import json
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -749,3 +750,87 @@ def test_an_unlisted_class_of_a_listed_module_is_refused_by_the_bridge(reexports
         "`urllib.request.HTTPCookieProcessor` is a class: its methods would be called "
         "without a sink"
     )
+
+
+# --------------------------------------------------------------------------- more that runs code
+
+RUNS_CODE = [
+    ("timeit", "timeit"),
+    ("timeit", "repeat"),
+    ("cProfile", "run"),
+    ("cProfile", "runctx"),
+    ("profile", "run"),
+    ("profile", "runctx"),
+    ("pdb", "run"),
+    ("pdb", "runeval"),
+    ("pdb", "set_trace"),
+    ("bdb", "set_trace"),
+    ("trace", "main"),
+    ("code", "interact"),
+    ("codeop", "compile_command"),
+    ("asyncio", "create_subprocess_exec"),
+    ("asyncio", "create_subprocess_shell"),
+    ("asyncio.subprocess", "create_subprocess_shell"),
+]
+
+
+@pytest.mark.parametrize(("module", "name"), RUNS_CODE)
+def test_a_function_that_runs_code_given_to_it_needs_a_dangerous_sink(module, name):
+    """`timeit.timeit("...")` and `cProfile.run("...")` are `exec` under another name, the
+    debugger and `code.interact` hand the process to whoever types, and the subprocess
+    functions of `asyncio` start a program."""
+    assert effects.rule(module, name).sink == "dangerous"
+    found = one(declared(module, f"    def {name}(stmt: str)\n"))
+    assert found.label == "it must be a `dangerous` sink"
+    assert found.help == [f"{module}.{name} runs a command or code", MORE, NOT_A_GUARANTEE]
+    assert diagnostics(declared(module, f"    @sink(dangerous)\n    def {name}(stmt: str)\n")) == []
+
+
+MORE_CLASSES = [
+    ("timeit", "Timer"),
+    ("cProfile", "Profile"),
+    ("profile", "Profile"),
+    ("pdb", "Pdb"),
+    ("bdb", "Bdb"),
+    ("trace", "Trace"),
+    ("code", "InteractiveConsole"),
+    ("code", "InteractiveInterpreter"),
+    ("codeop", "CommandCompiler"),
+    ("zipfile", "ZipFile"),
+    ("tarfile", "TarFile"),
+]
+
+
+@pytest.mark.parametrize(("module", "name"), MORE_CLASSES)
+def test_more_classes_that_cannot_be_declared(module, name):
+    found = one(declared(module, f"    @sink(dangerous)\n    def {name}(arg: str)\n"))
+    assert found.label == (
+        f"`{module}.{name}` is a class: its methods would be called without a sink"
+    )
+
+
+def test_the_rest_of_asyncio_and_a_timer_are_left_alone():
+    assert effects.rule("asyncio", "sleep") is None
+    assert effects.rule("timeit", "default_timer") is None
+    assert diagnostics(declared("timeit", LABELS + "    def default_timer() -> float\n")) == []
+
+
+def test_an_archive_is_opened_by_a_function_of_your_own():
+    """`zipfile` and `tarfile` are covered the way `smtplib` is: the work is done by methods
+    of an object (`extractall` writes wherever the archive says), so neither the class nor
+    the function that returns one can be declared."""
+    found = one(declared("tarfile", "    @sink(local)\n    def open(name: trusted[str])\n"))
+    assert found.label == (
+        "`tarfile.open` returns a `tarfile.TarFile`: its methods would be called without a sink"
+    )
+    assert found.help[1] == NOT_A_GUARANTEE
+    assert effects.rule("zipfile", "is_zipfile") is None
+    assert effects.rule("tarfile", "is_tarfile") is None
+
+
+def test_the_page_says_what_is_covered_and_what_is_not():
+    page = (Path(__file__).parents[2] / "docs" / "errors" / "S019.md").read_text("utf-8")
+    for name in ("timeit", "cProfile", "pdb", "asyncio.create_subprocess", "zipfile", "tarfile"):
+        assert f"`{name}" in page, name
+    assert "`zipfile.ZipFile`" in page
+    assert "`tarfile.open`" in page

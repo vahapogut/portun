@@ -1,12 +1,30 @@
 # HTTP with the standard library.
 # Untrusted data can never choose where a request goes: `url` is a `dest[str]`.
 # Everything a server sends back is untrusted: the page, and the status code of a POST too.
+#
+# It is also private. Portun cannot know whether an address is open to everyone: the same
+# call reads a news page, a page behind a login, an address inside your network, or one
+# with a key in it. So what `fetch` and `post` return cannot reach a public sink.
 
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 
+    # The same request for a page that anyone on the internet can read without signing in.
+    # Its result is public, so this line is a claim: anyone may read what this address
+    # returns. Never use it for an address inside your network, one that needs a login,
+    # a key or a cookie, or one whose answer depends on who asks.
     @source(untrusted, public)
+    @sink(external)
+    def fetch_public(url: dest[str]) -> str
+
+    # `fetch`, and then the text of the page without its markup: no tags, scripts, styles
+    # or comments. The address of a link to another page stays, in brackets before its text.
+    @source(untrusted, private)
+    @sink(external)
+    def fetch_text(url: dest[str]) -> str
+
+    @source(untrusted, private)
     @sink(external)
     def post(url: dest[str], data: str) -> int

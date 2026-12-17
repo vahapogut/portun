@@ -21,7 +21,7 @@ extern python "portun.std.shell":
     def run(cmd: str) -> str
 
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 

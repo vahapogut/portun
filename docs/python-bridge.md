@@ -8,7 +8,7 @@ protect against.
 
 ```portun
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 ```
@@ -235,10 +235,13 @@ project keeps its own declarations in a file and loads it with `use "defs/crm.po
 | File | Function | Result | Why |
 |---|---|---|---|
 | `files.portun` | `read_text(path: trusted[str])` | untrusted, private | a file holds whatever was last written to it, by this run, an earlier run, a download or another person |
+| | `exists(path: trusted[str])` | untrusted, private | whether there is a file to read; earlier runs, downloads and other people decide which files are there |
 | | `read_trusted_text(path: trusted[str])` | trusted, private | only for a file that only the developer writes, such as a list of recipients kept with the program |
 | | `write_text(path: trusted[str], text)` | none (`local` sink) | untrusted data may be the text, never the path |
-| `http.portun` | `fetch(url: dest[str])` | untrusted, public (`external` sink) | the server writes the page; only `http` and `https`, at most 1 MB, with a timeout |
-| | `post(url: dest[str], data)` | untrusted, public (`external` sink) | the server chooses the status code that is returned |
+| `http.portun` | `fetch(url: dest[str])` | untrusted, private (`external` sink) | the server writes the page; Portun cannot know whether an address is open to everyone, so the page cannot reach a public sink; only `http` and `https`, at most 1 MB, with a timeout |
+| | `fetch_text(url: dest[str])` | untrusted, private (`external` sink) | `fetch`, then the text without markup, scripts, styles and comments; the address of a link stays in brackets before its text |
+| | `fetch_public(url: dest[str])` | untrusted, public (`external` sink) | only for a page that anyone can read without signing in: never an address inside your network, one that needs a login, a key or a cookie, or one whose answer depends on who asks |
+| | `post(url: dest[str], data)` | untrusted, private (`external` sink) | the server chooses the status code that is returned |
 | `shell.portun` | `run(cmd)` | untrusted, private (`dangerous` sink) | a command prints what files, the network and other programs give it; started without a shell (ADR-0052), after a person approved it |
 | `mail.portun` | `read_inbox(limit)` | untrusted, private | anyone can send an email |
 | | `my_contacts()` | trusted, private | the user's own address book: what senders are checked against. An address book that others can add to must be declared untrusted |

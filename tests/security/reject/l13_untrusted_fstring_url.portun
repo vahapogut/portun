@@ -17,10 +17,10 @@ extern python "portun_demo.mail":
 
 extern python "portun.std.http":
     @sink(external)
-    @source(untrusted, public)
+    @source(untrusted, private)
     def fetch(url: dest[str]) -> str
 
-    @source(untrusted)
+    @source(untrusted, private)
     @sink(external)
     def post(url: dest[str], data: str) -> None
 

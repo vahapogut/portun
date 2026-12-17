@@ -138,6 +138,7 @@ def test_run_has_no_option_to_skip_the_check():
         "--audit-content",
         "--approvals",
         "--llm-fixture",
+        "--verbose",
     }
 
 

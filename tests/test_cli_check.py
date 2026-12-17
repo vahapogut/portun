@@ -162,3 +162,69 @@ def test_run_refuses_a_program_with_security_errors(tmp_path, capsys):
 def test_check_usage_errors(argv, capsys, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(argv) == EXIT_USAGE
+
+
+# --------------------------------------------------------------------------- B1g: no path
+
+
+def test_check_without_paths_says_which_file_it_chose_and_why(tmp_path, capsys, monkeypatch):
+    """Friction log, entry 8: "checked 1 file: no errors" read as if the folder were clean,
+    and `naive.portun` next to it had not been looked at."""
+    write(tmp_path, "portun.toml", '[project]\nentry = "app.portun"\n')
+    write(tmp_path, "app.portun", "print(1)\n")
+    write(tmp_path, "naive.portun", BAD)
+    (tmp_path / "lib").mkdir()
+    write(tmp_path / "lib", "more.portun", "print(2)\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "no path given: checking app.portun, the entry in portun.toml\n"
+        "2 other .portun files in this project were not checked; `portun check .` checks them all\n"
+        "checked 1 file: no errors\n"
+    )
+
+
+def test_check_without_paths_in_a_project_with_one_program(tmp_path, capsys, monkeypatch):
+    write(tmp_path, "portun.toml", "")
+    write(tmp_path, "main.portun", "print(1)\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "no path given: checking main.portun, the entry in portun.toml\nchecked 1 file: no errors\n"
+    )
+
+
+def test_check_without_paths_below_the_project_folder(tmp_path, capsys, monkeypatch):
+    write(tmp_path, "portun.toml", "")
+    write(tmp_path, "main.portun", "print(1)\n")
+    write(tmp_path, "other.portun", "print(1)\n")
+    (tmp_path / "docs").mkdir()
+    monkeypatch.chdir(tmp_path / "docs")
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "no path given: checking ../main.portun, the entry in ../portun.toml\n"
+        "1 other .portun file in this project was not checked; `portun check ..` checks them all\n"
+        "checked 1 file: no errors\n"
+    )
+
+
+def test_check_without_paths_keeps_json_clean(tmp_path, capsys, monkeypatch):
+    write(tmp_path, "portun.toml", "")
+    write(tmp_path, "main.portun", "print(1)\n")
+    write(tmp_path, "other.portun", "print(1)\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["check", "--format", "json"]) == EXIT_OK
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == []
+    assert captured.err == (
+        "no path given: checking main.portun, the entry in portun.toml\n"
+        "1 other .portun file in this project was not checked; `portun check .` checks them all\n"
+    )
+
+
+def test_check_with_a_path_says_nothing_about_a_choice(tmp_path, capsys, monkeypatch):
+    write(tmp_path, "portun.toml", "")
+    write(tmp_path, "main.portun", "print(1)\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["check", "."]) == EXIT_OK
+    assert capsys.readouterr().out == "checked 1 file: no errors\n"

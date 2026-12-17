@@ -46,6 +46,7 @@ from portun.runtime.llm import (
 from portun.runtime.python_bridge import PureModules
 from portun.runtime.values import Fault
 from portun.source import Source
+from portun.std.http import text_of
 from portun.testblocks import split_tests
 from portun.testrunner import TestApprovals, TestLLM
 
@@ -95,6 +96,9 @@ class FakeWorld:
             "post_comment": self.post_comment,
             "notify": self.notify,
             "fetch": self.fetch,
+            "fetch_public": self.fetch,
+            "fetch_text": self.fetch_text,
+            "exists": self.exists,
             "list_issues": self.list_issues,
             "read_text": self.read_text,
             "read_trusted_text": self.read_text,
@@ -130,6 +134,12 @@ class FakeWorld:
     def fetch(self, url: str) -> str:
         self.fetched.append(url)
         return self.pages.get(url, "")
+
+    def fetch_text(self, url: str) -> str:
+        return text_of(self.fetch(url))
+
+    def exists(self, path: str) -> bool:
+        return path in self.files
 
     def list_issues(self) -> list[dict[str, Any]]:
         return [dict(issue) for issue in self.issues]

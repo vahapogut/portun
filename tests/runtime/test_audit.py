@@ -45,6 +45,7 @@ LINE = HEADER.count("\n")  # the body starts on line LINE + 1
 TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 REQUIRED = {"time", "event", "decision", "function", "location", "labels"}
 OPTIONAL = {"values", "code", "reason", "output_label", "model", "matched", "provider", "attempts"}
+OPTIONAL |= {"duration_ms", "input_tokens", "output_tokens"}
 
 
 def clock() -> datetime:
@@ -303,7 +304,7 @@ LONG = "bob@example.com"
 FAR = "https://api.example.com/v1/reports/2026/12/quarterly?team=research&part="
 FILES = """\
 extern python "portun.std.http":
-    @source(untrusted, public)
+    @source(untrusted, private)
     @sink(external)
     def fetch(url: dest[str]) -> str
 

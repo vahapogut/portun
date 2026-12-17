@@ -5,6 +5,11 @@
 # run, by an earlier run of the agent, by a download or by another person.
 
 extern python "portun.std.files":
+    # Whether there is a file to read at `path`. The answer is untrusted, like what a file
+    # holds: earlier runs, downloads and other people decide which files are there.
+    @source(untrusted, private)
+    def exists(path: trusted[str]) -> bool
+
     @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 

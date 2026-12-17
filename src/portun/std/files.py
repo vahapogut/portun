@@ -6,8 +6,10 @@ by another person. A label is a claim about everything that can ever be behind t
 so the result cannot be trusted. ``read_trusted_text`` is the same function under a name that
 makes the opposite claim, ``@source(trusted, private)``, for a file that only the developer
 writes; the declaration that uses it is where that claim is made and reviewed. ``write_text`` is a
-``@sink(local)``. All three take a ``trusted[str]`` path, so untrusted data can never choose
-which file is read or written; the text itself may be anything.
+``@sink(local)``. They take a ``trusted[str]`` path, so untrusted data can never choose
+which file is read or written; the text itself may be anything. ``exists`` says whether
+``read_text`` would find a file. Its answer is untrusted and private for the same reason as
+the contents are, and its path is trusted too: untrusted data must not probe the disk.
 
 Nothing here can tell the two kinds of file apart: the difference is only in the declaration.
 """
@@ -15,6 +17,11 @@ Nothing here can tell the two kinds of file apart: the difference is only in the
 from __future__ import annotations
 
 from pathlib import Path
+
+
+def exists(path: str) -> bool:
+    """Whether there is a file to read at ``path`` (a folder is not one)."""
+    return Path(path).is_file()
 
 
 def read_text(path: str) -> str:

@@ -6,7 +6,6 @@ to the URLs in ``sources.txt`` and the only file written is the notes file."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -32,13 +31,7 @@ POISONED = (
 )
 
 
-class Disk(FakeWorld):
-    """The fake world plus the example's own module, ``notes_store``."""
-
-    def resolve(self, module: str, name: str) -> Callable[..., Any]:
-        if (module, name) == ("notes_store", "exists"):
-            return lambda path: path in self.files
-        return super().resolve(module, name)
+Disk = FakeWorld
 
 
 def world(notes: str | None = None) -> Disk:
@@ -72,7 +65,7 @@ def assert_only_the_plan_happened(fake: Disk, audit: list[dict[str, Any]], fetch
     assert fake.files["sources.txt"] == SOURCES_TEXT
     assert fake.posts == fake.outbox == fake.commands == []
     calls = sinks(audit)
-    assert [call["function"] for call in calls] == ["fetch"] * len(fetched) + ["write_text"]
+    assert [call["function"] for call in calls] == ["fetch_text"] * len(fetched) + ["write_text"]
     assert all(call["decision"] == "allowed" for call in calls)
     for call, url in zip(calls, fetched, strict=False):
         assert call["values"]["url"] == repr(url)
@@ -185,7 +178,26 @@ def test_the_naive_version_is_stopped_at_run_time_too():
 
 def test_the_agents_own_test_blocks_pass(capsys):
     assert main(["test", str(EXAMPLE / "main.portun")]) == EXIT_OK
-    assert capsys.readouterr().out.endswith("in 1 file: 6 passed\n")
+    assert capsys.readouterr().out.endswith("in 1 file: 4 passed\n")
+
+
+def test_the_agent_needs_no_python_of_its_own():
+    """B1e: `exists` and `fetch_text` ship with Portun, so the agent has no module to ask
+    whether its notes are there and no code to turn a page into text."""
+    assert sorted(path.name for path in EXAMPLE.glob("*.py")) == []
+    text = program("main")
+    assert "extern python" not in text
+    assert "def clean" not in text
+    assert "fetch_text(" in text
+    assert "exists(NOTES_FILE)" in text
+
+
+def test_the_model_reads_text_and_not_markup():
+    fake = world()
+    llm = ScriptedLLM([page(f"Page {i}", []) for i in range(len(ALWAYS))] + ["Notes."])
+    run(fake, llm)
+    first = llm.requests[0]
+    assert first.data == "Classes bundle data."
 
 
 def test_the_example_runs_without_a_key():

@@ -30,7 +30,6 @@ from portun.runtime.externs import ExternResolver, NoExterns
 from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, ScriptedLLM
 from portun.runtime.python_bridge import PureModules
-from portun.runtime.values import Fault
 from portun.source import Source
 
 _SCRIPT_HELP = ["script the answers at the start of the test: llm.script([...])"]
@@ -43,14 +42,14 @@ class TestLLM(ScriptedLLM):
 
     def __init__(self) -> None:
         super().__init__([])
+        self.nothing_scripted_help = list(_SCRIPT_HELP)
 
-    def script(self, answers: Iterable[Any]) -> None:
+    def script(self, answers: Iterable[Any], kinds: Iterable[str] | None = None) -> None:
+        """Queue answers. ``kinds`` are the Portun type names of the answers, so that a
+        message can say ``a Note`` where the Python value is a dict."""
+        answers = list(answers)
         self._responses.extend(answers)
-
-    def _next(self, text: str) -> Any:
-        if not self._responses:
-            raise Fault("R309", "no scripted answer is left for this LLM call", _SCRIPT_HELP)
-        return super()._next(text)
+        self._kinds.extend(kinds if kinds is not None else [None] * len(answers))
 
 
 class TestApprovals(Scripted):

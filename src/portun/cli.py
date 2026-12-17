@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -57,6 +58,7 @@ from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
 from portun.runtime.context import Services
 from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
+from portun.runtime.progress import Progress
 from portun.runtime.providers import AnthropicProvider, OpenAIProvider
 from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source, display_path
@@ -161,8 +163,20 @@ def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
-def _check_paths(paths: list[str]) -> list[Path]:
-    """The files named on the command line; directories are searched for programs."""
+def _shown(path: Path) -> str:
+    """A path as a person would type it from the current folder."""
+    try:
+        return display_path(os.path.relpath(path))
+    except ValueError:  # another drive on Windows
+        return display_path(path)
+
+
+def _check_paths(paths: list[str]) -> tuple[list[Path], list[str]]:
+    """The files named on the command line; directories are searched for programs.
+
+    Without a path only the entry of the project is checked. The second result says so:
+    which file was chosen, why, and how many programs of the project were left out.
+    "checked 1 file: no errors" alone reads as if the folder were clean."""
     if not paths:
         config_path = find_config(Path.cwd())
         if config_path is None:
@@ -171,8 +185,21 @@ def _check_paths(paths: list[str]) -> list[Path]:
             config = load_config(config_path)
         except ConfigError as exc:
             raise _UsageError(str(exc)) from exc
-        return [config_path.parent / config.project.entry]
-    return _find_programs(paths)
+        folder = config_path.parent
+        entry = folder / config.project.entry
+        notes = [f"no path given: checking {_shown(entry)}, the entry in {_shown(config_path)}"]
+        others = [
+            path for path in _find_programs([str(folder)]) if path.resolve() != entry.resolve()
+        ]
+        if others:
+            were = "was" if len(others) == 1 else "were"
+            count = _plural(len(others), f"other {FILE_EXTENSION} file")
+            notes.append(
+                f"{count} in this project {were} not checked; "
+                f"`{LANGUAGE_NAME.lower()} check {_shown(folder)}` checks them all"
+            )
+        return [entry], notes
+    return _find_programs(paths), []
 
 
 def _find_programs(paths: list[str]) -> list[Path]:
@@ -196,7 +223,7 @@ def _find_programs(paths: list[str]) -> list[Path]:
 
 def _cmd_check(args: argparse.Namespace) -> int:
     try:
-        files = _check_paths(args.paths)
+        files, notes = _check_paths(args.paths)
         checked: list[tuple[Source, list[Diagnostic]]] = []
         for path in files:
             config = _validate_config(path)
@@ -208,9 +235,13 @@ def _cmd_check(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     errors = sum(1 for _, diags in checked for d in diags if d.severity is Severity.ERROR)
     if args.format == "json":
+        for note in notes:
+            print(note, file=sys.stderr)
         items = [to_json(d) for _, diags in checked for d in diags]
         print(json.dumps(items, indent=2, ensure_ascii=False))
     else:
+        for note in notes:
+            print(note)
         blocks = [render_all(diags, source) for source, diags in checked if diags]
         if blocks:
             sys.stdout.write("\n".join(blocks) + "\n")
@@ -231,7 +262,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     audit = AuditLog(_audit_path(args, path, config), content=args.audit_content)
+    progress = Progress(sys.stderr) if args.verbose else None
     services = Services(
+        progress=progress,
         externs=PythonExterns(paths),
         approvals=_approvals(args.approvals),
         audit=audit,
@@ -248,6 +281,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         close_services(services)
         audit.close()
     sys.stdout.flush()
+    if progress is not None and result.executed:
+        progress.summary()
     if result.diagnostics:
         sys.stderr.write(render_all(result.diagnostics, source))
     if not result.executed:
@@ -468,6 +503,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("interactive", "deny"),
         default="interactive",
         help="ask on the terminal (denied without one), or deny every approval",
+    )
+    run_cmd.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print a line on stderr for every sink call and model call as it happens, and "
+        "the totals at the end; never a value, a prompt or an answer",
     )
     run_cmd.add_argument(
         "--llm-fixture",

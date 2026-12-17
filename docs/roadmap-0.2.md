@@ -4,9 +4,9 @@
 goes out before Portun is announced, and 0.2, which may break existing programs.
 
 **Where it stands.** The maintainer chose A1, A2 and A3, and 0.1.4 was released with them
-on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)), B2
-(result labels, ADR-0072) and B3 (standard library functions, ADR-0075) are on `main` and not
-released; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
+on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)), B1e, B1f,
+B1g, B2 (result labels, ADR-0072 and ADR-0078) and B3 (standard library functions,
+ADR-0075) are on `main` and not released; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
 items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
@@ -93,9 +93,9 @@ Seven separate items; each can be taken or left.
 | **B1b. Matching a list** (entries 1, 14) | Acting on the items of an untrusted list that are in an allow list is one call. | `allowlist.filter(values, options, limit=3)` returns only options, at most `limit`, without repeats; the research agent's loop is written with it and is accepted without `allow_untrusted_control`; one audit entry per call; a value joined from several results is still refused (`S016`). | No | M | An ADR with the conditions below. |
 | **B1c. Scripted externs in tests** (entry 2) | A test block can replace an extern function, as `llm.script` replaces the model. | A test block runs `research()` with a scripted `fetch` and no network; the script is only available inside `test` blocks; `portun run` never uses one. | No | M | Nothing. |
 | **B1d. Values for a program** (entry 4) | A program gets its file names from trusted configuration, and can be run from any folder. | A `[vars]` table in `portun.toml` is readable as trusted values; values from the command line are possible only for names the table declares; running the example from the repository root works. | No, if paths stay relative to the current folder by default. | M | Nothing. |
-| **B1e. `exists` and `fetch_text`** (entries 5, 6) | The two helpers that every file or web agent writes itself ship with Portun. | Shipped definitions with labels (`exists`: trusted path, untrusted result; `fetch_text`: as `fetch`); the signature test of the shipped definitions covers them; the research agent drops `notes_store.py` and its own `clean`. | No | S | Nothing. |
-| **B1f. Cost and progress** (entries 12, 13) | A run says what it cost and shows that it is alive. | Every `llm` entry has the token counts the provider reported and a duration; `portun run --verbose` prints one line per sink call and model call; no key or prompt appears in either. | No | S | A1 (same code). |
-| **B1g. Messages** (entries 8, 9) | A script out of step and `portun check` without a path say what they mean. | `R309` names the answer's position, its kind and the call that needed another; `portun check` prints which file it chose and why. Exact texts are tested. | No | S | Nothing. |
+| **B1e. `exists` and `fetch_text`** (entries 5, 6). **On `main`.** | The two helpers that every file or web agent writes itself ship with Portun. | Shipped definitions with labels (`exists`: trusted path, untrusted result; `fetch_text`: as `fetch`); the signature test of the shipped definitions covers them; the research agent drops `notes_store.py` and its own `clean`. | No | S | Nothing. |
+| **B1f. Cost and progress** (entries 12, 13). **On `main`.** | A run says what it cost and shows that it is alive. | Every `llm` entry has the token counts the provider reported and a duration; `portun run --verbose` prints one line per sink call and model call; no key or prompt appears in either. | No | S | A1 (same code). |
+| **B1g. Messages** (entries 8, 9). **On `main`.** | A script out of step and `portun check` without a path say what they mean. | `R309` names the answer's position, its kind and the call that needed another; `portun check` prints which file it chose and why. Exact texts are tested. | No | S | Nothing. |
 
 **B1b, decided:** it stays. `allowlist.filter` gives no more than `allowlist.match` in a
 loop with a limit gives today, and I3 does not change. Conditions:

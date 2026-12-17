@@ -129,6 +129,8 @@ class AnthropicProvider(TextModel):
             raise Fault(
                 CALL_FAILED, f"the anthropic call failed: {describe_failure(exc)}"
             ) from None
+        usage = getattr(response, "usage", None)
+        self.count(getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
         stop = getattr(response, "stop_reason", None)
         if stop == "refusal":
             raise Fault(CALL_FAILED, "the model declined to answer (stop_reason: refusal)")
@@ -203,6 +205,8 @@ class OpenAIProvider(TextModel):
             raise
         except Exception as exc:  # any SDK failure; the message is never shown
             raise Fault(CALL_FAILED, f"the openai call failed: {describe_failure(exc)}") from None
+        usage = getattr(response, "usage", None)
+        self.count(getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None))
         choices = getattr(response, "choices", None) or []
         if not choices:
             raise Fault(CALL_FAILED, "the model's answer contained no choices")

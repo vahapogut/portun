@@ -602,7 +602,8 @@ def test_check_run_and_test_load(tmp_path, capsys, monkeypatch):
     }
     project(tmp_path, files)
     monkeypatch.chdir(tmp_path)
-    assert cli(capsys, "check")[:2] == (EXIT_OK, "checked 1 file: no errors\n")
+    code, out, _ = cli(capsys, "check")
+    assert (code, out.splitlines()[-1]) == (EXIT_OK, "checked 1 file: no errors")
     code, out, _ = cli(capsys, "test")
     assert (code, out.splitlines()[-1]) == (EXIT_OK, "ran 1 test in 1 file: 1 passed")
     program = "use demo.mail\nprint(len(my_contacts()) >= 0)\n"

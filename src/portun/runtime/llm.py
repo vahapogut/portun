@@ -30,7 +30,7 @@ from typing import Any, Final, Protocol
 from portun import ast as A
 from portun.declarations import RecordInfo
 from portun.runtime.externs import to_portun
-from portun.runtime.values import Fault
+from portun.runtime.values import Fault, type_name
 
 DEFAULT_MAX_RETRIES: Final = 2
 MAX_ANSWER_CHARS: Final = 1_000_000
@@ -319,12 +319,30 @@ def extract_messages(request: ExtractRequest) -> tuple[str, str]:
     return system, "\n\n".join(parts)
 
 
+def reported(value: Any) -> int | None:
+    """A token count as a provider reported it, or ``None`` if it is not a count."""
+    return value if type(value) is int and value >= 0 else None
+
+
 class TextModel:
     """Base class of providers that only complete text: ``ask`` and ``extract`` on top of
     :meth:`complete`. Subclasses never receive or send tools (I4)."""
 
     name = "text"
     default_model: str | None = None
+    tokens: tuple[int, int] | None = None
+    """Input and output tokens of every call so far, as the provider reported them;
+    ``None`` until it has reported any. The audit log takes the difference around a call.
+    Portun never estimates a count."""
+
+    def count(self, input_tokens: Any, output_tokens: Any) -> None:
+        """Add the usage of one response. Anything that is not two counts is ignored: a
+        provider that changes its report must not stop a program."""
+        counts = (reported(input_tokens), reported(output_tokens))
+        if counts[0] is None or counts[1] is None:
+            return
+        before = self.tokens or (0, 0)
+        self.tokens = (before[0] + counts[0], before[1] + counts[1])
 
     def complete(
         self, system: str | None, user: str, model: str | None, schema: dict[str, Any] | None
@@ -369,6 +387,23 @@ Response = Any
 """A scripted answer: a string for ``llm.ask``, a dict of fields for ``llm.extract``."""
 
 
+OUT_OF_STEP: Final = (
+    "the answers of a script are taken in the order of the calls",
+    "a call before this one took an answer that was meant for another, or the script has "
+    "an answer too many or too few",
+)
+
+
+def _kind(answer: Any, known: str | None = None) -> str:
+    """What a scripted answer is, in a message: ``a Note``, ``an int``, ``None``."""
+    if answer is None:
+        return "None"
+    if known is None and type(answer) is dict:
+        return "a record"
+    name = known or type_name(answer)
+    return f"{'an' if name[:1] in 'aeiou' else 'a'} {name}"
+
+
 class ScriptedLLM:
     """The fake provider with a script: answers from a list (in order) or from a function of
     the prompt (``llm.ask``) or the data (``llm.extract``)."""
@@ -384,25 +419,50 @@ class ScriptedLLM:
         before it, so the checker and the runtime treat the answers that way (ADR-0059)."""
         self.prompts: list[str] = []
         self.requests: list[str | ExtractRequest] = []
+        self._kinds: list[str | None] = [None] * len(self._responses)
+        self._kind: str | None = None
+        self.taken = 0
+        """How many answers of the list have been given out."""
+        self.nothing_scripted_help: list[str] = []
 
-    def _next(self, text: str) -> Response:
+    def _next(self, text: str, call: str) -> Response:
         self.prompts.append(text)
         if self._function is not None:
             return self._function(text)
         if not self._responses:
-            raise Fault("R309", "the scripted LLM has no more responses")
+            if self.taken == 0:
+                raise Fault(
+                    "R309", f"no answer is scripted for this {call}", self.nothing_scripted_help
+                )
+            noun = "answer" if self.taken == 1 else "answers"
+            raise Fault(
+                "R309",
+                f"the script has {self.taken} {noun}, and this {call} is LLM call {self.taken + 1}",
+                list(OUT_OF_STEP),
+            )
+        self.taken += 1
+        self._kind = self._kinds.pop(0) if self._kinds else None
         return self._responses.pop(0)
 
     def ask(self, prompt: str, model: str | None) -> str:
         self.requests.append(prompt)
-        answer = self._next(prompt)
+        answer = self._next(prompt, "llm.ask")
         if type(answer) is not str:
-            raise Fault("R309", "the scripted LLM returned something other than text")
+            if self._function is not None:
+                raise Fault(
+                    "R309", f"the scripted answer is {_kind(answer)}, and llm.ask needs text"
+                )
+            raise Fault(
+                "R309",
+                f"answer {self.taken} of the script is {_kind(answer, self._kind)}, and "
+                "llm.ask needs text",
+                list(OUT_OF_STEP),
+            )
         return answer
 
     def extract(self, request: ExtractRequest) -> Any:
         self.requests.append(request)
-        return self._next(request.data)
+        return self._next(request.data, "llm.extract")
 
 
 @dataclass

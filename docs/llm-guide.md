@@ -134,8 +134,8 @@ All effects go through declared functions. A declaration tells Portun what a Pyt
 returns and what it may be given. `use` loads declarations, at the top of the file:
 
 ```portun
-use std.http               # fetch, post
-use std.files              # read_text, read_trusted_text, write_text
+use std.http               # fetch, fetch_text, fetch_public, post
+use std.files              # exists, read_text, read_trusted_text, write_text
 use demo.issues            # list_issues, post_comment (an in-memory demo, like demo.mail)
 ```
 

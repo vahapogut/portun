@@ -8,6 +8,8 @@ for that test only.
 
 from __future__ import annotations
 
+import pytest
+
 from portun.driver import check_source, run_source
 from portun.errors import PortunSecurityError
 from portun.runtime.context import Services
@@ -137,7 +139,7 @@ test "second":
     )
     assert summary(result) == [("first", True), ("second", False)]
     error = result.outcomes[1].diagnostics[0]
-    assert (error.code, error.message) == ("R309", "no scripted answer is left for this LLM call")
+    assert (error.code, error.message) == ("R309", "no answer is scripted for this llm.ask")
     assert error.help == ["script the answers at the start of the test: llm.script([...])"]
 
 
@@ -299,3 +301,74 @@ def test_a_model_that_answers_in_order_is_checked_as_such():
     )
     assert compromised.result.diagnostics == []
     assert compromised.result.executed
+
+
+# --------------------------------------------------------------------------- B1g: out of step
+
+NOTE = "record Note:\n    title: str\n\n"
+
+
+def failure(text: str):
+    result = run(text)
+    (outcome,) = result.outcomes
+    assert not outcome.passed
+    (error,) = outcome.diagnostics
+    return error
+
+
+ORDER_HELP = [
+    "the answers of a script are taken in the order of the calls",
+    "a call before this one took an answer that was meant for another, or the script has "
+    "an answer too many or too few",
+]
+
+
+def test_a_record_where_text_is_needed_names_the_answer_and_the_call():
+    """Friction log, entry 9: "the scripted LLM returned something other than text" did not
+    say which answer of the script it was or what it got."""
+    error = failure(
+        NOTE
+        + 'test "out of step":\n'
+        + '    llm.script(["one", "two", Note(title="T"), "four"])\n'
+        + '    llm.ask("a")\n'
+        + '    llm.ask("b")\n'
+        + '    llm.ask("c")\n'
+    )
+    assert error.code == "R309"
+    assert error.message == "answer 3 of the script is a Note, and llm.ask needs text"
+    assert error.help == ORDER_HELP
+
+
+def test_the_position_counts_every_answer_of_every_script_call():
+    error = failure(
+        NOTE
+        + 'test "two scripts":\n'
+        + '    llm.script(["one"])\n'
+        + '    llm.ask("a")\n'
+        + '    llm.script([Note(title="T")])\n'
+        + '    llm.ask("b")\n'
+    )
+    assert error.message == "answer 2 of the script is a Note, and llm.ask needs text"
+
+
+@pytest.mark.parametrize(
+    ("answer", "kind"),
+    [("3", "an int"), ("[1]", "a list"), ("None", "None"), ("True", "a bool")],
+)
+def test_other_answers_that_are_not_text_are_named_too(answer, kind):
+    error = failure(f'test "t":\n    llm.script([{answer}])\n    llm.ask("a")\n')
+    assert error.message == f"answer 1 of the script is {kind}, and llm.ask needs text"
+
+
+def test_a_script_that_ran_out_says_how_many_answers_it_had():
+    error = failure(
+        'test "too few":\n    llm.script(["one", "two"])\n'
+        '    llm.ask("a")\n    llm.ask("b")\n    llm.ask("c")\n'
+    )
+    assert error.code == "R309"
+    assert error.message == "the script has 2 answers, and this llm.ask is LLM call 3"
+    assert error.help == ORDER_HELP
+    one = failure(
+        NOTE + 'test "t":\n    llm.script(["x"])\n    llm.ask("a")\n    llm.extract("b", Note)\n'
+    )
+    assert one.message == "the script has 1 answer, and this llm.extract is LLM call 2"
