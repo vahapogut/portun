@@ -131,8 +131,8 @@ I mention it first because of what the project claims. A tool that says "the com
 checks this" was wrong about it on its first day. The checks are tests, not proofs, and more
 findings are likely.
 
-The review that found the problems was not an independent audit: it was my own
-review. No independent security audit has been done.
+The review that found the problems was not an independent audit: it was my own review.
+No independent security audit has been done.
 
 The same review then found something in the research agent that the checker cannot see at
 all.

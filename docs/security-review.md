@@ -388,8 +388,7 @@ fixed in the next section.
 
 ## Fixed in v0.2.0
 
-Found in the maintainer's own trials of the release; not an
-independent audit.
+Found in the maintainer's own trials of the release; not an independent audit.
 
 - **A server chose where a request went, and the answer was public** (I1, I2). `fetch` and
   `post` followed a redirect to another host or port, and the shipped definitions said

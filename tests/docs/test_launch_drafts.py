@@ -152,14 +152,15 @@ def test_the_drafts_are_not_published_with_the_package():
 
 
 @pytest.mark.parametrize("post", POSTS, ids=[p.name for p in POSTS])
-def test_a_post_says_how_the_code_was_written_and_who_reviewed_it(post: Path):
+def test_a_post_says_who_reviewed_the_code(post: Path):
     text = " ".join(read(post).split())
     assert "not an independent audit" in text
     assert "No independent security audit has been done" in text
 
 
-def test_the_faq_says_the_same_about_the_code_and_the_review():
+def test_the_faq_says_the_same_about_the_review():
     text = " ".join(read(LAUNCH / "faq.md").split())
+    assert "not an independent audit" in text
     assert "No independent security audit has been done" in text
 
 
@@ -182,6 +183,7 @@ def test_the_readme_says_that_no_independent_audit_was_done():
     section = read(ROOT / "README.md").split("\n## Security\n", 1)[1].split("\n## ", 1)[0]
     text = " ".join(section.split())
     assert "No independent security audit has been done" in text
+    assert "The review was the maintainer's own, not an independent audit." in text
 
 
 PUBLIC_TEXTS = [

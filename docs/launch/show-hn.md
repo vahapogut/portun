@@ -70,7 +70,8 @@ What you should know before you trust it:
   its release found one more: `fetch` followed a redirect to another server, and the
   answer counted as public (advisory GHSA-mhcc-p2rc-95cg, severity Moderate). 0.2.0 fixes
   that, and every version before 0.2.0 is yanked on PyPI. I expect more findings.
-- That review was not an independent audit: it was my own review. No independent security audit has been done.
+- That review was not an independent audit: it was my own review. No independent security
+  audit has been done.
 - The plan is code written ahead of time. An agent where the model decides at run time which
   tool to call next does not fit yet.
 - The declarations of your own Python modules are believed. If you declare a function that

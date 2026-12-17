@@ -100,3 +100,22 @@ def test_init_into_a_file_is_an_error(tmp_path, capsys, monkeypatch):
     (tmp_path / "taken").write_text("", encoding="utf-8")
     assert main(["init", "taken"]) == EXIT_FAILURE
     assert capsys.readouterr().err == "error: 'taken' is not a directory\n"
+
+
+def test_the_tests_of_a_new_project_make_no_real_call(tmp_path, capsys, monkeypatch):
+    """The first `portun test` a person runs sends nothing: the test that replies to the
+    contacts scripts `send_email` (ADR-0080), and the summary says so."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "my-agent"]) == EXIT_OK
+    monkeypatch.chdir(tmp_path / "my-agent")
+    capsys.readouterr()
+    assert main(["test"]) == EXIT_OK
+    assert capsys.readouterr().out == (
+        "main.portun\n"
+        "  ok      replies only to contacts\n"
+        "  ok      a model's answer can be scripted\n"
+        "real calls: 0 external, 0 dangerous\n"
+        "ran 2 tests in 1 file: 2 passed\n"
+    )
+    program = (tmp_path / "my-agent" / "main.portun").read_text(encoding="utf-8")
+    assert "\n    extern.script(send_email)" in program

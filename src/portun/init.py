@@ -49,6 +49,7 @@ def reply_to_contacts() -> int:
 reply_to_contacts()
 
 test "replies only to contacts":
+    extern.script(send_email)   # no mail is sent: the checks and the audit entry stay
     assert reply_to_contacts() == 2
 
 test "a model's answer can be scripted":

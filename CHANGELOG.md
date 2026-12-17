@@ -6,6 +6,20 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-18
+
+A small release: the page on PyPI gets the current README, and the tests of a new project
+send nothing. No program changes its behaviour.
+
+### Changed
+
+- The program that `portun init` writes scripts `send_email` in its test
+  (`extern.script(send_email)`), so the first `portun test` of a new project prints
+  `real calls: 0 external, 0 dangerous`. The checks and the audit entries of the calls stay.
+- The README's Security section names both advisories and says that every version before
+  0.2.0 is yanked. It says who reviewed the code and that no independent security audit
+  has been done.
+
 ### Security
 
 - The advisory for the redirect problem that 0.2.0 fixed is published:
@@ -509,7 +523,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/vahapogut/portun/releases/tag/v0.2.1
 [0.2.0]: https://github.com/vahapogut/portun/releases/tag/v0.2.0
 [0.1.4]: https://github.com/vahapogut/portun/releases/tag/v0.1.4
 [0.1.3]: https://github.com/vahapogut/portun/releases/tag/v0.1.3

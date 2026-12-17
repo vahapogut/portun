@@ -85,8 +85,9 @@ reports are welcome ([SECURITY.md](../../SECURITY.md)).
 ## Who reviewed it?
 
 The review that found the first-day problems was not an independent audit. It was the
-maintainer's own review. No independent security audit
-has been done. Until one is, treat the guarantees as claims with tests behind them.
+maintainer's own review. No independent security audit has been done. Until one is, treat
+the guarantees as claims with tests behind them. Each design decision is recorded in
+[DECISIONS.md](../DECISIONS.md).
 
 ## What if another program reads what the agent wrote?
 

@@ -45,8 +45,8 @@ first release (advisory GHSA-9476-pw48-2w23, High); 0.1.3 fixes them. My own tri
 another server and the answer counted as public; advisory GHSA-mhcc-p2rc-95cg,
 Moderate); 0.2.0 fixes it. Every version before 0.2.0 is yanked on PyPI.
 
-**Review.** The review that found the problems was not an independent audit: it was my own
-review. No independent security audit has been done.
+**Review.** The review that found the problems was not an independent audit: it was my
+own review. No independent security audit has been done.
 
 ```bash
 pip install portun
@@ -77,7 +77,8 @@ before the run, on a program a developer wrote, and again at run time.
 modules are believed. No proof, no benchmark. A review found serious problems on day one
 (GHSA-9476-pw48-2w23, High); 0.1.3 fixes them. One more since (redirects in fetch, GHSA-mhcc-p2rc-95cg); fixed in 0.2.0, older versions yanked.
 
-5/ The review was not an independent audit: it was my own review. No independent security audit has been done.
+5/ The review was not an independent audit: it was my own review. No independent security
+audit has been done.
 
 6/ pip install portun, then portun init my-agent. No key needed.
 https://github.com/vahapogut/portun
@@ -106,8 +107,8 @@ and version 0.1.3 fixes them. My own trial of 0.2.0 found one more, a redirect t
 `fetch` followed to another server (advisory GHSA-mhcc-p2rc-95cg, rated Moderate), and 0.2.0
 fixes it. Every version before 0.2.0 is yanked on PyPI.
 
-The review that found the problems was not an independent audit: it was my own
-review. No independent security audit has been done.
+The review that found the problems was not an independent audit: it was my own review.
+No independent security audit has been done.
 
 If you build agents that act on what they read, I would value your view on where this model
 of trust breaks: https://github.com/vahapogut/portun
