@@ -1,8 +1,19 @@
-# Local files (SPEC §8.4). Paths must be trusted; file contents are private.
+# Local files. Paths must be trusted, so untrusted data never chooses which file is read or
+# written. What a file holds is private.
+#
+# What `read_text` returns is untrusted: a file holds whatever was last written to it, by this
+# run, by an earlier run of the agent, by a download or by another person.
 
 extern python "portun.std.files":
-    @source(private)
+    @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
+
+    # The same call for a file that only the developer writes, such as a list of recipients
+    # or a configuration file that is kept with the program. Its result is trusted, so this
+    # line is a claim: never use it for a file that the agent, a download or another person
+    # can write. A program that calls `write_text` on the same path makes the claim false.
+    @source(private)
+    def read_trusted_text(path: trusted[str]) -> str
 
     @sink(local)
     def write_text(path: trusted[str], text: str) -> None

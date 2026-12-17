@@ -197,7 +197,56 @@ starts with the first import, so module state lasts for one run (one test, with
 ## Starter definitions
 
 `defs/` holds declarations for common effects, backed by modules in `portun.std` and
-`portun_demo` (SPEC §8.4): `http.portun` (`fetch`, `post`; only `http` and `https`, responses
-up to 1 MB, a timeout), `files.portun` (`read_text`, `write_text` with trusted paths),
-`shell.portun` (`run`, a dangerous sink that starts the command without a shell, ADR-0052),
-`mail.portun` and `issues.portun` (in-memory demo services). Copy what a program needs into it.
+`portun_demo`. Copy what a program needs into it. `portun init` puts all of them into a new
+project.
+
+| File | Function | Result | Why |
+|---|---|---|---|
+| `files.portun` | `read_text(path: trusted[str])` | untrusted, private | a file holds whatever was last written to it, by this run, an earlier run, a download or another person |
+| | `read_trusted_text(path: trusted[str])` | trusted, private | only for a file that only the developer writes, such as a list of recipients kept with the program |
+| | `write_text(path: trusted[str], text)` | none (`local` sink) | untrusted data may be the text, never the path |
+| `http.portun` | `fetch(url: dest[str])` | untrusted, public (`external` sink) | the server writes the page; only `http` and `https`, at most 1 MB, with a timeout |
+| | `post(url: dest[str], data)` | untrusted, public (`external` sink) | the server chooses the status code that is returned |
+| `shell.portun` | `run(cmd)` | untrusted, private (`dangerous` sink) | a command prints what files, the network and other programs give it; started without a shell (ADR-0052), after a person approved it |
+| `mail.portun` | `read_inbox(limit)` | untrusted, private | anyone can send an email |
+| | `my_contacts()` | trusted, private | the user's own address book: what senders are checked against. An address book that others can add to must be declared untrusted |
+| | `send_email(to: dest[str], subject, body)` | none (`external` sink) | an in-memory demo outbox |
+| `issues.portun` | `list_issues()` | untrusted, public | anyone can open an issue |
+| | `post_comment(issue_id: trusted[int], text)` | none (`public` sink) | an in-memory demo tracker |
+
+A result is trusted only when nobody but the developer can decide it (ADR-0071). The label is
+a claim about everything that can ever be behind the function: data that a program reads back
+from a file, a database, a cache or its own notes is untrusted, because an earlier run may
+have stored what a web page or a model told it. When you write a declaration of your own and
+are unsure, write `@source(untrusted)`.
+
+```portun
+extern python "portun.std.files":
+    @source(untrusted, private)
+    def read_text(path: trusted[str]) -> str
+
+    @source(private)
+    def read_trusted_text(path: trusted[str]) -> str
+
+extern python "portun_demo.mail":
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+notes = read_text("notes.md")
+send_email(notes.strip(), "Notes", "Here they are.")
+```
+
+```error
+error[S001]: untrusted value reaches a trusted parameter
+  --> example.portun:13:12
+   |
+13 | send_email(notes.strip(), "Notes", "Here they are.")
+   |            ^^^^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
+   |
+   = flow: read_text() [untrusted] (line 12) -> notes.strip()
+   = help: check it against a trusted list:  allowlist.match(notes.strip(), <trusted list>)
+   = help: or ask a person:                  human.approve(notes.strip(), reason="...")
+```
+
+`read_trusted_text("recipients.txt")` in place of `read_text("notes.md")` is accepted: that
+line says that only the developer writes `recipients.txt`, and a reviewer can check it.

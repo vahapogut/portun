@@ -1,0 +1,14 @@
+# Must be rejected: the output of a command comes from outside the program text, however
+# harmless the command looks to the person who approves it (ADR-0071).
+
+extern python "portun.std.shell":
+    @source(untrusted, private)
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun_demo.mail":
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+out = run("cat note.txt")
+send_email(out.strip(), "Report", "The weekly report is attached.")  # expect: S001

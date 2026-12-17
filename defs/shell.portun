@@ -1,6 +1,10 @@
-# Commands (SPEC §8.4). A dangerous sink: every argument must be trusted.
+# Commands. A dangerous sink: every argument must be trusted, and a person approves each call.
 # The command is split into words and started without a shell.
+#
+# What a command prints is untrusted: it comes from files, the network and other programs,
+# and the person who approves `cat note.txt` does not see what the output is used for.
 
 extern python "portun.std.shell":
+    @source(untrusted, private)
     @sink(dangerous)
     def run(cmd: str) -> str

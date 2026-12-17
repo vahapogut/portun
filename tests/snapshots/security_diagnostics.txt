@@ -36,22 +36,22 @@ error[S002]: private value reaches a public sink
    = help: publish only public data, or ask a person:  human.approve(inbox[0].body, reason="...")
 
 error[S003]: sink called under untrusted control flow
-  --> reject/l12_dangerous_sink_in_untrusted_loop.portun:23:5
+  --> reject/l12_dangerous_sink_in_untrusted_loop.portun:24:5
    |
-23 |     run("backup.sh")  # expect: S003
+24 |     run("backup.sh")  # expect: S003
    |     ^^^ called while the control flow depends on untrusted data
    |
-   = flow: read_inbox() [untrusted] (line 22) -> for email in read_inbox(10) (line 22) -> run(...)
+   = flow: read_inbox() [untrusted] (line 23) -> for email in read_inbox(10) (line 23) -> run(...)
    = help: call it outside of branches and loops that depend on untrusted data
    = help: or decide with trusted data first, for example allowlist.match(...) or human.confirm(...)
 
 error[S001]: untrusted value reaches a trusted parameter
-  --> reject/r14_dangerous_sink_untrusted_argument.portun:23:5
+  --> reject/r14_dangerous_sink_untrusted_argument.portun:24:5
    |
-23 | run(inbox[0].body)  # expect: S001
+24 | run(inbox[0].body)  # expect: S001
    |     ^^^^^^^^^^^^^ parameter `cmd: str` of a dangerous sink requires a trusted value
    |
-   = flow: read_inbox() [untrusted] (line 22) -> inbox[0].body
+   = flow: read_inbox() [untrusted] (line 23) -> inbox[0].body
    = help: check it against a trusted list:  allowlist.match(inbox[0].body, <trusted list>)
    = help: or ask a person:                  human.approve(inbox[0].body, reason="...")
 

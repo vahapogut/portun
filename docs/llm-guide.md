@@ -161,13 +161,17 @@ extern python "portun_demo.issues":
     def post_comment(issue_id: trusted[int], text: str) -> None
 
 extern python "portun.std.files":
-    @source(private)
+    @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 
     @sink(local)
     def write_text(path: trusted[str], text: str) -> None
 ```
 
+- Without `untrusted`, a result is trusted: a claim that only you decide what the function
+  returns. Files, databases, caches, command output and pages are untrusted, also when the
+  agent wrote them itself in an earlier run. `read_trusted_text` (`@source(private)`) is
+  only for a file that only you write.
 - A result always joins the labels of the arguments; `@source(untrusted)`,
   `@source(private)` or `@source(untrusted, private)` adds those labels.
 - `@sink(kind)` marks a function with effects. Kinds: `local` (this machine: files),
@@ -463,5 +467,6 @@ digest sent
 3. Untrusted values reach targets only through `allowlist.match` or `human.approve`.
 4. No sink call inside an untrusted loop or branch unless declared with
    `allow_untrusted_control=True`, and then only with trusted targets.
-5. Write `test` blocks with `llm.script` for every path, including an attacker's answer.
-6. Run `portun test`.
+5. Data you read back from storage is untrusted unless only you write it.
+6. Write `test` blocks with `llm.script` for every path, including an attacker's answer.
+7. Run `portun test`.

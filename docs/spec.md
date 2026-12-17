@@ -233,11 +233,12 @@ extern python "portun.std.http":
     @sink(external)
     def fetch(url: dest[str]) -> str
 
+    @source(untrusted)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 
 extern python "portun.std.files":
-    @source(private)
+    @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 ```
 
@@ -258,7 +259,7 @@ extern python "portun.std.files":
 
 | Decorator | Meaning |
 |---|---|
-| `@source(untrusted)`, `@source(private)`, `@source(untrusted, private)` | the result carries this label (sources are trusted and public unless a flag says otherwise) |
+| `@source(untrusted)`, `@source(private)`, `@source(untrusted, private)` | the result carries this label (sources are trusted and public unless a flag says otherwise). Leaving `untrusted` out is a claim that only the developer decides what the function returns: whatever is read back from a file, a database, a cache or a command is untrusted ([ADR-0071](DECISIONS.md)) |
 | `@sink(kind)` | the function has an effect; `kind` is `local`, `external`, `public` or `dangerous` |
 | `@sink(kind, allow_untrusted_control=True)` | may be called under untrusted control flow (the default for `local`; never allowed for `dangerous`) |
 | `@sink(kind, require_approval=True)` | a person must approve every call (always on for `dangerous`) |
@@ -668,28 +669,29 @@ but what runs after an expression that could have failed is not labelled.
 The data-pc of a branch reaches the variables assigned in it:
 
 ```portun
-extern python "portun_demo.mail":
+extern python "portun_demo.issues":
     @source(untrusted)
-    def my_contacts() -> list[str]
+    def open_issue_titles() -> list[str]
 
 extern python "portun.std.shell":
+    @source(untrusted, private)
     @sink(dangerous)
     def run(cmd: str) -> str
 
 flag = "safe"
-if len(my_contacts()) > 3:
+if len(open_issue_titles()) > 3:
     flag = "many"
 run("echo " + flag)
 ```
 
 ```error
 error[S001]: untrusted value reaches a trusted parameter
-  --> example.portun:12:5
+  --> example.portun:13:5
    |
-12 | run("echo " + flag)
+13 | run("echo " + flag)
    |     ^^^^^^^^^^^^^^ parameter `cmd: str` of a dangerous sink requires a trusted value
    |
-   = flow: my_contacts() [untrusted] (line 10) -> if len(my_contacts()) > 3 (line 10) -> flag (line 11) -> "echo " + flag
+   = flow: open_issue_titles() [untrusted] (line 11) -> if len(open_issue_titles()) > 3 (line 11) -> flag (line 12) -> "echo " + flag
    = help: check it against a trusted list:  allowlist.match("echo " + flag, <trusted list>)
    = help: or ask a person:                  human.approve("echo " + flag, reason="...")
 ```

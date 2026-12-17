@@ -25,6 +25,7 @@ extern python "portun.std.http":
     @source(untrusted)
     def fetch(url: str) -> str
 
+    @source(untrusted)
     @sink(external)
     def post(url: dest[str], data: str) -> int
 

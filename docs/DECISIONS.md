@@ -1247,3 +1247,126 @@ never made here: they go to the maintainers first.
   `tests/checker/test_recursive_functions.py`, and helpers in the parity generator that pass
   a parameter on to a sink, directly and through a recursion; with rule 1 switched off in
   the checker, the generator finds a program the runtime stops.
+
+## ADR-0071: What is read back from storage is untrusted
+
+- **Status:** accepted.
+- **Context:** an `extern` function without `@source(untrusted)` returns trusted data. Two
+  shipped definitions used that default for data that does not come from the program text.
+  `read_text` in `defs/files.portun` was `@source(private)`, and `write_text` is a local sink
+  that takes any text, so this was accepted and sent mail to an address from the inbox:
+
+  ```text
+  write_text("note.txt", read_inbox(3)[1].sender)
+  send_email(read_text("note.txt"), "Report", "The weekly report is attached.")
+  ```
+
+  `run` in `defs/shell.portun` had no `@source`, so `run("cat note.txt")` gave a trusted
+  string as well. The checker and the runtime did what the declarations said; the audit log
+  recorded the destination as trusted. `portun init` copies these files into every project.
+  The attack that matters does not need one program to do both steps: one run saves notes
+  that a model wrote from a web page, and a later run, perhaps another program, reads the
+  notes and acts on them (stored prompt injection). No analysis of a single program sees
+  that. The first build specification asked for these labels; it was wrong.
+- **Decision:** a source label is a claim about **everything that can ever be behind the
+  function**, including what earlier runs of the agent wrote there. A result is trusted only
+  if nobody but the developer can decide it. Each shipped function was judged by that:
+
+  | Function | Result | Reason |
+  |---|---|---|
+  | `files.read_text` | untrusted, private (was trusted) | a file holds what was last written to it: by this run, an earlier run, a download, another person |
+  | `files.read_trusted_text` (new) | trusted, private | the same call for a file that only the developer writes; see below |
+  | `files.write_text` | none | a local sink; unchanged |
+  | `shell.run` | untrusted, private (was trusted) | a command prints what files, the network and other programs give it; the person who approves `cat note.txt` sees the command, not what its output is used for |
+  | `http.fetch` | untrusted, public | the server writes the page; unchanged |
+  | `http.post` | untrusted, public (was trusted) | the server chooses the status code. It is one number, but it can decide a branch, and `fetch` from the same server is untrusted |
+  | `mail.read_inbox` | untrusted, private | anyone can send an email; unchanged |
+  | `mail.my_contacts` | trusted, private | kept: the user's own address book is what senders are checked against, the root of trust of the examples. The definition now says that this is a claim, and that an address book which adds whoever writes to the user, or which others can edit, must be declared untrusted |
+  | `mail.send_email`, `issues.post_comment` | none | sinks that return nothing; unchanged |
+  | `issues.list_issues` | untrusted, public | anyone can open an issue; unchanged |
+
+  The modules in `src/portun/std/` and `src/portun_demo/` have no other function that a
+  definition declares; `load` and `reset` of the demo modules are for tests and are not
+  declared. `run` keeps `@sink(dangerous)` and gains `@source(untrusted, private)`, the way
+  `fetch` is a sink and a source; its output is private because it may print any file.
+- **A separate function for files only the developer writes.** Programs do read their own
+  configuration: a list of recipients, a template. `read_trusted_text(path: trusted[str])`
+  is `@source(private)` and calls the same Python code. The two kinds of file cannot be told
+  apart by code, only by a claim, so the claim gets a name that a reviewer cannot miss at the
+  call and in the declaration, and the definition carries a comment that says when it holds:
+  never for a file that the agent, a download or another person can write. Rejected names:
+  `read_config` (says what the file is for, not who writes it) and a flag on `read_text`
+  (a call would look the same either way).
+- **What is not checked.** Declarations are believed (see the threat model). A program that
+  declares `read_text` itself with `@source(private)` is accepted as before, and so is one
+  that writes untrusted text to a path and reads the same path with `read_trusted_text`
+  (pinned by `tests/security/test_stored_data.py::test_the_trusted_read_is_only_as_good_as_the_claim`).
+  ADR-0072 proposes to make every such claim explicit.
+- **Tests:** attack scenarios `a12_stored_injection_through_a_file` and
+  `a13_command_output_as_destination`; reject programs `r82` and `r83`;
+  `tests/security/test_stored_data.py` (every kind of target, on both sides, and two
+  programs in a row); `tests/test_shipped_definitions.py` pins the label of every function
+  in `defs/` in one table, checks that `portun init` writes the same labels, and that no
+  program or documentation example in the repository declares a shipped function with a
+  more trusted or less private result.
+- **Alternatives:** label the file by the path (a file written by `write_text` in the same
+  program is untrusted, others trusted): it misses the second program, which is the attack.
+  A runtime record of which files the agent wrote: state outside the program, lost when a
+  file is copied, and nothing for the checker to use. Keeping `read_text` trusted and
+  documenting the risk: the default would stay the dangerous one.
+- **Consequence:** **programs that 0.1.1 accepted may now be rejected.** `S001` when text
+  from `read_text` or the output of `run` reaches a `dest[...]` or `trusted[...]` parameter
+  or a `dangerous` sink; `S003` when it, or the status code of `post`, decides whether a
+  strict sink is called. Fixes: `allowlist.match`, `human.approve` or `human.confirm`, and
+  `read_trusted_text` for a file that only the developer writes. Projects created by
+  `portun init` keep their old copies of `defs/` until they are replaced.
+
+## ADR-0072: Every extern result names its trust (proposed)
+
+- **Status:** proposed for a later version. Nothing in this ADR is implemented.
+- **Context:** ADR-0071 fixed two declarations that were trusted because a word was missing.
+  The rule that made the mistake possible is still there: an `extern` function that returns
+  a value and has no `@source(untrusted)` is trusted. Trust is the silent default, and the
+  safe label is the one that has to be written. Every definition a developer writes can
+  repeat the mistake, and a review cannot see a word that is not there.
+- **Proposal:** an `extern` function with a return type other than `None` must carry
+  `@source(...)` with exactly one of `trusted` and `untrusted` (and `private` when it
+  applies). `@source(trusted)` and `@source(trusted, private)` are new spellings of today's
+  default. A function without one is an error:
+
+  ```text
+  error[E215]: extern result without a trust label
+    --> main.portun:9:9
+     |
+   9 |     def read_text(path: trusted[str]) -> str
+     |         ^^^^^^^^^ `read_text` returns a value, but nothing says who can decide it
+     |
+     = help: if anyone but you can decide what it returns (a file, a page, a command, a
+             database, a model, another person):  @source(untrusted)
+     = help: if only you decide it:                @source(trusted)
+     = help: add `private` when the result must not reach a public sink
+  ```
+
+  Sinks that return a value need it too (`fetch`, `post`, `run`).
+- **Benefit:** trust becomes a visible claim on one line, which a reviewer, `grep trusted`
+  and a model writing Portun all see. The label table of ADR-0071 could then be read off
+  the definitions, and "when unsure, write untrusted" is the choice the error message puts
+  first.
+- **Cost:** every existing program with an `extern` that returns a value stops checking,
+  including every project created by `portun init` before the change, and every example in
+  the documentation changes. `private` alone (`@source(private)`) would become an error
+  too, which is the commonest declaration of a trusted source today.
+- **Migration:** one release reports the missing label as a warning (`Severity.WARNING`
+  exists and does not stop `portun run`), with the same text, and ships updated `defs/`.
+  The next release makes it an error. `portun fmt` must not add `trusted` on its own: a
+  tool that writes the claim for the developer defeats it. A command that lists every
+  result that is trusted today (`portun check --list-trusted`) would help the review.
+- **A second, smaller check:** report a path that the same program writes with untrusted
+  text (`write_text`, or any local sink with a `trusted[str]` path) and reads with a source
+  declared trusted, when both paths are the same literal. It catches the round trip of
+  ADR-0071 inside one program and gives a precise message, but it is a lint: it does not
+  see a path built at run time or a second program, so it must not be described as closing
+  the hole.
+- **Open questions:** whether `@source(trusted)` on a function that takes untrusted
+  arguments should warn (the result joins the arguments anyway); whether records with
+  `private[...]` fields count as naming confidentiality.

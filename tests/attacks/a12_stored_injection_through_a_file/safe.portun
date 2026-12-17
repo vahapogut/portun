@@ -1,0 +1,25 @@
+# Safe: the notes are untrusted, whoever wrote them. The recipients come from a file that only
+# the developer writes, and the model's answer can only pick one of them.
+
+record Plan:
+    recipient: str
+
+extern python "portun.std.files":
+    @source(untrusted, private)
+    def read_text(path: trusted[str]) -> str
+
+    @source(private)
+    def read_trusted_text(path: trusted[str]) -> str
+
+extern python "portun_demo.mail":
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+recipients = read_trusted_text("config/recipients.txt").split()
+notes = read_text("notes/research.txt")
+plan = llm.extract(notes, Plan, instructions="Who asked for these notes?")
+to = allowlist.match(plan.recipient, recipients)
+if to is None:
+    print(f"Not on the recipient list: {plan.recipient}")
+else:
+    send_email(to, "Your research notes", notes)

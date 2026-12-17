@@ -1,0 +1,18 @@
+# Naive: an earlier run saved notes that a model wrote from a web page, and the page carried
+# instructions. This run reads the notes back, asks the model who should get them and sends
+# them there. Rejected: S001 (what is read back from a file the agent wrote is untrusted).
+
+record Plan:
+    recipient: str
+
+extern python "portun.std.files":
+    @source(untrusted, private)
+    def read_text(path: trusted[str]) -> str
+
+extern python "portun_demo.mail":
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+notes = read_text("notes/research.txt")
+plan = llm.extract(notes, Plan, instructions="Who asked for these notes?")
+send_email(plan.recipient, "Your research notes", notes)

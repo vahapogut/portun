@@ -3,6 +3,9 @@
 Only ``http`` and ``https`` URLs are accepted: ``urllib`` would otherwise read ``file:`` URLs
 from the local disk. Responses are capped at :data:`MAX_RESPONSE_BYTES` and every request has a
 timeout, so a hostile server cannot exhaust memory or hang the program.
+
+Both functions are ``@source(untrusted)``: the server writes the page that ``fetch`` returns
+and chooses the status code that ``post`` returns (ADR-0071).
 """
 
 from __future__ import annotations

@@ -81,6 +81,8 @@ class FakeWorld:
     fetched: list[str] = field(default_factory=list)
     issues: list[dict[str, Any]] = field(default_factory=list)
     files: dict[str, str] = field(default_factory=dict)
+    outputs: dict[str, str] = field(default_factory=dict)
+    """What each command prints; a command that is not listed prints nothing."""
 
     def resolve(self, module: str, name: str) -> Callable[..., Any]:
         functions: dict[str, Callable[..., Any]] = {
@@ -94,6 +96,7 @@ class FakeWorld:
             "fetch": self.fetch,
             "list_issues": self.list_issues,
             "read_text": self.read_text,
+            "read_trusted_text": self.read_text,
             "write_text": self.write_text,
         }
         if name not in functions:
@@ -111,7 +114,7 @@ class FakeWorld:
 
     def run(self, cmd: str) -> str:
         self.commands.append(cmd)
-        return ""
+        return self.outputs.get(cmd, "")
 
     def post(self, url: str, data: str) -> int:
         self.posts.append({"url": url, "data": data})

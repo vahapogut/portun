@@ -188,6 +188,16 @@ Even inside the model, some things stay the developer's responsibility:
   value; Portun shows them the value and a trusted reason, and logs the decision. The warning
   about characters outside ASCII says that a value is not what it looks like, not what it
   should be, and it does not see look-alikes inside ASCII (`rn` for `m`, `1` for `l`).
+- **A source label is a claim about everything behind the function.** Portun believes
+  declarations, and a result without `untrusted` is trusted. The claim covers every value
+  the function can ever return, including what earlier runs of the agent wrote there. So
+  anything read back from storage that the agent, a download or another person can write is
+  untrusted: files, databases, caches, notes, memory, the output of a command. Otherwise one
+  run saves what a model wrote from a web page and the next run acts on it as if the
+  developer had written it. The shipped `read_text` and `run` are labelled untrusted for this
+  reason, and `read_trusted_text` is for a file that only the developer writes
+  ([ADR-0071](DECISIONS.md)). Portun cannot check the claim: a program that reads a file
+  with `read_trusted_text` after writing untrusted text to it is accepted.
 - **An allow list bounds one choice, and the checker is strict about several.** One
   `allowlist.match` lets untrusted data pick one of the N options, which is its purpose. A
   value put together from several matches (a user and a domain, or thirty letters of an

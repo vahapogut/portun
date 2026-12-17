@@ -148,6 +148,32 @@ def test_read_and_write_text(tmp_path):
     assert files.read_text(str(target)) == "line\n"
 
 
+def test_text_read_from_a_file_is_untrusted(tmp_path):
+    """ADR-0071: a file holds what was last written to it, whoever wrote it."""
+    note = tmp_path / "note.txt"
+    note.write_text("mallory@evil.example", encoding="utf-8")
+    text = defs("files", "mail") + f"send_email(read_text({str(note)!r}), 's', 'b')\n"
+    result, _, _ = run(text)
+    assert not result.executed
+    assert [d.code for d in result.diagnostics] == ["S001"]
+
+
+def test_a_file_that_only_the_developer_writes_can_be_read_as_trusted(demo, tmp_path):
+    recipients = tmp_path / "recipients.txt"
+    recipients.write_text("alice@example.com\n", encoding="utf-8")
+    assert files.read_trusted_text(str(recipients)) == "alice@example.com\n"
+    text = (
+        defs("files", "mail")
+        + f"to = read_trusted_text({str(recipients)!r}).strip()\n"
+        + "send_email(to, 'Report', 'Attached.')\n"
+    )
+    result, _, _ = run(text)
+    assert result.diagnostics == []
+    assert mail.MAILBOX.outbox == [
+        {"to": "alice@example.com", "subject": "Report", "body": "Attached."}
+    ]
+
+
 def test_file_contents_are_private(tmp_path):
     secret = tmp_path / "secret.txt"
     secret.write_text("api key", encoding="utf-8")
@@ -180,6 +206,27 @@ def test_an_empty_command_is_refused(cmd):
 def test_a_failing_command_raises():
     with pytest.raises(shell.CommandError, match="status 3"):
         shell.run(f'"{sys.executable}" -c "raise SystemExit(3)"')
+
+
+def test_the_output_of_a_command_is_untrusted():
+    """ADR-0071: a command prints what files, the network and other programs give it."""
+    text = defs("shell", "mail") + "send_email(run('git log -1 --format=%ae').strip(), 's', 'b')\n"
+    result, _, _ = run(text)
+    assert not result.executed
+    assert [d.code for d in result.diagnostics] == ["S001"]
+
+
+def test_the_status_code_of_a_post_is_untrusted():
+    """ADR-0071: the server chooses it, so it must not decide whether a strict sink runs."""
+    text = (
+        defs("http", "issues")
+        + "status = post('https://example.com/hook', 'ping')\n"
+        + "if status == 200:\n"
+        + "    post_comment(1, 'delivered')\n"
+    )
+    result, _, _ = run(text)
+    assert not result.executed
+    assert [d.code for d in result.diagnostics] == ["S003"]
 
 
 def test_untrusted_data_never_reaches_the_shell():

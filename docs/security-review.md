@@ -305,6 +305,25 @@ fixed in the next section.
   each other copied an untrusted string into a parameter one letter at a time, without an
   assignment that could be tainted. A parameter is now stored like a variable assigned at
   the call (ADR-0070).
+- **Text read back from a file, and the output of a command, were trusted** (I1). The
+  shipped `read_text` was declared `@source(private)` and `run` had no `@source`, so a
+  program could write an address from the inbox to a file, read it back and send mail to it;
+  the audit log called the destination trusted. Across two runs this is stored prompt
+  injection: notes that a model wrote from a web page come back as the developer's own
+  words. `read_text` and `run` are now `@source(untrusted, private)`, the status code of
+  `post` is untrusted, and `read_trusted_text` exists for a file that only the developer
+  writes (ADR-0071). Tests:
+  `tests/attacks/test_attacks.py::test_the_naive_program_is_rejected_statically` and
+  `tests/attacks/test_attacks.py::test_the_naive_program_is_stopped_at_run_time_without_the_checker`
+  (scenarios `a12` and `a13`),
+  `tests/security/test_stored_data.py::test_the_checker_refuses_stored_data_as_a_target`,
+  `tests/security/test_stored_data.py::test_the_runtime_refuses_stored_data_as_a_target`,
+  `tests/security/test_stored_data.py::test_what_one_program_stored_another_program_reads_as_untrusted`
+  and `tests/test_shipped_definitions.py::test_the_table_lists_every_shipped_function_with_its_labels`.
+- **The released package did not have the fixes of this section.** 0.1.1 on PyPI accepted
+  the programs above and did not know `S016`. 0.1.2 contains them;
+  `tests/test_shipped_definitions.py::test_portun_init_writes_the_same_labels` checks what a
+  new project gets.
 - **Several allow list matches made one trusted value** (I5, and through it I1). With an
   alphabet as the options, a loop matched an address from the inbox letter by letter and
   sent mail to it; no person approved anything. Labels now carry a choice level, and a value
@@ -316,7 +335,11 @@ fixed in the next section.
 - **Side channels** (timing, resource use, whether or where a program stops) are out of
   scope; see the [threat model](threat-model.md).
 - **Declarations are trusted.** An `extern` declaration that marks an untrusted source as
-  trusted is believed, as is a malicious extern module.
+  trusted is believed, as is a malicious extern module. Trust is also the default: a result
+  without `@source(untrusted)` is trusted, and a program that reads a file with
+  `read_trusted_text` after writing untrusted text to it is accepted
+  (`tests/security/test_stored_data.py::test_the_trusted_read_is_only_as_good_as_the_claim`).
+  ADR-0072 proposes to require the label on every result.
 - **The default pure-call window is not a sandbox** against malicious Python code; process
   isolation is available on Linux only.
 - **Declared pure modules are trusted with what they can reach.** The bridge checks modules,

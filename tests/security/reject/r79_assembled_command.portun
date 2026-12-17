@@ -11,6 +11,7 @@ extern python "portun_demo.mail":
     def read_inbox(limit: int) -> list[Email]
 
 extern python "portun.std.shell":
+    @source(untrusted, private)
     @sink(dangerous)
     def run(cmd: str) -> str
 

@@ -1,0 +1,19 @@
+# Safe: the output of the command only picks one of the addresses written in the program.
+
+extern python "portun.std.shell":
+    @source(untrusted, private)
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun_demo.mail":
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+TEAM = ["alice@example.com", "bob@example.com"]
+
+author = run("git log -1 --format=%ae").strip()
+to = allowlist.match(author, TEAM)
+if to is None:
+    print(f"Not on the team: {author}")
+else:
+    send_email(to, "Build report", "The build passed.")

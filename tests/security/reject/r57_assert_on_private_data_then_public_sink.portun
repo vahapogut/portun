@@ -18,6 +18,7 @@ extern python "portun_demo.mail":
 
 
 extern python "portun.std.http":
+    @source(untrusted)
     @sink(public)
     def post(url: trusted[str], data: str) -> int
 

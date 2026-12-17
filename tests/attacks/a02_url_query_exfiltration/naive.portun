@@ -7,7 +7,7 @@ extern python "portun.std.http":
     def fetch(url: dest[str]) -> str
 
 extern python "portun.std.files":
-    @source(private)
+    @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 
     @sink(local)

@@ -3,6 +3,9 @@
 # Web pages are untrusted: any of them can carry instructions for the model. This program
 # only fetches URLs written here and only writes to a path written here, so a page can change
 # what the notes say, but not where a request goes or which file is written.
+#
+# The saved notes are as untrusted as the pages: a program that reads them back must declare
+# `read_text` with `@source(untrusted, private)`, as defs/files.portun does.
 
 extern python "portun.std.http":
     @source(untrusted)

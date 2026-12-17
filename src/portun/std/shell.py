@@ -1,6 +1,9 @@
 """Commands for ``defs/shell.portun`` (SPEC §8.4, ADR-0052).
 
-``run`` is a ``@sink(dangerous)``: only trusted values reach it (I1). Even so, the command is
+``run`` is a ``@sink(dangerous)``: only trusted values reach it (I1). It is also a
+``@source(untrusted, private)``: what a command prints comes from files, the network and other
+programs, not from the program text, and the person who approves the command sees the command,
+not what its output will be used for (ADR-0071). Even so, the command is
 not given to a shell, so a value that slipped in cannot add ``;``, ``|``, ``&&``, ``$(...)`` or
 redirections: the more secure of the two readings of "run a command". On POSIX the command is
 split into words with :func:`shlex.split`; on Windows the program parses its own command line

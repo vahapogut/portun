@@ -16,6 +16,7 @@ extern python "portun_demo.mail":
     def send_email(to: dest[str], subject: str, body: str) -> None
 
 extern python "portun.std.shell":
+    @source(untrusted, private)
     @sink(dangerous)
     def run(cmd: str) -> str
 

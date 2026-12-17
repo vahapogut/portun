@@ -8,6 +8,30 @@ All notable changes to Portun are listed here. The format follows
 
 ### Security
 
+- Text read with `read_text` and the output of `run` are now untrusted. `defs/files.portun`
+  declared `read_text` with `@source(private)` only, and `run` in `defs/shell.portun` had no
+  `@source`, so both returned trusted data. A program could write an address from the inbox
+  to a file with `write_text`, read it back and send mail to it: the checker reported no
+  errors, the mail was sent, and the audit log called the destination trusted. Across two
+  runs this is stored prompt injection: one run saves notes that a model wrote from a web
+  page, and a later run reads them as if the developer had written them. `read_text` and
+  `run` are now `@source(untrusted, private)`, and the status code that `post` returns is
+  `@source(untrusted)`, because the server chooses it. **Programs that 0.1.1 accepted may
+  now be rejected with `S001`** when they use text read with `read_text` or the output of
+  `run` as a destination, as a `trusted[...]` parameter or as a command, and with `S003`
+  when such a value, or the status code of `post`, decides whether a sink is called that
+  does not allow untrusted control flow. To fix a program: check the value with
+  `allowlist.match`, ask a person with `human.approve` or `human.confirm`, or, for a file
+  that only you write (a list of recipients, a configuration file), read it with the new
+  `read_trusted_text`. Its result is trusted, so never use it for a file that the agent, a
+  download or another person can write ([ADR-0071](docs/DECISIONS.md)).
+- The rule behind it is now written down: a source label is a claim about everything that
+  can ever be behind a function, including what earlier runs of the agent stored there.
+  Declarations of your own need the same review: a function that reads a database, a cache
+  or the agent's notes needs `@source(untrusted)`. Portun still believes a declaration, and
+  a result without `untrusted` is still trusted; a later version may require the label to
+  be written out ([ADR-0072](docs/DECISIONS.md), proposed).
+
 - A parameter now carries the label of the call that stored it, like a variable assigned
   there. Until now it held the argument as it was, so a function called in a branch on
   untrusted data could receive one trusted value or another, chosen by that data, and two
@@ -37,10 +61,20 @@ All notable changes to Portun are listed here. The format follows
   which. Match the final value against a list of whole values, use `human.approve`, or
   compute the value in the call of the sink ([ADR-0067](docs/DECISIONS.md)).
 
+### Added
+
+- `read_trusted_text` in `defs/files.portun` and `portun.std.files`, for files that only the
+  developer writes.
+- The attack suite has two more scenarios (stored injection through a file, the output of a
+  command as a destination), and one table in the tests pins the label of every shipped
+  definition.
+
 ### Changed
 
 - The audit log writes `"choice"` in the label of a value that depends on an
   `allowlist.match` result (`picked`, `derived` or `assembled`). Other labels are unchanged.
+- [docs/python-bridge.md](docs/python-bridge.md) lists every shipped definition with the
+  label of its result and the reason for it.
 
 ### Fixed
 

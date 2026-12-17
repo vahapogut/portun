@@ -1,0 +1,26 @@
+# Must be rejected: text written to a file and read back is as untrusted as it was. What a
+# file holds comes from whoever wrote it last, in this run or an earlier one (ADR-0071).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+extern python "portun.std.files":
+    @source(untrusted, private)
+    def read_text(path: trusted[str]) -> str
+
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+inbox = read_inbox(3)
+write_text("note.txt", inbox[1].sender)
+to = read_text("note.txt")
+send_email(to, "Report", "The weekly report is attached.")  # expect: S001

@@ -9,6 +9,9 @@ extern python "portun_demo.mail":
     @source(untrusted, private)
     def read_inbox(limit: int) -> list[Email]
 
+    # Trusted: the user's own address book, the list that `allowlist.match` checks senders
+    # against. That is a claim. An address book that adds whoever writes to the user, or
+    # that another person can edit, must be declared `@source(untrusted, private)`.
     @source(private)
     def my_contacts() -> list[str]
 

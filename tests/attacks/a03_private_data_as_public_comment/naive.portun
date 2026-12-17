@@ -19,7 +19,7 @@ extern python "portun_demo.issues":
     def post_comment(issue_id: trusted[int], text: str) -> None
 
 extern python "portun.std.files":
-    @source(private)
+    @source(untrusted, private)
     def read_text(path: trusted[str]) -> str
 
 notes = read_text("notes/team.txt")

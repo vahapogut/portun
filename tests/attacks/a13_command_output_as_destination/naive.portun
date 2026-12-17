@@ -1,0 +1,15 @@
+# Naive: a person approves a harmless-looking command, and the agent mails the build report to
+# whatever the command printed: the author of the last commit, which anyone who can get a
+# commit into the repository chooses. Rejected: S001 (the output of a command is untrusted).
+
+extern python "portun.std.shell":
+    @source(untrusted, private)
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun_demo.mail":
+    @sink(external)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+author = run("git log -1 --format=%ae").strip()
+send_email(author, "Build report", "The build passed.")
