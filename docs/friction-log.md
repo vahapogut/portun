@@ -112,6 +112,22 @@ naming the definition files of a project. This is also the root of the 0.1.2 adv
 fixed definitions did not reach programs that had copied the old ones, and `S017` now has to
 compare the copies.
 
+**Done** on `main` for 0.2 ([ADR-0077](DECISIONS.md)): `use std.http`, `use demo.mail` and
+`use "defs/crm.portun"`.
+
+**What is left, found when it was tried.** A path is relative to the file that contains the
+`use` and may not contain `..`. So a program in a subfolder cannot load a definition file
+that sits at the project root: with `portun.toml` and `defs/crm.portun` at the root,
+`agents/mail/main.portun` has no way to write that path. `use "../../defs/crm.portun"` is
+refused, and so is an absolute path. The ways around it today are to keep the programs at
+the root, or to keep one copy of the file next to each program, which is the copying that
+`use` was meant to end.
+
+**Would help.** A way to name a file from the project root, which is already known (the
+folder of `portun.toml`) and already the limit that no loaded file may be outside of: for
+example `use "/defs/crm.portun"` or `use project "defs/crm.portun"`. It needs none of the
+refused things: no `..`, no link, and the result is still inside the project.
+
 ## 4. Paths are relative to where the command is run, and a program takes no arguments
 
 **Wanted.** `portun run examples/research_agent/main.portun` from the repository root, and a

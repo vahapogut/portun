@@ -194,7 +194,7 @@ class _Resolver:
                     span=stmt.span,
                     label="imported, its functions would run without labels and sink checks",
                     help=[
-                        "declare the functions you need in an `extern python` block, as defs/ does"
+                        "load its declarations instead, for example `use std.http` (see `portun explain std.http`)"
                     ],
                 )
             )

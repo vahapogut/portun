@@ -107,9 +107,9 @@ def test_the_message_for_a_missing_label():
     assert (diagnostic.span.line, diagnostic.span.col, diagnostic.span.end_col) == (3, 9, 18)
     assert diagnostic.label == "the result must be `untrusted`"
     assert diagnostic.help == [
-        "the shipped definition (defs/files.portun):  "
-        "@source(untrusted, private) def read_text(path: trusted[str]) -> str",
-        "copy it; a program may ask for more than it does, never for less",
+        "load the shipped definition instead of writing it:  use std.files",
+        "it declares:  @source(untrusted, private) def read_text(path: trusted[str]) -> str",
+        "a block you write may ask for more than it does, never for less",
         "to label this Python function differently, declare it in a module of your own",
     ]
 
@@ -193,7 +193,7 @@ def test_the_message_for_a_function_without_a_definition():
     )
     assert diagnostic.label == "nothing says what its result is or what it may be given"
     assert diagnostic.help == [
-        "defs/mail.portun declares: my_contacts, read_inbox, send_email",
+        "`use demo.mail` declares: my_contacts, read_inbox, send_email",
         "to use another function of a Python module, declare it in a module of your own",
     ]
     assert (diagnostic.span.line, diagnostic.span.col) == (2, 9)
@@ -241,7 +241,7 @@ def test_the_message_for_an_import(statement: str, pure: tuple[str, ...]):
     assert diagnostic.message == f"'{module}' is one of Portun's own modules and cannot be imported"
     assert diagnostic.label == "imported, its functions would run without labels and sink checks"
     assert diagnostic.help == [
-        "declare the functions you need in an `extern python` block, as defs/ does"
+        "load its declarations instead, for example `use std.http` (see `portun explain std.http`)"
     ]
 
 

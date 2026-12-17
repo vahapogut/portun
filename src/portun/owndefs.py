@@ -41,6 +41,7 @@ from portun import ast as A
 from portun.declarations import Declarations, ExternInfo, check_declarations, type_text
 from portun.diagnostics import Diagnostic
 from portun.errors import PortunSyntaxError
+from portun.loading import SHIPPED
 from portun.parser import parse
 from portun.shipped import own_module, shipped
 from portun.source import Source, Span
@@ -129,7 +130,7 @@ def conflicts(
                 ["the modules with shipped definitions are: " + ", ".join(sorted(shipped.modules))],
             )
             continue
-        file = f"defs/{shipped.files[block.module]}{FILE_EXTENSION}"
+        use = use_line(shipped.files[block.module])
         for function in block.functions:
             reference = functions.get(function.name)
             if reference is None:
@@ -139,7 +140,7 @@ def conflicts(
                     function.name_span,
                     "nothing says what its result is or what it may be given",
                     [
-                        f"{file} declares: " + ", ".join(sorted(functions)),
+                        f"`{use}` declares: " + ", ".join(sorted(functions)),
                         "to use another function of a Python module, declare it in a module "
                         "of your own",
                     ],
@@ -158,13 +159,23 @@ def conflicts(
                     function.name_span,
                     "; ".join(differences),
                     [
-                        f"the shipped definition ({file}):  {signature(reference)}",
-                        "copy it; a program may ask for more than it does, never for less",
+                        f"load the shipped definition instead of writing it:  {use}",
+                        f"it declares:  {signature(reference)}",
+                        "a block you write may ask for more than it does, never for less",
                         "to label this Python function differently, declare it in a module "
                         "of your own",
                     ],
                 )
     return found
+
+
+def use_line(stem: str) -> str:
+    """``use std.files`` for the definition file ``files`` (ADR-0077): what a program writes
+    to get a shipped definition, instead of a copy that goes stale."""
+    for namespace, names in SHIPPED.items():
+        if stem in names:
+            return f"use {namespace}.{stem}"
+    return f"use std.{stem}"
 
 
 def _private(info: ExternInfo) -> bool:
