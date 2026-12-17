@@ -145,12 +145,13 @@ affected.
 - **Keys stay out of reach.** API keys are read from the environment by the provider SDK and
   never appear in a diagnostic, the audit log or the terminal.
 
-The [attack suite](../tests/attacks) runs eleven attacks against a fully compromised model:
+The [attack suite](../tests/attacks) runs thirteen attacks against a fully compromised model:
 recipient hijack, exfiltration through a URL query string, private data posted as a public
 comment, command injection, laundering through branches, selection through counters, a chain
 of two model calls, an injected record field, an injected "tool call", an approval prompt
-with an attacker-written reason and an `assert` that lets an email switch a payment
-instruction off. For each one, the safe program runs and the outbox, the audit
+with an attacker-written reason, an `assert` that lets an email switch a payment
+instruction off, notes saved by an earlier run and read back from a file, and the output of
+a command used as a destination. For each one, the safe program runs and the outbox, the audit
 log and the file system show the attacker got nothing; the naive program is refused by the
 checker and, run without the checker, stopped by the runtime.
 

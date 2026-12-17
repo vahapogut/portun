@@ -7,16 +7,42 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: alpha, v0.1.3.** The core language runs
-> (`portun run examples/basics/fizzbuzz.portun`), the static label checker rejects unsafe
-> agent programs (`portun check examples/invoice_agent/naive.portun`), and the runtime enforces
-> the same rules again, with declassifiers, approvals and an audit log. Extern Python modules
-> and sandboxed pure modules work ([the Python bridge](docs/python-bridge.md)), and programs
-> call LLMs through a fake provider (for tests and attack demos), Anthropic or OpenAI
-> ([LLM calls](docs/llm.md)). `portun test`, `portun explain`, `portun init`, a language server
-> and a VS Code extension are in place, and the [security review](docs/security-review.md)
-> maps every invariant to the code and tests that enforce it. See the [changelog](CHANGELOG.md)
-> and the [roadmap](#roadmap).
+An agent that mails whoever an email names does not get to run. This is what
+`portun check` says about it, with the path the data took and the fix:
+
+```text
+error[S001]: untrusted value reaches a trusted parameter
+  --> examples/invoice_agent/naive.portun:28:20
+   |
+28 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+   |                    ^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
+   |
+   = flow: read_inbox() [untrusted] (line 22) -> email (line 22) -> llm.extract(...) (line 23) -> req.sender
+   = help: check it against a trusted list:  allowlist.match(req.sender, contacts)
+   = help: or ask a person:                  human.approve(req.sender, reason="...")
+```
+
+Try it in a minute (Python 3.11 or newer, no account and no API key):
+
+```bash
+pip install portun
+portun init my-agent        # a small mail agent, with tests
+cd my-agent
+portun check                # no errors
+portun run main.portun      # replies to contacts only; the mailbox is a demo
+```
+
+Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.sender, ` and
+run `portun check` again. You get the error above for your own program, and `portun run`
+refuses to start it.
+
+> **Status: alpha, v0.1.3.** A static checker, a runtime that enforces the same rules again,
+> an audit log, a Python bridge, LLM calls (Anthropic, OpenAI, or a fake provider for tests),
+> `portun test`, a language server and a VS Code extension are in place. A review found
+> serious problems within a day of the first release; 0.1.3 fixes them
+> ([Security](#security)). The plan of an agent is code written ahead of time, and there is
+> no formal proof ([limits](#what-portun-is-not)). See the [changelog](CHANGELOG.md) and the
+> [roadmap](#roadmap).
 
 ---
 
@@ -111,20 +137,8 @@ def handle_invoices():
         send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
 ```
 
-Passing `req.sender` straight to `send_email` is a compile-time error that shows the data flow
-and the fix (`portun check examples/invoice_agent/naive.portun` prints it today):
-
-```text
-error[S001]: untrusted value reaches a trusted parameter
-  --> examples/invoice_agent/naive.portun:28:20
-   |
-28 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
-   |                    ^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
-   |
-   = flow: read_inbox() [untrusted] (line 22) -> email (line 22) -> llm.extract(...) (line 23) -> req.sender
-   = help: check it against a trusted list:  allowlist.match(req.sender, contacts)
-   = help: or ask a person:                  human.approve(req.sender, reason="...")
-```
+Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
+this page, which `portun check examples/invoice_agent/naive.portun` prints.
 
 `portun run` checks first and refuses to start it:
 
@@ -159,14 +173,25 @@ among the contacts (shortened):
  "values": {"value": "'attacker@evil.com'"}, "matched": false, ...}
 ```
 
-The [attack suite](tests/attacks) runs eleven such scenarios (a hijacked recipient, data
+The [attack suite](tests/attacks) runs thirteen such scenarios (a hijacked recipient, data
 smuggled into a URL, private notes in a public comment, command injection, laundering through
 branches and counters, chained LLM calls, an injected record field, a model that "calls a
-tool", an approval prompt written by the attacker, an `assert` that an email can switch). In
-each one the naive agent is rejected
-before it runs, and the safe agent runs to the end with the compromised model while the
-attacker gets nothing. More examples: [`research_notes`](examples/research_notes) and
-[`issue_triage`](examples/issue_triage).
+tool", an approval prompt written by the attacker, an `assert` that an email can switch, notes
+that an earlier run saved, the output of a command used as an address). In each one the
+naive agent is rejected before it runs, and the safe agent runs to the end with the
+compromised model while the attacker gets nothing. More examples:
+[`research_notes`](examples/research_notes) and [`issue_triage`](examples/issue_triage).
+
+### A larger example: a research agent
+
+[`examples/research_agent`](examples/research_agent) is an agent of the kind people build:
+it reads the web pages on a list, takes notes on each with a model, follows a link that a
+page recommends only if the list has it, and merges everything with the notes it saved on
+an earlier run. Pages, the model's answers and the saved notes are untrusted: none of them
+can choose a URL, a path or how many requests are made. It runs without a key
+(`portun run main.portun --llm-fixture demo-answers.json` in that folder), and it has been
+run with a real model. Writing it was not frictionless, and
+[`docs/friction-log.md`](docs/friction-log.md) lists everything that got in the way.
 
 ## Write your own
 
@@ -223,9 +248,16 @@ relates to them and why it is a language rather than a library.
   v0.1.
 - **Not detection-based.** It never tries to recognize malicious text.
 
-**An honest limitation:** in v0.1 the plan is code written (or reviewed) ahead of time. Fully
-open-ended agents, where the LLM decides at runtime which tool to call next, do not fit
-directly yet (see the roadmap).
+**Honest limitations:**
+
+- In v0.1 the plan is code written (or reviewed) ahead of time. Fully open-ended agents,
+  where the LLM decides at runtime which tool to call next, do not fit directly yet (see the
+  roadmap).
+- Declarations are believed. Portun compares the declarations of its own modules with the
+  ones it ships, and the parameters of every declaration with the Python function behind it.
+  What a function of your own module returns, and which parameter is the destination, is
+  your claim ([threat model](docs/threat-model.md)).
+- There is no formal proof and there are no benchmark numbers yet.
 
 ## Roadmap
 
@@ -283,6 +315,20 @@ never calls a real model.
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and coding standards.
 
 ## Security
+
+A review found serious problems within a day of the first release (0.1.0, 16 December
+2026). Some were faults in the checker and the runtime that let untrusted data choose a
+destination in a program that declared everything correctly. Others were definitions that
+ship with Portun and labelled text read from a file, and the output of a command, as trusted.
+They are described in the security advisory
+[GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23)
+(severity High) and, fix by fix, in the [changelog](CHANGELOG.md). **0.1.3 fixes them. Use
+0.1.3 or later**; the versions before it are yanked on PyPI.
+
+Portun is alpha. Its evidence is a test suite and a
+[security review](docs/security-review.md) that maps every invariant to code and tests, not
+a proof, and more findings are likely. What Portun defends against and what it does not is
+in the [threat model](docs/threat-model.md).
 
 Please report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md).
 

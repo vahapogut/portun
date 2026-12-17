@@ -6,6 +6,21 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `examples/research_agent`: an agent that reads the pages on a list, follows a recommended
+  link only if the list has it, and merges its notes with the ones an earlier run saved. It
+  runs without a key (`--llm-fixture demo-answers.json`).
+- `docs/friction-log.md`: what got in the way while writing that agent, and what two runs
+  with a real model showed.
+
+### Changed
+
+- The README opens with the flagship error and a one-minute trial, and its Security section
+  names the advisory GHSA-9476-pw48-2w23 and the version that fixes it.
+- The README and the threat model said that the attack suite has eleven scenarios; it has
+  thirteen.
+
 ## [0.1.3] - 2026-12-17
 
 A security release. 0.1.2 corrected the checker and the definitions that ship with Portun,
