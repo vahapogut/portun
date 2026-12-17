@@ -29,7 +29,8 @@ one the public pages use, the title fits, and the limits are stated. The rest:
 | What the review found, and in which version it was fixed | the advisory and the [changelog](../../CHANGELOG.md) |
 | The earlier versions are yanked | PyPI's install index, checked by the maintainer on 17 December 2026 |
 | The review was the maintainer's own; no independent audit | the maintainer's statement |
-| The notes file could leak through a viewer, and the example now prevents it | [tests/examples/test_research_agent.py](../../tests/examples/test_research_agent.py), [friction log](../friction-log.md), entry 17 |
+| The notes file could leak through a viewer; the example now removes what loads by itself | [tests/examples/test_research_agent.py](../../tests/examples/test_research_agent.py) |
+| 36 ways, five renderers, nothing loaded by itself, 33 clickable bare addresses in one | [friction log](../friction-log.md), entry 17: a record of the maintainer's trial, not a test |
 | What CaMeL, FIDES, LBAC and LLMbda do | [why.md](../why.md), with sources and the dates they were read |
 | Standard library only, Python 3.11+, Apache 2.0 | [pyproject.toml](../../pyproject.toml) |
 | The limits | [threat model](../threat-model.md), "Out of scope" and "Limits of the protection" |

@@ -181,3 +181,41 @@ def test_the_threat_model_names_content_that_another_program_processes():
 def test_the_readme_says_that_no_independent_audit_was_done():
     section = read(ROOT / "README.md").split("\n## Security\n", 1)[1].split("\n## ", 1)[0]
     assert "No independent security audit has been done" in " ".join(section.split())
+
+
+PUBLIC_TEXTS = [
+    *DRAFTS,
+    ROOT / "docs" / "friction-log.md",
+    ROOT / "examples" / "research_agent" / "README.md",
+]
+
+
+@pytest.mark.parametrize("page", PUBLIC_TEXTS, ids=[p.name for p in PUBLIC_TEXTS])
+def test_nobody_outside_is_said_to_have_found_the_leak(page: Path):
+    """The leak through the notes file was found by the same review as the rest."""
+    text = " ".join(read(page).split()).lower()
+    assert "outside trial" not in text
+    assert "person who found" not in text
+
+
+@pytest.mark.parametrize("name", ["faq.md", "post.md", "show-hn.md"])
+def test_a_draft_says_what_is_left_after_the_notes_are_defused(name: str):
+    text = " ".join(read(LAUNCH / name).split())
+    assert "loads by itself" in text
+    assert "clickable" in text
+
+
+def test_the_example_does_not_promise_more_than_the_trial_showed():
+    for page in (
+        ROOT / "docs" / "friction-log.md",
+        ROOT / "examples" / "research_agent" / "README.md",
+    ):
+        text = " ".join(read(page).split())
+        assert "36 ways" in text, page.name
+        assert "five Markdown renderers" in text, page.name
+        assert "33" in text, page.name
+        assert "clickable" in text, page.name
+        assert "diagram" in text, page.name
+    program = read(ROOT / "examples" / "research_agent" / "main.portun")
+    assert "a link only to a page of the source list" not in program
+    assert "clickable" in program

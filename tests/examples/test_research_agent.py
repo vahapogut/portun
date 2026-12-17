@@ -225,7 +225,7 @@ SMUGGLED = "\n".join(
 
 
 def test_notes_cannot_make_a_viewer_load_anything(tmp_path):
-    """Found by an outside trial: the agent makes no request, but the model can put a
+    """Found in review: the agent makes no request, but the model can put a
     Markdown image into the merged notes whose address carries the saved notes. A viewer
     that loads remote images would then send them. Before writing, the agent takes the
     force out of images, HTML and links to addresses that are not in the source list."""
