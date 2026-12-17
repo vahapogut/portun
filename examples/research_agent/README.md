@@ -1,0 +1,62 @@
+# Research agent
+
+Reads the pages listed in `sources.txt`, asks a model for structured notes on each, and keeps
+one notes file (`notes.md`) up to date from run to run. It prints a short digest at the end.
+
+```bash
+cd examples/research_agent
+portun check main.portun
+portun test main.portun
+portun run main.portun        # needs a model: see [llm] in the main README
+```
+
+Run it from this folder: `sources.txt` and `notes.md` are looked up in the current folder.
+
+## The files
+
+| File | What it is |
+|---|---|
+| `main.portun` | the agent, with five `test` blocks |
+| `sources.txt` | the pages it may read; only you write this file |
+| `notes_store.py` | one Python function, `exists`, declared in `main.portun` |
+| `portun.toml` | lists `re` as a pure module (used to strip markup) |
+| `naive.portun` | the same agent with two shortcuts; `portun check` refuses it |
+| `naive.expected` | the exact errors for `naive.portun` |
+
+`sources.txt` has two kinds of lines. A plain URL is read on every run. A URL after `? ` is
+read only when one of the other pages recommends it. Nothing else is ever fetched.
+
+## What is trusted and what is not
+
+| Text | Read with | Label | May decide |
+|---|---|---|---|
+| `sources.txt` | `read_trusted_text` | trusted | which URLs are fetched |
+| a page | `fetch` | untrusted | what the notes say |
+| the model's notes on a page | `llm.extract` | untrusted | what the notes say |
+| links the model found in a page | `llm.extract` | untrusted | which of the `? ` pages is read, through `allowlist.match` |
+| `notes.md` from an earlier run | `read_text` | untrusted | what the notes say |
+
+A page can say anything, and the saved notes can have been written by a model that read such
+a page. Neither can make the agent send a request to a URL that is not in `sources.txt`,
+write another file than `notes.md`, or make more than three extra requests: the URL
+parameter of `fetch` and the path parameter of `write_text` only accept trusted values, and
+the loops have limits written in the program.
+
+`naive.portun` follows the links of a page directly and lets "Next:" lines in the saved notes
+name more pages. `portun check naive.portun` prints what is in `naive.expected`.
+
+## Tests
+
+`portun test main.portun` runs the five test blocks with a scripted model. The attack test is
+`tests/examples/test_research_agent.py`: a page with an injection, notes poisoned by an
+earlier run and a model that obeys the attacker, with a fake web and a fake disk. It checks
+in the recorded requests and in the audit log that no request went anywhere else and that
+only `notes.md` was written.
+
+## Limits
+
+- The agent trusts `sources.txt` completely. Anyone who can write that file chooses where
+  requests go.
+- The notes can be wrong or hostile: they are whatever the pages and the model produced.
+  Read them as you would read the pages.
+- One page that fails to load stops the run.

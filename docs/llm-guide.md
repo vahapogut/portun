@@ -338,7 +338,8 @@ A test runs exactly the program the checker accepted, so a test can never pass a
 
 ```bash
 portun init my-agent           # portun.toml, main.portun, defs/
-portun check                   # all .portun files below the current folder
+portun check                   # the entry file named in portun.toml
+portun check .                 # all .portun files below the current folder
 portun check main.portun --format json
 portun run main.portun         # checks first; never runs a program with errors
 portun run main.portun --llm-fixture fixture.json --approvals deny

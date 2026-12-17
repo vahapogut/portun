@@ -1,0 +1,11 @@
+# The pages this agent may read. Only you write this file: the program reads it with
+# `read_trusted_text`, so every line here is a trusted destination.
+#
+# A plain line is read on every run. A line that starts with "? " is read only when one of
+# the pages above recommends it.
+
+https://simonwillison.net/2023/Apr/25/dual-llm-pattern/
+https://arxiv.org/abs/2503.18813
+
+? https://arxiv.org/abs/2505.23643
+? https://simonwillison.net/2025/Apr/11/camel/

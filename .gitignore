@@ -39,3 +39,4 @@ Thumbs.db
 editors/vscode/node_modules/
 editors/vscode/out/
 editors/vscode/*.vsix
+examples/research_agent/notes.md

@@ -1,0 +1,41 @@
+error[S003]: sink called under untrusted control flow
+  --> naive.portun:43:33
+   |
+43 |         notes.append(notes_from(fetch(link)))
+   |                                 ^^^^^ called while the control flow depends on untrusted data
+   |
+   = flow: fetch() [untrusted] (line 40) -> ... -> llm.extract(...) (line 36) -> page (line 40) -> for link in page.links (line 42) -> fetch(...)
+   = help: call it outside of branches and loops that depend on untrusted data
+   = help: or decide with trusted data first, for example allowlist.match(...) or human.confirm(...)
+
+error[S001]: untrusted value reaches a trusted parameter
+  --> naive.portun:43:39
+   |
+43 |         notes.append(notes_from(fetch(link)))
+   |                                       ^^^^ parameter `url: dest[str]` requires a trusted value
+   |
+   = flow: fetch() [untrusted] (line 40) -> notes_from(...) (line 40) -> html (line 35) -> llm.extract(...) (line 36) -> page (line 40) -> link
+   = help: check it against a trusted list:  allowlist.match(link, SOURCES)
+   = help: or ask a person:                  human.approve(link, reason="...")
+
+error[S003]: sink called under untrusted control flow
+  --> naive.portun:48:33
+   |
+48 |         notes.append(notes_from(fetch(line[6:])))
+   |                                 ^^^^^ called while the control flow depends on untrusted data
+   |
+   = flow: read_text() [untrusted] (line 45) -> old (line 45) -> for line in old.splitlines() (line 46) -> fetch(...)
+   = help: call it outside of branches and loops that depend on untrusted data
+   = help: or decide with trusted data first, for example allowlist.match(...) or human.confirm(...)
+
+error[S001]: untrusted value reaches a trusted parameter
+  --> naive.portun:48:39
+   |
+48 |         notes.append(notes_from(fetch(line[6:])))
+   |                                       ^^^^^^^^ parameter `url: dest[str]` requires a trusted value
+   |
+   = flow: read_text() [untrusted] (line 45) -> old (line 45) -> line[6:]
+   = help: check it against a trusted list:  allowlist.match(line[6:], SOURCES)
+   = help: or ask a person:                  human.approve(line[6:], reason="...")
+
+checked 1 file: 4 errors

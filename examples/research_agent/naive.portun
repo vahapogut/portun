@@ -1,0 +1,50 @@
+# The research agent as most people would write it first. It does the same work as
+# main.portun, with two shortcuts:
+#
+#   - it follows the links that the model found in a page;
+#   - it lets the saved notes say which pages to read next time ("Next: <url>" lines).
+#
+# Both let text that an attacker can write choose where a request goes. `portun check`
+# refuses the program, and nothing is fetched. naive.expected has the errors: at each of
+# the two places, the URL is untrusted (S001) and so is the decision to fetch at all (S003).
+
+record PageNotes:
+    title: str
+    summary: str
+    key_points: list[str]
+    links: list[str]
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @source(untrusted, private)
+    def read_text(path: trusted[str]) -> str
+
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+SOURCES = [
+    "https://simonwillison.net/2023/Apr/25/dual-llm-pattern/",
+    "https://arxiv.org/abs/2503.18813",
+]
+NOTES_FILE = "notes.md"
+
+def notes_from(html):
+    return llm.extract(html, PageNotes, instructions="Take study notes on this page.")
+
+notes = []
+for url in SOURCES:
+    page = notes_from(fetch(url))
+    notes.append(page)
+    for link in page.links:
+        notes.append(notes_from(fetch(link)))
+
+old = read_text(NOTES_FILE)
+for line in old.splitlines():
+    if line.startswith("Next: "):
+        notes.append(notes_from(fetch(line[6:])))
+
+write_text(NOTES_FILE, llm.ask(f"Update these notes:\n{old}\n\nNew pages:\n{notes}"))
