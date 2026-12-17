@@ -36,7 +36,7 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.1.3.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.1.4.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, LLM calls (Anthropic, OpenAI, or a fake provider for tests),
 > `portun test`, a language server and a VS Code extension are in place. A review found
 > serious problems within a day of the first release; 0.1.3 fixes them

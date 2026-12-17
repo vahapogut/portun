@@ -16,6 +16,6 @@ FILE_EXTENSION: Final = f".{LANGUAGE_NAME.lower()}"
 """Extension of Portun source files, derived from :data:`LANGUAGE_NAME`."""
 
 # Single source of truth for the version; hatchling reads it at build time.
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 
 __all__ = ["FILE_EXTENSION", "LANGUAGE_NAME", "__version__"]

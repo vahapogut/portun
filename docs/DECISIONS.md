@@ -1610,7 +1610,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0076: The audit log writes destinations in full
 
-- **Status:** accepted and implemented after 0.1.3.
+- **Status:** accepted and implemented in 0.1.4.
 - **Context:** the audit log cut every value to 32 characters unless a run used
   `--audit-content`. A URL was logged as `'https://arxiv.org/abs/2503.1881...`. The cut hides
   the end of an address, a path or a command: a path, a query string with data in it, the

@@ -3,9 +3,8 @@
 **This is a plan.** It has two parts that should not be mixed: a small release (0.1.4) that
 goes out before Portun is announced, and 0.2, which may break existing programs.
 
-**Where it stands.** The maintainer chose A1, A2 and A3. A1 and A3 are on `main`; 0.1.4 has
-not been released, because A1 is being tried from outside first. Nothing of Part B is
-implemented. The maintainer's answers to the questions at the end are written into the
+**Where it stands.** The maintainer chose A1, A2 and A3, and 0.1.4 was released with them
+on 17 December 2026. Nothing of Part B is implemented. The maintainer's answers to the questions at the end are written into the
 items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
@@ -23,7 +22,7 @@ Small, no program stops working, nothing that needs a design discussion.
 
 ### A1. The audit log writes destinations in full (entry 7, security)
 
-**Status: on `main`, not released** ([ADR-0076](DECISIONS.md)).
+**Status: released in 0.1.4** ([ADR-0076](DECISIONS.md)).
 
 - **Goal:** after an incident, the audit log alone answers where the agent sent things and
   what it ran.
@@ -50,7 +49,7 @@ Small, no program stops working, nothing that needs a design discussion.
 
 ### A2. The new README reaches PyPI
 
-**Status: waits for the release of 0.1.4.**
+**Status: done with the release of 0.1.4.**
 
 - **Goal:** a visitor who arrives from PyPI sees the same first screen and the same
   Security section as a visitor on GitHub.
@@ -66,7 +65,7 @@ Small, no program stops working, nothing that needs a design discussion.
 
 ### A3. Two sentences in the guide (entries 1 and 17)
 
-**Status: on `main`, not released.**
+**Status: released in 0.1.4.**
 
 - **Goal:** the two things that `portun check` cannot tell a developer are at least written
   where they will be read.

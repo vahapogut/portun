@@ -6,6 +6,13 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-17
+
+A small release before Portun is announced. The audit log now says where an agent sent
+things: destinations were cut to 32 characters, which hid the part of an address that an
+attacker chooses. No program changes its behaviour; entries of the audit log can be longer.
+The page on PyPI gets the new README, with the Security section.
+
 ### Added
 
 - `examples/research_agent`: an agent that reads the pages on a list, follows a recommended
@@ -348,7 +355,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/vahapogut/portun/releases/tag/v0.1.4
 [0.1.3]: https://github.com/vahapogut/portun/releases/tag/v0.1.3
 [0.1.2]: https://github.com/vahapogut/portun/releases/tag/v0.1.2
 [0.1.1]: https://github.com/vahapogut/portun/releases/tag/v0.1.1
