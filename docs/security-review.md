@@ -345,7 +345,7 @@ fixed in the next section.
   that may be put together from several matches is refused where a trusted value is
   required (`S016`, ADR-0067).
 
-## Fixed after v0.1.2
+## Fixed in v0.1.3
 
 - **A program that carried an old definition was still accepted** (I1 to I3). `defs/` is not
   loaded: programs copy the declarations. 0.1.2 corrected `read_text` and `run`, and accepted

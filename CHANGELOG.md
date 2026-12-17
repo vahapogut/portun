@@ -6,6 +6,18 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-17
+
+A security release. 0.1.2 corrected the checker and the definitions that ship with Portun,
+but `defs/` is never loaded: a program that still carried the `read_text` or `run` of 0.1.1
+was accepted and run by 0.1.2 exactly as before. 0.1.3 compares such declarations with the
+shipped ones and rejects the program (`S017`), and it compares every `extern` declaration
+with the Python function behind it before a program starts (`S018`). Everyone should upgrade.
+
+**Programs that 0.1.2 accepted may be rejected, or may no longer start.** That is the
+purpose of this release: run `portun check` and `portun run` after upgrading, and copy the
+declarations of `portun.std.*` and `portun_demo.*` from `defs/` where `S017` is reported.
+
 ### Security
 
 - A program can no longer weaken a definition that ships with Portun (new code `S017`).
@@ -301,7 +313,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/vahapogut/portun/releases/tag/v0.1.3
 [0.1.2]: https://github.com/vahapogut/portun/releases/tag/v0.1.2
 [0.1.1]: https://github.com/vahapogut/portun/releases/tag/v0.1.1
 [0.1.0]: https://github.com/vahapogut/portun/releases/tag/v0.1.0

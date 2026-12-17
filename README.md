@@ -7,7 +7,7 @@ carries a label that records where it came from, and the compiler refuses progra
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
-> **Status: alpha, v0.1.2.** The core language runs
+> **Status: alpha, v0.1.3.** The core language runs
 > (`portun run examples/basics/fizzbuzz.portun`), the static label checker rejects unsafe
 > agent programs (`portun check examples/invoice_agent/naive.portun`), and the runtime enforces
 > the same rules again, with declassifiers, approvals and an audit log. Extern Python modules
