@@ -345,7 +345,7 @@ class Interpreter:
             except Fault as fault:
                 raise self._fault_at(fault, span) from None
             if mismatch is not None:
-                raise self._security("S018", span, mismatch.label, help=mismatch.help)
+                raise self._security(mismatch.code, span, mismatch.label, help=mismatch.help)
 
     # ------------------------------------------------------------------ errors
 

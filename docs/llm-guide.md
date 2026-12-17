@@ -404,6 +404,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S016` | match the whole value against a list of whole values; compute from one match in the sink call itself |
 | `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than the shipped one: load it with `use`, or copy it from `portun explain std.http` |
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
+| `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |

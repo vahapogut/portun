@@ -4,8 +4,9 @@
 goes out before Portun is announced, and 0.2, which may break existing programs.
 
 **Where it stands.** The maintainer chose A1, A2 and A3, and 0.1.4 was released with them
-on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)) is on
-`main` and not released; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
+on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)), B2
+(result labels, ADR-0072) and B3 (standard library functions, ADR-0075) are on `main` and not
+released; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
 items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
@@ -142,6 +143,8 @@ The list below is the plan as it was written.
   is separate and optional.
 
 ### B3. Standard library functions need their sink (ADR-0075)
+
+**On `main`, not released.** What the implementation added is at the end of the ADR.
 
 - **Goal:** `subprocess.getoutput`, `os.system`, `urllib.request.urlopen` and the rest
   cannot be declared as if they had no effect.

@@ -37,6 +37,23 @@ of your own with named parameters and declare that one: `json.loads` takes `**kw
 module of yours with `def parse_limits(text): return json.loads(text)` is what a program
 declares.
 
+### Standard library functions
+
+For functions of the standard library whose effect is known, a declaration must say at least
+what the function does (`S019`, ADR-0075): `subprocess.getoutput` is a `dangerous` sink,
+`urllib.request.urlopen` an `external` one, `shutil.rmtree` a `local` one with trusted
+paths, and their results are labelled as what they are. The page of
+[`S019`](errors/S019.md) has the table. `portun check` goes by the declared names. At the
+same moment as the comparison above, before the first statement, the bridge asks each
+Python object what it is, so `from subprocess import getoutput` in a module of your own,
+declared there without its sink, does not start a program. A class such as `smtplib.SMTP`
+cannot be declared: wrap the one call you need in a function and give that its sink.
+
+This catches a mistake and is not a guarantee. A wrapper in a module of your own, such as
+`def run_it(cmd): return subprocess.getoutput(cmd)`, is still what its declaration claims:
+Portun does not look inside Python functions. Third-party packages and the modules the
+table does not name are not checked.
+
 Python objects from pure modules (below) cannot be passed to an extern (`R303`): an extern
 only ever sees plain data.
 

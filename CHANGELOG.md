@@ -18,6 +18,20 @@ All notable changes to Portun are listed here. The format follows
   `trusted` is a claim that nobody but you writes what the function returns. A program
   that loads its declarations with `use std.http` or `use demo.mail` has nothing to edit.
   `portun fmt` does not add labels.
+- **A standard library function whose effect is known must be declared with it**
+  ([ADR-0075](docs/DECISIONS.md), new code `S019`). `subprocess.getoutput`, `os.system`,
+  `eval` and the like need `@sink(dangerous)`; `urllib.request.*`, `smtplib.*`, `socket.*`
+  need `@sink(external)`; `shutil.*`, `os.remove`, `open` need `@sink(local)` with trusted
+  paths; `os.chdir`, `os.kill`, `sys.exit` need `@sink(dangerous)`. Their results must be
+  labelled as what they are: command output and file contents `untrusted, private`, what a
+  server sends `untrusted`, `os.getenv` `private`. A listed class (`smtplib.SMTP`,
+  `subprocess.Popen`, `pathlib.Path`) cannot be declared as a function. `portun check`
+  compares names; before a program starts, the bridge also refuses a listed function that
+  a module of your own re-exports. Before, `extern python "subprocess"` with a plain
+  `def getoutput(cmd: str) -> str` let text from a mail run as a command with no sink
+  check and no audit entry. **This check catches a mistake and is not a guarantee:** a
+  function of your own that calls `subprocess` is still whatever its declaration says, and
+  modules the list does not name, including all third-party packages, are not checked.
 
 ### Added
 

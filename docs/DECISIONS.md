@@ -1532,7 +1532,8 @@ never made here: they go to the maintainers first.
 
 ## ADR-0075: Standard library functions with known effects need their sink
 
-- **Status:** accepted for 0.2. Not implemented yet: 0.1.3 accepts the program below.
+- **Status:** accepted and implemented for 0.2 (on `main`, not released). 0.1.x accepts
+  the program below. What the implementation added or decided is at the end.
 - **Context:** a declaration says what a Python function does, and Portun believes it. For
   the standard library Portun does not have to believe anything: what `subprocess.getoutput`
   or `smtplib.SMTP.sendmail` does is known. Today
@@ -1622,6 +1623,34 @@ never made here: they go to the maintainers first.
   effect-free standard library modules instead of a deny list: more secure and much more
   work to keep right; not for 0.2. Infer effects by analysing Python
   code: not sound, and the wrong promise to make.
+- **As implemented** (`src/portun/effects.py`):
+  - **It catches a mistake; it is not a guarantee.** The error message, the page of `S019`,
+    the specification, the bridge guide and the threat model say so in these words, and a
+    test pins the limit: a wrapper in a module of the developer's own is whatever its
+    declaration says.
+  - **The object says what it is.** The bridge does not keep a table of objects to compare
+    with. It reads the `__module__` and `__qualname__` of the object behind a declaration:
+    `os.system` says `nt` or `posix`, whatever module handed it out. That also covers a
+    bound method of a listed class (`smtplib.SMTP().sendmail`) and a class of a
+    whole-module entry that the table does not name; both are refused. A Python function
+    that claims another name (`functools.wraps`) is judged by the name it claims.
+  - **`os` fails closed.** A function of `os` that is neither listed with an effect nor on
+    the list of functions without effects needs `@sink(dangerous)`.
+  - **Whole-module file entries trust every parameter.** For `shutil.*` and `tempfile.*`
+    the table does not know which parameter of each function is a path, so all of them
+    must be `trusted[...]`. Named functions list their paths (`os.rename`: `src`, `dst`).
+  - **Names of the same kind were added to the rows:** `os.posix_spawn`, `os.posix_spawnp`,
+    `os.fork`, `os.forkpty`; `os.open`, `os.utime`, `os.mkfifo`, `os.mknod`, `os.lchmod`,
+    `os.lchown`, `os.renames`; `os.fchdir`, `os.killpg`, `os.umask`, `sys.settrace`,
+    `sys.setprofile`; `builtins.compile`, `builtins.__import__`, `builtins.breakpoint`;
+    `io.open`, `io.open_code` and the class `io.FileIO` (`io.open` is `open`);
+    `os.read` (its result is file contents); the classes of `pathlib`.
+  - **A result is only asked about when there is one.** A declaration without a return
+    type throws the value away and needs no label.
+  - **Not covered:** `os.environ` (not a function, so it cannot be declared; a wrapper is
+    the developer's claim), and everything the table does not name: `sqlite3`, `zipfile`,
+    `tarfile`, `logging` handlers, `asyncio` subprocesses, `multiprocessing`, and every
+    third-party package.
 
 ## ADR-0076: The audit log writes destinations in full
 

@@ -57,7 +57,7 @@ time stops the program; Portun code cannot catch it.
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
 | I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016` |
-| I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. Portun's own modules are reached only through the definitions that ship with it, which a program may not weaken, and every extern declaration has the parameters of its Python function. | `S010`, `S011`, `S015`, `S017`, `S018` |
+| I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. Portun's own modules are reached only through the definitions that ship with it, which a program may not weaken, and every extern declaration has the parameters of its Python function. A standard library function whose effect is known is declared with at least that effect. | `S010`, `S011`, `S015`, `S017`, `S018`, `S019` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
 | I9 | `portun run` always checks first, and refuses a program with security errors. There is no option to skip the check. | |
@@ -203,6 +203,12 @@ Even inside the model, some things stay the developer's responsibility:
   than the shipped definition is refused (`S017`, [ADR-0073](DECISIONS.md)). And it can
   check the shape of a declaration: before a program starts, the parameters of every extern
   declaration are compared with the Python function (`S018`, [ADR-0074](DECISIONS.md)).
+  And for a list of standard library functions it knows the effect: `subprocess.getoutput`
+  declared without `@sink(dangerous)` is refused, by name in the checker and by the object
+  before a program starts (`S019`, [ADR-0075](DECISIONS.md)). That list catches a mistake
+  and a shortcut; it is not a guarantee. A function of the developer's own that calls
+  `subprocess`, declared without a sink, is accepted, and so is every module the list does
+  not name, including all third-party packages.
   What stays a claim is the meaning: which result is trusted, which parameter is the
   destination, and what the Python code does with its arguments.
 - **An allow list bounds one choice, and the checker is strict about several.** One

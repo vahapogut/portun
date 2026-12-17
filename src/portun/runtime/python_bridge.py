@@ -36,6 +36,7 @@ from pathlib import Path
 from types import BuiltinFunctionType, FrameType, FunctionType, ModuleType, NoneType
 from typing import Any, Final
 
+from portun import effects
 from portun.config import declares_pure
 from portun.declarations import ExternInfo
 from portun.runtime.sandbox import PureWindow, PythonError, WindowViolation, exact_text
@@ -442,10 +443,12 @@ _WRAP: Final = "write a Python function with named parameters that calls it, and
 
 @dataclass(frozen=True, slots=True)
 class Mismatch:
-    """Why an extern declaration does not match its Python function (``S018``)."""
+    """Why an extern declaration does not match its Python function (``S018``), or says
+    less than a standard library function does (``S019``)."""
 
     label: str
     help: list[str]
+    code: str = "S018"
 
 
 def compare_signature(info: ExternInfo, function: Callable[..., Any]) -> Mismatch | list[str]:
@@ -525,6 +528,11 @@ class PythonExterns:
         call = self._cache.get((info.module, info.name))
         if call is None:
             call = self._cache[(info.module, info.name)] = self._load(info.module, info.name)
+        # ADR-0075: the object says what it is, whatever name it was declared under. A
+        # listed function behind a re-export must not start a program with less than its sink.
+        finding = effects.behind(info, call.function)
+        if finding is not None:
+            return Mismatch(finding.label, finding.help, code="S019")
         compared = compare_signature(info, call.function)
         if isinstance(compared, Mismatch):
             return compared

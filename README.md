@@ -139,7 +139,8 @@ prints them: what `read_inbox` returns is `untrusted` and `private`, and the `to
 Portun are loaded, not copied, so they follow the installed version; a project loads its own
 with `use "defs/crm.portun"`.
 
-> `use` is on `main` and not in a release yet. With 0.1.4 from PyPI, the examples in this
+> `use`, and `@source` with both words (`trusted` or `untrusted`, `public` or `private`),
+> are on `main` and not in a release yet. With 0.1.4 from PyPI, the examples in this
 > repository do not parse: run them from a checkout (`pip install -e .`), or read them at the
 > tag `v0.1.4`.
 

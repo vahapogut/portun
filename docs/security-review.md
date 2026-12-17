@@ -229,6 +229,15 @@ checker makes it too
 the shipped definitions are compared with their own Python code
 (`tests/bridge/test_signatures.py::test_every_shipped_definition_matches_its_python_function`).
 
+Added on `main` after this review, for 0.2, and not reviewed again: a
+declaration of a standard library function whose effect is known must say at least that
+effect (`S019`, ADR-0075). The checker compares names
+(`tests/security/test_stdlib_effects.py::test_a_declaration_with_less_is_rejected`), the
+bridge the object behind the declaration
+(`tests/security/test_stdlib_effects.py::test_a_listed_function_under_another_name_does_not_start`).
+It is a list that catches a mistake, not a guarantee; the limit is a test too
+(`tests/security/test_stdlib_effects.py::test_a_wrapper_of_your_own_is_whatever_its_declaration_says`).
+
 ## I7: security errors cannot be caught
 
 *Runtime security violations raise `PortunSecurityError`. Portun code cannot catch it. Fail
@@ -382,11 +391,12 @@ fixed in the next section.
 - **Side channels** (timing, resource use, whether or where a program stops) are out of
   scope; see the [threat model](threat-model.md).
 - **Declarations are trusted.** An `extern` declaration that marks an untrusted source as
-  trusted is believed, as is a malicious extern module. Trust is also the default: a result
-  without `@source(untrusted)` is trusted, and a program that reads a file with
+  trusted is believed, as is a malicious extern module. In 0.1.x trust is also the default: a
+  result without `@source(untrusted)` is trusted. On `main`, for 0.2, every result writes
+  `trusted` or `untrusted` and `public` or `private` (`E216`, ADR-0072); the claim is
+  visible then, and still only a claim. A program that reads a file with
   `read_trusted_text` after writing untrusted text to it is accepted
   (`tests/security/test_stored_data.py::test_the_trusted_read_is_only_as_good_as_the_claim`).
-  ADR-0072 proposes to require the label on every result.
 - **The meaning of a declaration is still a claim.** `S018` compares names, order and
   number of parameters with the Python function. It cannot know which parameter is the
   destination, whether a result is trusted, or what the Python code does with its arguments.
