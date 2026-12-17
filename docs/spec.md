@@ -45,7 +45,8 @@ Names are case-sensitive. Python's hard keywords cannot be used as names:
 
 `record`, `extern` and `test` are **soft keywords**: they start a declaration only at the start
 of a statement, `record` and `extern` when a name follows, `test` when a string follows.
-Elsewhere they are ordinary names, and so is `python`.
+Elsewhere they are ordinary names, and so is `python`. `use` starts a `use` line when a
+string or a name follows it at the start of a statement; elsewhere it is an ordinary name.
 
 ### Literals
 
@@ -266,6 +267,41 @@ extern python "portun.std.files":
 
 A function may have both decorators, each at most once. Anything else is `E212` (decorators) or
 `E213` (sink options, `dest[...]` placement). Sink kinds are explained in [Sinks](#sinks).
+
+**Loading declarations.** A `use` line puts the declarations of another file in its place
+([ADR-0077](DECISIONS.md)):
+
+```portun
+use std.http
+use demo.mail
+```
+
+| Form | Loads |
+|---|---|
+| `use std.<name>` | a definition file that ships with Portun, for a module that acts on the world: `http`, `files`, `shell` |
+| `use demo.<name>` | a shipped definition file of an in-memory demo: `mail`, `issues` |
+| `use "<path>.portun"` | a file of the project |
+
+- `use` lines stand at the top of a file, before every other statement (`E114`). What follows
+  `use` is program text: one plain string, or `std.<name>` / `demo.<name>` (`E111`).
+- `std` and `demo` are read from the installed package and from nowhere else, so they follow
+  the installed version and no file of the project can take their place.
+  `portun explain std.http` prints a definition.
+- A path is relative to the file that contains the `use`, with `/` between folders. It is
+  refused (`E215`) when it is absolute, contains `..`, `\`, `:` or an empty part, does not
+  end in `.portun`, names no file, passes through a symbolic link or a junction, or ends
+  outside the project root: the folder of `portun.toml`, or the folder of the program when
+  there is none.
+- A loaded file holds only `record` and `extern` blocks and comments; a statement, a
+  function, a test or another `use` in it is `E215`.
+- A name that a loaded file declares cannot be declared again, in the program or in another
+  loaded file (`E204`), and a file cannot be loaded twice (`E215`).
+- Every file is read once: the program that runs has the declarations that were checked.
+  A diagnostic in a loaded file shows that file and its line, with a note that names the
+  `use` line. `S017` and `S018` apply to loaded declarations as to written ones.
+- To ask more of a shipped function than its definition does (`allow_untrusted_control`,
+  `require_approval`, `trusted[...]`), a program does not load that module: it writes the
+  block itself, and `S017` compares it with the shipped definition.
 
 **Tests** are described in [Tests](#10-tests).
 
@@ -845,8 +881,8 @@ Portun uses Python in two ways; [`python-bridge.md`](python-bridge.md) has the d
 A Python module is one or the other: if a program imports any pure module, a module in which
 it declares a `@source` or a `@sink` must not be reachable through `[python] pure` (`S015`).
 
-**Portun's own modules.** `defs/` is not loaded: a program copies the declarations it needs.
-For `portun.std.*` and `portun_demo.*` the checker compares each declaration with the shipped
+**Portun's own modules.** A program loads their declarations with `use std.<name>` or
+`use demo.<name>`, or writes them itself. For a written declaration of `portun.std.*` and `portun_demo.*` the checker compares each declaration with the shipped
 one and reports `S017` when the program asks for less ([ADR-0073](DECISIONS.md)): a result
 without the shipped `untrusted` or `private`, a function that is no longer a sink or is one of
 another kind, a missing `require_approval=True`, a parameter without its `trusted[...]` or
@@ -1027,12 +1063,13 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 
 | Command | What it does |
 |---|---|
-| `portun init [dir]` | creates `portun.toml`, `main.portun` and `defs/` (the starter definitions) in `dir` (default: the current directory); nothing is overwritten |
+| `portun init [dir]` | creates `portun.toml` and `main.portun` in `dir` (default: the current directory); nothing is overwritten, and no definitions are copied: the program loads them with `use` |
 | `portun check [paths ...] [--format text\|json]` | checks files, or every `.portun` file under a directory (hidden directories skipped), without running them; with no path, the `[project] entry` of the nearest `portun.toml` |
 | `portun run file [options]` | checks the program and runs it only if the check found no errors (there is no option to skip the check) |
 | `portun test [paths ...]` | checks programs, then runs their `test` blocks; with no path, the current directory is searched |
 | `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
+| `portun explain std.http` | prints a definition that ships with Portun (`std.<name>`, `demo.<name>`), with its labels, as `use` loads it |
 | `portun lsp [--stdio]` | starts the language server on stdin and stdout, its only transport (`--stdio`, which many editors pass, changes nothing; needs the `lsp` extra: `pip install "portun[lsp]"`) |
 | `portun version` | prints the version (also `portun --version`) |
 
@@ -1130,19 +1167,20 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E207`](errors/E207.md) | unknown record field | [`E208`](errors/E208.md) | wrong arguments |
 | [`E209`](errors/E209.md) | name cannot be used as a value | [`E211`](errors/E211.md) | undeclared function |
 | [`E212`](errors/E212.md) | invalid decorator | [`E213`](errors/E213.md) | invalid sink declaration |
-| [`E214`](errors/E214.md) | only allowed in a test | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter |
-| [`S002`](errors/S002.md) | private value reaches a public sink | [`S003`](errors/S003.md) | sink called under untrusted control flow |
-| [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
-| [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
-| [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
-| [`S016`](errors/S016.md) | value assembled from several allow list choices | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun |
-| [`S018`](errors/S018.md) | extern declaration does not match the Python function | [`R301`](errors/R301.md) | missing record field |
-| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
-| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
-| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
-| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
-| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
-| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
-| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
-| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
-| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |
+| [`E214`](errors/E214.md) | only allowed in a test | [`E215`](errors/E215.md) | cannot load declarations |
+| [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter | [`S002`](errors/S002.md) | private value reaches a public sink |
+| [`S003`](errors/S003.md) | sink called under untrusted control flow | [`S010`](errors/S010.md) | undeclared Python module |
+| [`S011`](errors/S011.md) | blocked operation in a pure Python module | [`S012`](errors/S012.md) | allowlist options are not trusted |
+| [`S013`](errors/S013.md) | approval reason is not trusted | [`S014`](errors/S014.md) | program too complex to check |
+| [`S015`](errors/S015.md) | module with sources or sinks declared as pure | [`S016`](errors/S016.md) | value assembled from several allow list choices |
+| [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun | [`S018`](errors/S018.md) | extern declaration does not match the Python function |
+| [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
+| [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
+| [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
+| [`R307`](errors/R307.md) | assertion failed | [`R308`](errors/R308.md) | recursion too deep |
+| [`R309`](errors/R309.md) | invalid value | [`R310`](errors/R310.md) | unknown attribute or method |
+| [`R311`](errors/R311.md) | wrong arguments | [`R312`](errors/R312.md) | cannot modify this value |
+| [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
+| [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
+| [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
+| [`R319`](errors/R319.md) | LLM call failed |  |  |

@@ -1,6 +1,8 @@
-"""``portun init [dir]``: a new project with ``portun.toml``, ``main.portun`` and ``defs/``.
+"""``portun init [dir]``: a new project with ``portun.toml`` and ``main.portun``.
 
-Nothing is overwritten: if any of the three already exists, nothing is created. The starter
+Nothing is overwritten: if either already exists, nothing is created. No definitions are
+copied (ADR-0077): a copy goes stale when the package is upgraded, so the starter program
+loads them with ``use``, and ``portun explain demo.mail`` prints what it loads. The starter
 program passes the checker, runs without a model and has tests, so ``portun check``,
 ``portun run main.portun`` and ``portun test`` all work right away. It shows the basic safe
 pattern: untrusted data reaches a ``dest[...]`` parameter only through ``allowlist.match``.
@@ -14,7 +16,6 @@ from pathlib import Path
 
 from portun import FILE_EXTENSION
 from portun.config import CONFIG_FILE
-from portun.shipped import shipped
 
 ENTRY = f"main{FILE_EXTENSION}"
 
@@ -25,22 +26,11 @@ MAIN = """\
 #   portun run main.portun  run it (the mailbox is an in-memory demo)
 #   portun test             run the tests at the end of this file
 #
-# defs/ has declarations for other effects (http, files, shell, issues): copy what you need.
+# `use` loads declarations: what a function returns and what it may be given.
+#   portun explain demo.mail   prints the ones loaded here
+#   use std.http, std.files, std.shell   the web, files and commands (portun explain std.http)
 
-record Email:
-    sender: str
-    subject: str
-    body: str
-
-extern python "portun_demo.mail":
-    @source(untrusted, private)
-    def read_inbox(limit: int) -> list[Email]
-
-    @source(private)
-    def my_contacts() -> list[str]
-
-    @sink(external, allow_untrusted_control=True)
-    def send_email(to: dest[str], subject: str, body: str) -> None
+use demo.mail
 
 def reply_to_contacts() -> int:
     contacts = my_contacts()
@@ -74,8 +64,6 @@ class InitError(Exception):
 @dataclass(frozen=True, slots=True)
 class Created:
     files: list[Path]
-    defs: Path
-    defs_count: int
 
 
 def config_text(name: str) -> str:
@@ -102,25 +90,15 @@ def init_project(directory: Path) -> Created:
     """Create the project in ``directory`` (made if missing). Raises :class:`InitError`."""
     if directory.exists() and not directory.is_dir():
         raise InitError(f"'{directory.as_posix()}' is not a directory")
-    defs_source = shipped("defs")
-    if defs_source is None or not defs_source.is_dir():
-        raise InitError("the starter definitions are not installed")
-    starters = sorted(
-        (item for item in defs_source.iterdir() if item.name.endswith(FILE_EXTENSION)),
-        key=lambda item: item.name,
-    )
-    config, entry, defs = directory / CONFIG_FILE, directory / ENTRY, directory / "defs"
-    for path in (config, entry, defs):
+    config, entry = directory / CONFIG_FILE, directory / ENTRY
+    for path in (config, entry):
         if path.exists():
             raise InitError(f"'{_shown(path)}' already exists; nothing was created")
     name = directory.resolve().name
     directory.mkdir(parents=True, exist_ok=True)
     config.write_text(config_text(name), encoding="utf-8", newline="\n")
     entry.write_text(MAIN, encoding="utf-8", newline="\n")
-    defs.mkdir()
-    for item in starters:
-        (defs / item.name).write_bytes(item.read_bytes())
-    return Created(files=[config, entry], defs=defs, defs_count=len(starters))
+    return Created(files=[config, entry])
 
 
 def _shown(path: Path) -> str:

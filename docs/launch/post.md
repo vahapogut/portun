@@ -39,29 +39,24 @@ replies to whoever the model found in an email:
 
 ```text
 error[S001]: untrusted value reaches a trusted parameter
-  --> examples/invoice_agent/naive.portun:28:20
+  --> examples/invoice_agent/naive.portun:15:20
    |
-28 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+15 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
    |                    ^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
    |
-   = flow: read_inbox() [untrusted] (line 22) -> email (line 22) -> llm.extract(...) (line 23) -> req.sender
+   = flow: read_inbox() [untrusted] (line 9) -> email (line 9) -> llm.extract(...) (line 10) -> req.sender
    = help: check it against a trusted list:  allowlist.match(req.sender, contacts)
    = help: or ask a person:                  human.approve(req.sender, reason="...")
 ```
 
-The message names the path the data took and the two ways to fix it. The fixed agent, with
-its declarations:
+The message names the path the data took and the two ways to fix it. The fixed agent:
 
 ```python
-extern python "portun_demo.mail":
-    @source(untrusted, private)
-    def read_inbox(limit: int) -> list[Email]
+use demo.mail      # read_inbox(): untrusted, private.  send_email(to: dest[str], ...): a sink
 
-    @source(private)
-    def my_contacts() -> list[str]
-
-    @sink(external, allow_untrusted_control=True)
-    def send_email(to: dest[str], subject: str, body: str) -> None
+record InvoiceRequest:
+    sender: str
+    invoice_id: str
 
 def handle_invoices():
     contacts = my_contacts()
@@ -73,6 +68,10 @@ def handle_invoices():
             continue
         send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
 ```
+
+`use demo.mail` loads the declarations of the demo mailbox: what `read_inbox` returns is
+`untrusted` and `private`, and the `to` of `send_email` is a `dest[str]`, which only takes a
+trusted value. `portun explain demo.mail` prints them.
 
 The model may still be fooled. That is the assumption, not the failure case. Run this agent
 with a fake model that obeys the attacker in every answer, and nothing is sent:

@@ -8,23 +8,14 @@
 # refuses the program, and nothing is fetched. naive.expected has the errors: at each of
 # the two places, the URL is untrusted (S001) and so is the decision to fetch at all (S003).
 
+use std.http
+use std.files
+
 record PageNotes:
     title: str
     summary: str
     key_points: list[str]
     links: list[str]
-
-extern python "portun.std.http":
-    @source(untrusted)
-    @sink(external)
-    def fetch(url: dest[str]) -> str
-
-extern python "portun.std.files":
-    @source(untrusted, private)
-    def read_text(path: trusted[str]) -> str
-
-    @sink(local)
-    def write_text(path: trusted[str], text: str) -> None
 
 SOURCES = [
     "https://simonwillison.net/2023/Apr/25/dual-llm-pattern/",

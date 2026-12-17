@@ -193,7 +193,7 @@ class _DeclarationChecker:
     def __init__(self, source: Source) -> None:
         self.source = source
         self.decls = Declarations()
-        self._record_lines: dict[str, int] = {}
+        self._record_spans: dict[str, Span] = {}
         self._rebound: set[str] = set()
         self._test_depth = 0
         """How many ``test`` bodies enclose the code being checked (0 or 1)."""
@@ -205,9 +205,16 @@ class _DeclarationChecker:
             )
         )
 
+    def _where(self, first: Span, second: Span) -> str:
+        """Where the first of two declarations is; with its file if that is another one
+        (a loaded file, ADR-0077)."""
+        if first.file == second.file:
+            return f"on line {first.line}"
+        return f"in {first.file or self.source.path} on line {first.line}"
+
     def _text(self, node: A.Node) -> str:
         span = node.span
-        line = self.source.line_text(span.line)
+        line = self.source.of(span).line_text(span.line)
         end = span.end_col if span.end_line == span.line else len(line) + 1
         return line[span.col - 1 : end - 1]
 
@@ -237,9 +244,9 @@ class _DeclarationChecker:
             )
             return
         if node.name in self.decls.records:
-            line = self._record_lines[node.name]
+            where = self._where(self._record_spans[node.name], node.name_span)
             self._report(
-                "E204", f"record '{node.name}' is already declared on line {line}", node.name_span
+                "E204", f"record '{node.name}' is already declared {where}", node.name_span
             )
             return
         info = RecordInfo(node.name, node)
@@ -256,7 +263,7 @@ class _DeclarationChecker:
                 annotation, private = annotation.args[0], True
             info.fields[fld.name] = FieldInfo(fld.name, annotation, private, fld.span)
         self.decls.records[node.name] = info
-        self._record_lines[node.name] = node.name_span.line
+        self._record_spans[node.name] = node.name_span
 
     def _collect_extern(self, module: str, fn: A.ExternFunc) -> None:
         if fn.name in _RESERVED_FOR_DECLARATIONS:
@@ -267,16 +274,16 @@ class _DeclarationChecker:
             )
             return
         if fn.name in self.decls.records:
-            line = self._record_lines[fn.name]
+            where = self._where(self._record_spans[fn.name], fn.name_span)
             self._report(
-                "E204", f"'{fn.name}' is already declared as a record on line {line}", fn.name_span
+                "E204", f"'{fn.name}' is already declared as a record {where}", fn.name_span
             )
             return
         if fn.name in self.decls.externs:
-            line = self.decls.externs[fn.name].node.name_span.line
+            where = self._where(self.decls.externs[fn.name].node.name_span, fn.name_span)
             self._report(
                 "E204",
-                f"extern function '{fn.name}' is already declared on line {line}",
+                f"extern function '{fn.name}' is already declared {where}",
                 fn.name_span,
             )
             return

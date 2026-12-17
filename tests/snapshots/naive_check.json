@@ -4,34 +4,34 @@
     "severity": "error",
     "message": "untrusted value reaches a trusted parameter",
     "file": "examples/invoice_agent/naive.portun",
-    "line": 28,
+    "line": 15,
     "col": 20,
-    "end_line": 28,
+    "end_line": 15,
     "end_col": 30,
     "label": "parameter `to: dest[str]` requires a trusted value",
     "flow": [
       {
         "expr": "read_inbox()",
         "file": "examples/invoice_agent/naive.portun",
-        "line": 22,
+        "line": 9,
         "label": "untrusted, private"
       },
       {
         "expr": "email",
         "file": "examples/invoice_agent/naive.portun",
-        "line": 22,
+        "line": 9,
         "label": "untrusted, private"
       },
       {
         "expr": "llm.extract(...)",
         "file": "examples/invoice_agent/naive.portun",
-        "line": 23,
+        "line": 10,
         "label": "untrusted, private"
       },
       {
         "expr": "req.sender",
         "file": "examples/invoice_agent/naive.portun",
-        "line": 28,
+        "line": 15,
         "label": "untrusted, private"
       }
     ],

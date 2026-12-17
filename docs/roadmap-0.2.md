@@ -4,7 +4,8 @@
 goes out before Portun is announced, and 0.2, which may break existing programs.
 
 **Where it stands.** The maintainer chose A1, A2 and A3, and 0.1.4 was released with them
-on 17 December 2026. Nothing of Part B is implemented. The maintainer's answers to the questions at the end are written into the
+on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)) is on
+`main` and not released; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
 items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
@@ -87,7 +88,7 @@ Seven separate items; each can be taken or left.
 
 | Item | Goal | Acceptance tests | Breaks programs | Size | Depends on |
 |---|---|---|---|---|---|
-| **B1a. Load declarations** (entry 3) | A program names a file of declarations instead of copying them. | `use "defs/http.portun"` gives the same checker result as the pasted text; `S017` and `S018` still apply to what is loaded; a file outside the project is refused; a test that a loaded file cannot contain statements. | No | M | Nothing. B2, B3 and B5 become much easier with it. |
+| **B1a. Load declarations** (entry 3). **On `main`.** | A program names a file of declarations instead of copying them. | `use "defs/http.portun"` gives the same checker result as the pasted text; `S017` and `S018` still apply to what is loaded; a file outside the project is refused; a test that a loaded file cannot contain statements. | No | M | Nothing. B2, B3 and B5 become much easier with it. |
 | **B1b. Matching a list** (entries 1, 14) | Acting on the items of an untrusted list that are in an allow list is one call. | `allowlist.filter(values, options, limit=3)` returns only options, at most `limit`, without repeats; the research agent's loop is written with it and is accepted without `allow_untrusted_control`; one audit entry per call; a value joined from several results is still refused (`S016`). | No | M | An ADR with the conditions below. |
 | **B1c. Scripted externs in tests** (entry 2) | A test block can replace an extern function, as `llm.script` replaces the model. | A test block runs `research()` with a scripted `fetch` and no network; the script is only available inside `test` blocks; `portun run` never uses one. | No | M | Nothing. |
 | **B1d. Values for a program** (entry 4) | A program gets its file names from trusted configuration, and can be run from any folder. | A `[vars]` table in `portun.toml` is readable as trusted values; values from the command line are possible only for names the table declares; running the example from the repository root works. | No, if paths stay relative to the current folder by default. | M | Nothing. |
@@ -120,7 +121,7 @@ design as well: an ADR in 0.2, an implementation later.
   `trusted` or `untrusted`.
 - **Acceptance tests:**
   - programs that must be rejected: a result without `@source`, with `@source(private)`
-    alone, and a sink that returns a value without a label, each with `E215` and its exact
+    alone, and a sink that returns a value without a label, each with `E216` and its exact
     text;
   - programs that must be accepted: `@source(trusted)`, `@source(trusted, private)`,
     `@source(untrusted)`, and functions that return `None`;

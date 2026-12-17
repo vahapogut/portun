@@ -26,24 +26,11 @@ trusted place, pass it through a **declassifier**: `allowlist.match` or `human.a
 ## 2. A complete program
 
 ```portun
-record Email:
-    sender: str
-    subject: str
-    body: str
+use demo.mail      # the demo mailbox: read_inbox, my_contacts, send_email
 
 record InvoiceRequest:
     sender: str
     invoice_id: str
-
-extern python "portun_demo.mail":
-    @source(untrusted, private)
-    def read_inbox(limit: int) -> list[Email]
-
-    @source(private)
-    def my_contacts() -> list[str]
-
-    @sink(external, allow_untrusted_control=True)
-    def send_email(to: dest[str], subject: str, body: str) -> None
 
 def handle_invoices():
     contacts = my_contacts()
@@ -143,29 +130,38 @@ them: `rows[0].append(0)`.
 
 ## 5. Declaring the outside world
 
-All effects go through functions declared in `extern python "module":` blocks. The module is
-ordinary Python; the declaration tells Portun what its functions do. Every parameter needs a
-type.
+All effects go through declared functions. A declaration tells Portun what a Python function
+returns and what it may be given. `use` loads declarations, at the top of the file:
 
 ```portun
-record Issue:
-    id: int
-    title: str
-    body: str
+use std.http               # fetch, post
+use std.files              # read_text, read_trusted_text, write_text
+use demo.issues            # list_issues, post_comment (an in-memory demo, like demo.mail)
+```
 
-extern python "portun_demo.issues":
+- `std` (`http`, `files`, `shell`) and `demo` (`mail`, `issues`) ship with Portun and follow
+  the installed version. `portun explain std.http` prints a definition with its labels.
+- `use "defs/crm.portun"` loads a file of your project: a plain string, relative to the
+  file, inside the project, no `..`. Such a file holds only `record` and `extern` blocks.
+- A loaded name cannot be declared again (`E204`). Problems with loading are `E215`.
+
+For your own Python module, write the block (in the program or in a loaded file). Every
+parameter needs a type:
+
+```portun
+record Customer:
+    name: str
+    email: str
+
+extern python "crm":
     @source(untrusted)
-    def list_issues() -> list[Issue]
+    def customers() -> list[Customer]
 
-    @sink(public)
-    def post_comment(issue_id: trusted[int], text: str) -> None
-
-extern python "portun.std.files":
     @source(untrusted, private)
-    def read_text(path: trusted[str]) -> str
+    def read_note(path: trusted[str]) -> str
 
-    @sink(local)
-    def write_text(path: trusted[str], text: str) -> None
+    @sink(external)
+    def notify(to: dest[str], text: str) -> None
 ```
 
 - Without `untrusted`, a result is trusted: a claim that only you decide what the function
@@ -189,10 +185,10 @@ extern python "portun.std.files":
 - Every call to a `dangerous` sink, or to one declared with `require_approval=True`, asks a
   person first and shows the arguments; a denial stops the program (`R314`).
 
-The repository's `defs/` folder has ready declarations: `http.portun` (`fetch`, `post`),
-`files.portun`, `shell.portun` (`run`, dangerous), `mail.portun`, `issues.portun`. Copy what
-you need into your program, unchanged: for these modules a declaration that drops a label, a
-sink, a qualifier or a parameter is `S017`. Adding one is fine.
+To ask more of a shipped function than its definition does (`allow_untrusted_control=True`
+on its sink, `trusted[...]` on a parameter), do not `use` that module: write its block
+yourself, copied from `portun explain`. `S017` compares it: adding is fine, dropping a
+label, a sink, a qualifier or a parameter is an error.
 
 ## 6. How labels flow
 
@@ -340,7 +336,7 @@ A test runs exactly the program the checker accepted, so a test can never pass a
 ## 12. Commands
 
 ```bash
-portun init my-agent           # portun.toml, main.portun, defs/
+portun init my-agent           # portun.toml, main.portun
 portun check                   # the entry file named in portun.toml
 portun check .                 # all .portun files below the current folder
 portun check main.portun --format json
@@ -349,6 +345,7 @@ portun run main.portun --llm-fixture fixture.json --approvals deny
 portun test                    # run every test block
 portun fmt                     # format every .portun file (--check: only report)
 portun explain S001            # the page for an error code, with the fix
+portun explain std.http        # a shipped definition, as `use std.http` loads it
 ```
 
 Exit codes: `0` ok, `1` problems found, `2` usage error.
@@ -358,10 +355,7 @@ Exit codes: `0` ok, `1` problems found, `2` usage error.
 Errors look like this. Read the caret, the `flow:` path and the `help:` lines:
 
 ```portun
-extern python "portun.std.http":
-    @source(untrusted)
-    @sink(external)
-    def fetch(url: dest[str]) -> str
+use std.http
 
 page = fetch("https://example.com/news")
 next_url = llm.ask(f"Which link should I read next? {page}")
@@ -370,12 +364,12 @@ fetch(next_url)
 
 ```error
 error[S001]: untrusted value reaches a trusted parameter
- --> example.portun:8:7
+ --> example.portun:5:7
   |
-8 | fetch(next_url)
+5 | fetch(next_url)
   |       ^^^^^^^^ parameter `url: dest[str]` requires a trusted value
   |
-  = flow: fetch() [untrusted] (line 6) -> page (line 6) -> llm.ask(...) (line 7) -> next_url
+  = flow: fetch() [untrusted] (line 3) -> page (line 3) -> llm.ask(...) (line 4) -> next_url
   = help: check it against a trusted list:  allowlist.match(next_url, <trusted list>)
   = help: or ask a person:                  human.approve(next_url, reason="...")
 ```
@@ -383,10 +377,7 @@ error[S001]: untrusted value reaches a trusted parameter
 The fix keeps the model's choice but lets only known URLs through:
 
 ```portun
-extern python "portun.std.http":
-    @source(untrusted)
-    @sink(external)
-    def fetch(url: dest[str]) -> str
+use std.http
 
 SOURCES = ["https://example.com/news", "https://example.com/blog"]
 page = fetch(SOURCES[0])
@@ -410,7 +401,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |
 | `S015` | a module has sources or sinks and is also in `[python] pure`: take it off the list, or split it |
 | `S016` | match the whole value against a list of whole values; compute from one match in the sink call itself |
-| `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than `defs/`: copy the shipped definition |
+| `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than the shipped one: load it with `use`, or copy it from `portun explain std.http` |
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
@@ -432,17 +423,7 @@ declarations are the security policy.
 Untrusted data in content is fine; only targets, commands and decisions need care.
 
 ```portun
-record Email:
-    sender: str
-    subject: str
-    body: str
-
-extern python "portun_demo.mail":
-    @source(untrusted, private)
-    def read_inbox(limit: int) -> list[Email]
-
-    @sink(external)
-    def send_email(to: dest[str], subject: str, body: str) -> None
+use demo.mail
 
 digest = ""
 count = 0

@@ -138,3 +138,13 @@ def test_the_extension_ships_the_project_license():
     # The Marketplace shows the license file packaged with the extension.
     assert MANIFEST["license"] == "Apache-2.0"
     assert (EXTENSION / "LICENSE").read_bytes() == (EXTENSION.parents[1] / "LICENSE").read_bytes()
+
+
+def test_a_use_line_is_highlighted():
+    rule = GRAMMAR["repository"]["use-line"]
+    pattern = re.compile(rule["match"])
+    for line in ("use std.http", "use demo.mail", 'use "defs/crm.portun"'):
+        assert pattern.match(line), line
+    for line in ("use = 3", "use.append(1)", "print(use)", "    use std.http"):
+        assert not pattern.match(line), line
+    assert {"include": "#use-line"} in GRAMMAR["patterns"]

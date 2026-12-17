@@ -95,7 +95,7 @@ def conflicts(
     """Every ``S017`` of the extern blocks of ``module``. ``shipped`` is ``None`` when the
     definitions cannot be found."""
     found: list[Diagnostic] = []
-    invalid = {diagnostic.span.line for diagnostic in declarations.diagnostics}
+    invalid = {(d.span.file, d.span.line) for d in declarations.diagnostics}
 
     def report(message: str, span: Span, label: str, help: list[str]) -> None:
         found.append(
@@ -149,7 +149,7 @@ def conflicts(
             if mine is None or mine.node is not function:
                 continue  # not collected: another error says why (E204, E205)
             lines = range(function.span.line, function.span.end_line + 1)
-            if any(line in invalid for line in lines):
+            if any((function.span.file, line) in invalid for line in lines):
                 continue  # one error at a time: the declaration is refused as it is (E2xx)
             differences = _differences(mine, reference)
             if differences:

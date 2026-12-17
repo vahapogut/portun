@@ -23,6 +23,7 @@ import pytest
 from portun.cli import EXIT_OK, main
 from portun.declarations import ExternInfo, check_declarations
 from portun.driver import check_source
+from portun.loading import read_program
 from portun.parser import parse
 from portun.source import Source
 
@@ -145,11 +146,30 @@ def test_a_trusted_read_is_announced_by_its_name_and_a_comment():
     assert "never" in comment.lower()
 
 
-def test_portun_init_writes_the_same_labels(tmp_path, monkeypatch, capsys):
+def test_portun_init_loads_the_shipped_labels(tmp_path, monkeypatch, capsys):
+    """`portun init` used to copy the definitions, and a copy goes stale. The starter program
+    loads them now (ADR-0077), so what it is checked against is what the package holds."""
     monkeypatch.chdir(tmp_path)
     assert main(["init", "agent"]) == EXIT_OK
     capsys.readouterr()
-    assert by_function(shipped_rows(tmp_path / "agent" / "defs")) == by_function(TABLE)
+    assert not (tmp_path / "agent" / "defs").exists()
+    result = check_source(read_program(tmp_path / "agent" / "main.portun"))
+    assert result.diagnostics == []
+    assert result.declarations is not None
+    loaded = [describe("mail", info) for info in result.declarations.externs.values()]
+    mail = {key: row for key, row in by_function(TABLE).items() if row.file == "mail"}
+    assert by_function(loaded) == mail
+
+
+@pytest.mark.parametrize("name", ["std.files", "std.http", "std.shell", "demo.issues", "demo.mail"])
+def test_what_use_loads_has_the_labels_of_the_table(name):
+    result = check_source(Source(f"use {name}\n"))
+    assert result.diagnostics == []
+    assert result.declarations is not None
+    stem = name.split(".")[1]
+    loaded = [describe(stem, info) for info in result.declarations.externs.values()]
+    expected = {key: row for key, row in by_function(TABLE).items() if row.file == stem}
+    assert by_function(loaded) == expected
 
 
 # --------------------------------------------------------------------------- the repository

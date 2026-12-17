@@ -51,6 +51,7 @@ ERROR_CODES: dict[str, str] = {
     "E212": "invalid decorator",
     "E213": "invalid sink declaration",
     "E214": "only allowed in a test",
+    "E215": "cannot load declarations",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",
@@ -123,6 +124,9 @@ class Diagnostic:
     def __post_init__(self) -> None:
         if self.code not in ERROR_CODES:
             raise ValueError(f"unknown diagnostic code: {self.code}")
+        if self.span.file is not None:
+            # The problem is in a loaded file (ADR-0077): show that file, not the program.
+            self.file = self.span.file
 
 
 _ASSERT_HELP = (
@@ -195,6 +199,8 @@ def render_text(diag: Diagnostic, source: Source | None) -> str:
         f"{diag.severity}[{diag.code}]: {diag.message}",
         f"{pad}--> {diag.file}:{span.line}:{span.col}",
     ]
+    if source is not None and diag.file != source.path:
+        source = source.loaded.get(diag.file, source)
     if source is not None and 1 <= span.line <= source.line_count:
         text = source.line_text(span.line).replace("\t", " ")
         single_line = span.end_line == span.line

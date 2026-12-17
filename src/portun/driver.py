@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import TextIO
 
 from portun import ast as A
-from portun import owndefs
+from portun import loading, owndefs
 from portun.checker import analyze_labels
 from portun.declarations import Declarations, check_declarations
 from portun.diagnostics import Diagnostic, Severity
@@ -111,6 +111,11 @@ def check_source(
         module = parse(source)
     except PortunSyntaxError as error:
         return CheckResult(source, None, None, [error.diagnostic])
+    # ADR-0077: `use` lines become the declarations they name before anything is checked.
+    # A program whose declarations could not all be loaded is not checked further or run.
+    unloaded = loading.load(module, source)
+    if unloaded:
+        return CheckResult(source, None, None, unloaded)
     program, blocks, diagnostics = split_tests(module, source)
     main = check_program(program, source, pure_modules, ordered_llm, ordered_human)
     found = {_key(d): d for d in (*diagnostics, *main.diagnostics)}
@@ -121,7 +126,10 @@ def check_source(
             if _key(diag) not in found:
                 found[_key(diag)] = _in_test(diag, block)
         tests.append(TestCase(block.name, block.span, checked))
-    ordered = sorted(found.values(), key=lambda d: (d.span.line, d.span.col))
+    ordered = sorted(
+        loading.annotate(list(found.values()), source),
+        key=lambda d: (d.file != source.path, d.file, d.span.line, d.span.col),
+    )
     return CheckResult(
         source,
         main.module,
@@ -201,6 +209,7 @@ def run_source(
             handle_label=check.handle_label,
         )
     except STOPPING_ERRORS as error:
+        loading.annotate([error.diagnostic], source)
         return RunResult(
             check, executed=True, diagnostics=[*check.diagnostics, error.diagnostic], error=error
         )

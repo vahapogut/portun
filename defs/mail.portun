@@ -1,4 +1,4 @@
-# The demo mailbox (SPEC §8.4): an in-memory inbox, and an outbox nothing leaves.
+# The demo mailbox: an in-memory inbox, and an outbox nothing leaves.
 
 record Email:
     sender: str

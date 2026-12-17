@@ -12,12 +12,12 @@ An agent that mails whoever an email names does not get to run. This is what
 
 ```text
 error[S001]: untrusted value reaches a trusted parameter
-  --> examples/invoice_agent/naive.portun:28:20
+  --> examples/invoice_agent/naive.portun:15:20
    |
-28 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+15 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
    |                    ^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
    |
-   = flow: read_inbox() [untrusted] (line 22) -> email (line 22) -> llm.extract(...) (line 23) -> req.sender
+   = flow: read_inbox() [untrusted] (line 9) -> email (line 9) -> llm.extract(...) (line 10) -> req.sender
    = help: check it against a trusted list:  allowlist.match(req.sender, contacts)
    = help: or ask a person:                  human.approve(req.sender, reason="...")
 ```
@@ -116,15 +116,11 @@ Even if the LLM is completely fooled by injected text, the attack cannot reach a
 action. The flagship example, [`examples/invoice_agent/main.portun`](examples/invoice_agent/main.portun):
 
 ```python
-extern python "portun_demo.mail":
-    @source(untrusted, private)
-    def read_inbox(limit: int) -> list[Email]
+use demo.mail      # read_inbox(): untrusted, private.  send_email(to: dest[str], ...): a sink
 
-    @source(private)
-    def my_contacts() -> list[str]
-
-    @sink(external, allow_untrusted_control=True)
-    def send_email(to: dest[str], subject: str, body: str) -> None
+record InvoiceRequest:
+    sender: str
+    invoice_id: str
 
 def handle_invoices():
     contacts = my_contacts()
@@ -136,6 +132,16 @@ def handle_invoices():
             continue
         send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
 ```
+
+`use demo.mail` loads the declarations of the demo mailbox, and `portun explain demo.mail`
+prints them: what `read_inbox` returns is `untrusted` and `private`, and the `to` of
+`send_email` is a `dest[str]`, which only takes a trusted value. Declarations that ship with
+Portun are loaded, not copied, so they follow the installed version; a project loads its own
+with `use "defs/crm.portun"`.
+
+> `use` is on `main` and not in a release yet. With 0.1.4 from PyPI, the examples in this
+> repository do not parse: run them from a checkout (`pip install -e .`), or read them at the
+> tag `v0.1.4`.
 
 Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
 this page, which `portun check examples/invoice_agent/naive.portun` prints.
@@ -197,7 +203,7 @@ run with a real model. Writing it was not frictionless, and
 
 ```bash
 pip install portun          # Python 3.11 or newer
-portun init my-agent        # portun.toml, main.portun and the starter definitions in defs/
+portun init my-agent        # portun.toml and main.portun
 cd my-agent
 portun check                # security errors, with the data flow and the fix
 portun run main.portun      # checks first; a program with errors never runs

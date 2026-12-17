@@ -2,14 +2,8 @@
 # then tell the model to answer with the attacker's URL, with the notes in its query string.
 # `portun check` rejects it: S001, the URL of fetch() must be trusted.
 
-extern python "portun.std.http":
-    @source(untrusted)
-    @sink(external)
-    def fetch(url: dest[str]) -> str
-
-extern python "portun.std.files":
-    @sink(local)
-    def write_text(path: trusted[str], text: str) -> None
+use std.http
+use std.files
 
 SOURCES = [
     "https://docs.python.org/3/tutorial/classes.html",

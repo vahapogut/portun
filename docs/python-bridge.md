@@ -208,9 +208,12 @@ starts with the first import, so module state lasts for one run (one test, with
 
 ## Starter definitions
 
-`defs/` holds declarations for common effects, backed by modules in `portun.std` and
-`portun_demo`. Copy what a program needs into it. `portun init` puts all of them into a new
-project.
+Portun ships declarations for common effects, backed by modules in `portun.std` and
+`portun_demo`. A program loads them: `use std.http`, `use std.files`, `use std.shell`,
+`use demo.mail`, `use demo.issues`. They are read from the installed package, so an upgrade
+changes what every program is checked against, and `portun explain std.http` prints one. A
+project keeps its own declarations in a file and loads it with `use "defs/crm.portun"`
+([ADR-0077](DECISIONS.md)).
 
 | File | Function | Result | Why |
 |---|---|---|---|
@@ -226,7 +229,8 @@ project.
 | `issues.portun` | `list_issues()` | untrusted, public | anyone can open an issue |
 | | `post_comment(issue_id: trusted[int], text)` | none (`public` sink) | an in-memory demo tracker |
 
-`defs/` is not loaded: the copy in the program is what counts. So the checker compares every
+A program may also write the block of one of these modules itself, for example to add
+`allow_untrusted_control=True` to a sink. The checker compares every written
 declaration of these modules with the shipped one and reports `S017` when the program asks
 for less: a missing `untrusted` or `private`, a sink that is gone or of another kind, a
 missing `trusted[...]` or `dest[...]`, parameters with other names or in another order, or a

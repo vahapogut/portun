@@ -13,6 +13,9 @@
 #
 # sources.txt is read with `read_trusted_text`: a claim that only you write that file.
 
+use std.http
+use std.files
+
 import re
 
 record PageNotes:
@@ -20,21 +23,6 @@ record PageNotes:
     summary: str
     key_points: list[str]
     links: list[str]
-
-extern python "portun.std.http":
-    @source(untrusted)
-    @sink(external)
-    def fetch(url: dest[str]) -> str
-
-extern python "portun.std.files":
-    @source(untrusted, private)
-    def read_text(path: trusted[str]) -> str
-
-    @source(private)
-    def read_trusted_text(path: trusted[str]) -> str
-
-    @sink(local)
-    def write_text(path: trusted[str], text: str) -> None
 
 # This agent's own Python module (notes_store.py, next to this file).
 extern python "notes_store":

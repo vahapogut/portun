@@ -5,16 +5,10 @@
 # what the notes say, but not where a request goes or which file is written.
 #
 # The saved notes are as untrusted as the pages: a program that reads them back must declare
-# `read_text` with `@source(untrusted, private)`, as defs/files.portun does.
+# `read_text` with `@source(untrusted, private)`, as `use std.files` does.
 
-extern python "portun.std.http":
-    @source(untrusted)
-    @sink(external)
-    def fetch(url: dest[str]) -> str
-
-extern python "portun.std.files":
-    @sink(local)
-    def write_text(path: trusted[str], text: str) -> None
+use std.http
+use std.files
 
 SOURCES = [
     "https://docs.python.org/3/tutorial/classes.html",

@@ -1,26 +1,24 @@
-"""`portun init [dir]` creates portun.toml, main.portun and defs/ (SPEC §10.1, Phase 6)."""
+"""`portun init [dir]` creates portun.toml and main.portun (SPEC §10.1, Phase 6).
+
+It copies no definitions (ADR-0077): the starter program loads them with ``use``, so they
+follow the installed package."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 from portun.cli import EXIT_FAILURE, EXIT_OK, main
 from portun.config import load_config
 from portun.init import config_text
-
-ROOT = Path(__file__).resolve().parent.parent
-STARTER_DEFS = sorted(p.name for p in (ROOT / "defs").glob("*.portun"))
 
 
 def test_init_creates_a_project(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["init", "my-agent"]) == EXIT_OK
     project = tmp_path / "my-agent"
-    assert sorted(p.name for p in project.iterdir()) == ["defs", "main.portun", "portun.toml"]
-    assert sorted(p.name for p in (project / "defs").iterdir()) == STARTER_DEFS
-    for name in STARTER_DEFS:
-        shipped = (ROOT / "defs" / name).read_bytes()
-        assert (project / "defs" / name).read_bytes() == shipped
+    assert sorted(p.name for p in project.iterdir()) == ["main.portun", "portun.toml"]
+    text = (project / "main.portun").read_text(encoding="utf-8")
+    assert "\nuse demo.mail\n" in text
+    assert "extern python" not in text, "nothing is copied: the definitions are loaded"
+    assert "portun explain demo.mail" in text
     config = load_config(project / "portun.toml")
     assert config.project.name == "my-agent"
     assert config.project.entry == "main.portun"
@@ -29,13 +27,13 @@ def test_init_creates_a_project(tmp_path, capsys, monkeypatch):
     assert out == (
         "created my-agent/portun.toml\n"
         "created my-agent/main.portun\n"
-        f"created my-agent/defs/ ({len(STARTER_DEFS)} starter definitions)\n"
         "\n"
         "next steps:\n"
         "  cd my-agent\n"
         "  portun check\n"
         "  portun run main.portun\n"
         "  portun test\n"
+        "  portun explain demo.mail   the definitions main.portun loads\n"
     )
 
 
@@ -63,7 +61,7 @@ def test_init_without_a_directory_uses_the_current_one(tmp_path, capsys, monkeyp
     assert main(["init"]) == EXIT_OK
     assert load_config(project / "portun.toml").project.name == "here"
     out = capsys.readouterr().out
-    assert out.startswith("created portun.toml\ncreated main.portun\ncreated defs/ (")
+    assert out.startswith("created portun.toml\ncreated main.portun\n\nnext steps:\n")
     assert "  cd " not in out
 
 
@@ -79,11 +77,12 @@ def test_init_never_overwrites_anything(tmp_path, capsys, monkeypatch):
 
 
 def test_an_existing_defs_folder_is_not_touched(tmp_path, capsys, monkeypatch):
+    """init no longer writes definitions, so a folder of the project's own is left alone."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "defs").mkdir()
-    assert main(["init"]) == EXIT_FAILURE
-    assert capsys.readouterr().err == "error: 'defs' already exists; nothing was created\n"
-    assert list((tmp_path / "defs").iterdir()) == []
+    (tmp_path / "defs" / "crm.portun").write_text("record C:\n    id: int\n", encoding="utf-8")
+    assert main(["init"]) == EXIT_OK
+    assert [p.name for p in (tmp_path / "defs").iterdir()] == ["crm.portun"]
 
 
 def test_a_project_name_is_written_as_a_toml_string(tmp_path, monkeypatch):

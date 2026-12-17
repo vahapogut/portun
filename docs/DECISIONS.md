@@ -1642,3 +1642,66 @@ never made here: they go to the maintainers first.
   full value next to the preview (proves equality, does not tell a reader where the data
   went); a flag to turn it on (the log would be useless in the runs where nobody thought of
   the flag).
+
+## ADR-0077: Loading declarations with `use`
+
+- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Context:** declarations were copied into every program. A copy goes stale when the
+  package is upgraded: that is how programs kept the weak `read_text` of 0.1.1
+  (GHSA-9476-pw48-2w23), and `S017` only finds it afterwards. Every project also repeated
+  the same blocks, and `portun init` made five more copies.
+- **Decision.**
+  - `use std.<name>` and `use demo.<name>` load a definition file that ships with Portun;
+    `use "<path>.portun"` loads a file of the project. `std` is for modules that act on the
+    world (`http`, `files`, `shell`), `demo` for the in-memory mailbox and issue tracker
+    (`mail`, `issues`): `std.mail` would read as if it sent real mail.
+  - `use` is a contextual word. `use "x"` and `use x` were syntax errors, so no program that
+    parsed before changes its meaning, and `use` stays a valid name.
+  - `use` lines stand at the top of a file, before every other statement.
+  - **`std` and `demo` are read from the installed package and from nowhere else.** No file
+    of the project is ever looked at for them, whatever it is called, and an upgrade of the
+    package changes what every program is checked against.
+  - **A path is program text:** one plain string, never an f-string, a name or an
+    expression. It is relative to the file that contains the `use`. It is refused when it
+    is absolute, has a drive or another `:`, a `\`, a `..`, an empty part or a `.`, does not
+    end in `.portun`, names no file, passes through a symbolic link or a junction, or ends
+    outside the project root (the folder of `portun.toml`; the folder of the program
+    without one). The last check cannot fail while the others hold; it is there in case
+    one of them does not.
+  - **A loaded file only declares:** `record` and `extern` blocks and comments. A statement,
+    a function, a test or another `use` in it is an error, so nothing in it can run, and
+    loading cannot nest or form a cycle.
+  - **Nothing replaces anything.** A name that a loaded file declares cannot be declared
+    again in the program or in another loaded file (`E204`, with the file and line of the
+    first declaration), and loading the same file twice is an error.
+  - Each file is read once. The interpreter runs the module that the checker saw (I9).
+  - A diagnostic in a loaded file shows that file, its line and its text, with a note that
+    names the `use` line; JSON output has the file. `S017` and `S018` apply to loaded
+    declarations as to written ones.
+  - `check`, `run` and `test` load. `fmt` formats the `use` line and does not open what it
+    names. The language server reports a problem of a loaded file on the `use` line.
+  - `portun init` copies no definitions; its program starts with `use demo.mail`.
+    `portun explain std.http` prints a shipped definition with its labels.
+- **A program that asks more of a shipped function writes the block itself.** To add
+  `allow_untrusted_control=True` or `require_approval=True` to a shipped sink, or
+  `trusted[...]` to a parameter, a program does not load that module: it writes the block,
+  and `S017` compares it with the shipped definition as before
+  (`examples/issue_triage` does). Loading the module and declaring it again is `E204`. A
+  syntax for changing one function of a loaded module is left for later: it would be a way
+  to state a difference from the shipped definition in one line, and it should only ever
+  be able to tighten.
+- **Codes.** `E215` "cannot load declarations" for everything that cannot be loaded. A
+  problem of the line itself stays a syntax error, so that "a syntax error is `E1xx`" still
+  holds: `E114` for a `use` in a block or after another statement, `E111` for anything
+  after `use` that is not a plain string or `std.<name>` / `demo.<name>`.
+- **Positions.** A position carries the name of the loaded file it is in (`Span.file`), and
+  a diagnostic made from such a position shows that file. No later stage had to learn about
+  loading.
+- **Consequences.** No existing program is affected. The examples, the guide and the
+  starter program use `use`; the pages of the error codes keep written declarations, which
+  is what they explain. Diagnostics of the examples have other line numbers.
+  ADR-0072 gets the next free code after `E215`.
+- **Alternatives rejected.** Loading `defs/` without a `use` (a program would no longer
+  show what it can call); a path from `portun.toml` or from a value (the path must be
+  readable in the program text); nested loading; letting a later declaration win (silent
+  replacement is how a weaker declaration would get in).

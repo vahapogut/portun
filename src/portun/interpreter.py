@@ -483,7 +483,7 @@ class Interpreter:
 
     def _text(self, node: A.Node) -> str:
         span = node.span
-        line = self.source.line_text(span.line)
+        line = self.source.of(span).line_text(span.line)
         if span.end_line != span.line:
             return line[span.col - 1 :].rstrip() + " ..."
         return line[span.col - 1 : span.end_col - 1]

@@ -48,9 +48,10 @@ from portun.config import (
 from portun.diagnostics import Diagnostic, Severity, render_all, to_json
 from portun.driver import check_source, run_source
 from portun.errors import PortunSyntaxError
-from portun.explain import UnknownCode, explanation
+from portun.explain import UnknownCode, UnknownDefinition, explanation
 from portun.formatter import FormatterError, format_source
 from portun.init import InitError, init_project
+from portun.loading import read_program
 from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
@@ -93,7 +94,7 @@ class _UsageError(Exception):
 def _read(path: Path) -> Source:
     shown = display_path(path)
     try:
-        return Source.from_file(path)
+        return read_program(path)
     except OSError as exc:
         raise _UsageError(f"cannot read '{shown}': {exc.strerror or exc}") from exc
     except UnicodeDecodeError as exc:
@@ -375,13 +376,13 @@ def _cmd_init(args: argparse.Namespace) -> int:
         return EXIT_FAILURE
     for path in created.files:
         print(f"created {_relative(path)}")
-    print(f"created {_relative(created.defs)}/ ({created.defs_count} starter definitions)")
     print("\nnext steps:")
     if args.dir != ".":
         print(f"  cd {args.dir}")
     print("  portun check")
     print("  portun run main.portun")
     print("  portun test")
+    print("  portun explain demo.mail   the definitions main.portun loads")
     return EXIT_OK
 
 
@@ -403,6 +404,9 @@ def _cmd_lsp(args: argparse.Namespace) -> int:
 def _cmd_explain(args: argparse.Namespace) -> int:
     try:
         text = explanation(args.code)
+    except UnknownDefinition as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
     except UnknownCode:
         print(f"error: unknown error code '{args.code}'", file=sys.stderr)
         return EXIT_USAGE
@@ -517,10 +521,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     explain_cmd = commands.add_parser(
         "explain",
-        help="explain an error code, with examples",
+        help="explain an error code, or print a definition that ships with Portun",
         description="Print the explanation of an error code, such as S001.",
     )
-    explain_cmd.add_argument("code", help="the error code, for example S001")
+    explain_cmd.add_argument("code", help="an error code (S001) or a shipped definition (std.http)")
     explain_cmd.set_defaults(handler=_cmd_explain)
 
     lsp_cmd = commands.add_parser(

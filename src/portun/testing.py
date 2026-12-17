@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, TextIO
 
 from portun import ast as A
+from portun import loading
 from portun.checker import analyze_labels
 from portun.declarations import check_declarations
 from portun.diagnostics import Severity
@@ -177,6 +178,10 @@ def run_unchecked(
         check = CheckResult(source, None, None, [error.diagnostic])
         return RunResult(check, executed=False, diagnostics=check.diagnostics, error=error)
     services = services if services is not None else Services()
+    unloaded = loading.load(module, source)
+    if unloaded:  # without its declarations there is no program to run, checked or not
+        check = CheckResult(source, None, None, unloaded)
+        return RunResult(check, executed=False, diagnostics=unloaded)
     module, blocks, _ = split_tests(module, source)
     if test is not None:
         module = next(block.module for block in blocks if block.name == test)

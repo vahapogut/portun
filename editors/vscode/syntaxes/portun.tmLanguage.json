@@ -6,6 +6,7 @@
   "patterns": [
     { "include": "#comment" },
     { "include": "#test-block" },
+    { "include": "#use-line" },
     { "include": "#extern-header" },
     { "include": "#record-header" },
     { "include": "#function-header" },
@@ -21,6 +22,12 @@
       "match": "^(test)(?=\\s+[\"'])",
       "captures": {
         "1": { "name": "keyword.other.test.portun" }
+      }
+    },
+    "use-line": {
+      "match": "^(use)(?=\\s+(?:[\"']|(?:std|demo)\\.))",
+      "captures": {
+        "1": { "name": "keyword.control.import.portun" }
       }
     },
     "extern-header": {

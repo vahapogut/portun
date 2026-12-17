@@ -26,7 +26,7 @@ from portun.diagnostics import Diagnostic, Severity, format_flow
 from portun.driver import check_source
 from portun.errors import PortunSyntaxError
 from portun.formatter import FormatterError, format_source
-from portun.source import Source
+from portun.source import Source, Span
 
 SOURCE = LANGUAGE_NAME.lower()
 
@@ -53,8 +53,11 @@ def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
             )
         ]
     source = Source(text, path=path.name)
+    # ADR-0077: `use "..."` looks next to the document and stays inside its project.
+    source.folder = path.parent
+    source.root = config.root
     result = check_source(source, pure_modules=config.python.pure)
-    return [_convert(diag) for diag in result.diagnostics]
+    return [_convert(diag, source) for diag in result.diagnostics]
 
 
 def formatting_for(text: str) -> list[types.TextEdit]:
@@ -72,9 +75,13 @@ def formatting_for(text: str) -> list[types.TextEdit]:
     return [types.TextEdit(range=whole, new_text=formatted)]
 
 
-def _convert(diag: Diagnostic) -> types.Diagnostic:
+def _convert(diag: Diagnostic, source: Source) -> types.Diagnostic:
     span = diag.span
     lines = [diag.message]
+    if diag.file != source.path:
+        # A problem in a loaded file is shown where the open document loads it.
+        lines = [f"{diag.file}:{span.line}:{span.col}: {diag.message}"]
+        span = source.loaded_spans.get(diag.file, Span(1, 1, 1, 1))
     if diag.label:
         lines.append(diag.label)
     if diag.flow:

@@ -16,12 +16,12 @@ tools, and its answer is as untrusted as what it read.
 
 ```text
 error[S001]: untrusted value reaches a trusted parameter
-  --> examples/invoice_agent/naive.portun:28:20
+  --> examples/invoice_agent/naive.portun:15:20
    |
-28 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+15 |         send_email(req.sender, "Your invoice", f"Invoice {req.invoice_id} is attached.")
    |                    ^^^^^^^^^^ parameter `to: dest[str]` requires a trusted value
    |
-   = flow: read_inbox() [untrusted] (line 22) -> email (line 22) -> llm.extract(...) (line 23) -> req.sender
+   = flow: read_inbox() [untrusted] (line 9) -> email (line 9) -> llm.extract(...) (line 10) -> req.sender
    = help: check it against a trusted list:  allowlist.match(req.sender, contacts)
    = help: or ask a person:                  human.approve(req.sender, reason="...")
 ```

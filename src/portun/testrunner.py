@@ -22,6 +22,7 @@ from portun.diagnostics import Diagnostic
 from portun.driver import STOPPING_ERRORS, CheckResult, TestCase, check_source
 from portun.errors import PortunError
 from portun.interpreter import execute
+from portun.loading import annotate
 from portun.runtime.approval import Scripted
 from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import Services
@@ -147,7 +148,12 @@ def run_test(case: TestCase, source: Source, services: Services) -> TestOutcome:
         )
     except STOPPING_ERRORS as error:
         return TestOutcome(
-            case.name, False, out.getvalue(), [error.diagnostic], error, _entries(services)
+            case.name,
+            False,
+            out.getvalue(),
+            annotate([error.diagnostic], source),
+            error,
+            _entries(services),
         )
     return TestOutcome(case.name, True, out.getvalue(), audit=_entries(services))
 

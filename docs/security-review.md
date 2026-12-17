@@ -337,7 +337,7 @@ fixed in the next section.
   and `tests/test_shipped_definitions.py::test_the_table_lists_every_shipped_function_with_its_labels`.
 - **The released package did not have the fixes of this section.** 0.1.1 on PyPI accepted
   the programs above and did not know `S016`. 0.1.2 contains them;
-  `tests/test_shipped_definitions.py::test_portun_init_writes_the_same_labels` checks what a
+  `tests/test_shipped_definitions.py::test_portun_init_loads_the_shipped_labels` checks what a
   new project gets.
 - **Several allow list matches made one trusted value** (I5, and through it I1). With an
   alphabet as the options, a loop matched an address from the inbox letter by letter and

@@ -309,6 +309,19 @@ class ExternBlock(Stmt):
 
 
 @dataclass(eq=False, slots=True, kw_only=True)
+class Use(Stmt):
+    """``use std.http`` or ``use "defs/crm.portun"``: load declarations (ADR-0077).
+
+    ``namespace`` is ``std`` or ``demo`` for definitions that ship with Portun and ``None``
+    for a file of the project. Only the parser creates it: :func:`portun.loading.load` puts
+    the loaded declarations in its place before any other stage sees the module."""
+
+    namespace: str | None
+    target: str
+    target_span: Span
+
+
+@dataclass(eq=False, slots=True, kw_only=True)
 class TestDef(Stmt):
     """``test "name":`` at the top level, run by ``portun test`` (SPEC §4.2, ADR-0058).
 

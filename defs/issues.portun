@@ -1,4 +1,4 @@
-# The demo issue tracker (SPEC §8.4): issues are untrusted, comments are public.
+# The demo issue tracker: issues are untrusted, comments are public.
 
 record Issue:
     id: int

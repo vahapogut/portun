@@ -70,6 +70,7 @@ _GENERATOR = "generator expressions are not supported in Portun"
 _GENERATOR_HELP = "use a list comprehension: [... for ...]"
 _MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 _DECLARATION_NAME_KINDS = frozenset({T.NAME, T.NUMBER, T.STRING, T.FSTRING})
+_WORD_OPERATORS = frozenset({"in", "is", "and", "or", "not", "if", "else", "for"})
 
 
 def is_literal_default(expr: A.Expr) -> bool:
@@ -110,6 +111,7 @@ class Parser:
         self._loop_depth = 0
         self._function_depth = 0
         self._block_depth = 0
+        self._uses_closed = False
         self._nesting = nesting
         self._blocks = 0
 
@@ -235,7 +237,10 @@ class Parser:
     def parse_module(self) -> A.Module:
         body: list[A.Stmt] = []
         while self._peek().kind is not T.EOF:
-            body.extend(self._statement())
+            statements = self._statement()
+            if not all(isinstance(stmt, A.Use) for stmt in statements):
+                self._uses_closed = True
+            body.extend(statements)
         end = self._peek().span
         return A.Module(span=Span(1, 1, end.end_line, end.end_col), body=body)
 
@@ -259,6 +264,8 @@ class Parser:
                 return [self._extern_block()]
             if word == "test" and self._peek(1).kind is T.STRING:
                 return [self._test_def()]
+            if word == "use" and self._starts_use():
+                return [self._use()]
         if tok.kind is T.OP and tok.text == "@":
             raise self._error(
                 "E113", "decorators are only allowed inside `extern` blocks", tok.span
@@ -679,6 +686,57 @@ class Parser:
         return A.TestDef(
             span=kw.span.to(self._end()), name=name, name_span=name_tok.span, body=body
         )
+
+    def _starts_use(self) -> bool:
+        """``use`` is a name everywhere else. ``use "x"`` and ``use x`` are no expressions,
+        so reading them as a statement changes no program that parsed before (ADR-0077)."""
+        following = self._peek(1)
+        if following.kind in (T.STRING, T.FSTRING):
+            return True
+        return following.kind is T.NAME and following.text not in _WORD_OPERATORS
+
+    def _use(self) -> A.Use:
+        kw = self._advance()
+        if self._block_depth or self._uses_closed:
+            raise self._error(
+                "E114",
+                "`use` lines stand at the top of a file, before every other statement",
+                kw.span,
+            )
+        tok = self._advance()
+        namespace: str | None = None
+        if tok.kind is T.FSTRING:
+            # The path is program text: nothing computed, so nothing a stranger can steer.
+            raise self._error("E111", "the file to load must be one plain string", tok.span)
+        if tok.kind is T.STRING:
+            target, span = str(tok.value), tok.span
+        elif tok.text not in ("std", "demo"):
+            raise self._error(
+                "E111",
+                f"'{tok.text}' is not something `use` can load",
+                tok.span,
+                help=[
+                    "definitions that ship with Portun: use std.<name> or use demo.<name>",
+                    'a file of this project:              use "<file>.portun"',
+                ],
+            )
+        else:
+            namespace = tok.text
+            if not self._at_op(".") or self._peek(1).kind is not T.NAME:
+                raise self._error(
+                    "E111", f"expected '.' and a name after '{tok.text}'", self._peek().span
+                )
+            self._advance()
+            name = self._advance()
+            target, span = name.text, tok.span.to(name.span)
+        end = self._peek()
+        if end.kind is T.NEWLINE:
+            self._advance()
+        elif end.kind is not T.EOF:
+            raise self._error(
+                "E111", "expected the end of the line after what `use` loads", end.span
+            )
+        return A.Use(span=kw.span.to(span), namespace=namespace, target=target, target_span=span)
 
     def _extern_block(self) -> A.ExternBlock:
         kw = self._advance()

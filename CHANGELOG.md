@@ -6,8 +6,31 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `use` loads declarations instead of copying them ([ADR-0077](docs/DECISIONS.md)).
+  `use std.http`, `use std.files` and `use std.shell` load the definitions that ship with
+  Portun, `use demo.mail` and `use demo.issues` those of the in-memory demos, and
+  `use "defs/crm.portun"` a file of the project. Shipped definitions are read from the
+  installed package, so they follow an upgrade; a copy did not, which is how programs kept
+  a weak `read_text`. A path is a plain string inside the project: no `..`, no absolute
+  path, no symbolic link. A loaded file only declares, a loaded name cannot be declared
+  again (`E204`), and what cannot be loaded is the new code `E215`. Diagnostics in a loaded
+  file show that file and line. `check`, `run`, `test`, `fmt` and the language server
+  support it.
+- `portun explain std.http` (and `std.files`, `std.shell`, `demo.mail`, `demo.issues`)
+  prints a shipped definition with its labels.
+
 ### Changed
 
+- `portun init` no longer copies `defs/` into a new project: `main.portun` starts with
+  `use demo.mail`. An existing `defs/` folder is left alone.
+- The examples and the guide load their declarations with `use`. The line numbers in their
+  diagnostics changed (`naive.portun:15` instead of `:28` in the README).
+  `examples/issue_triage` still writes its block, because it adds
+  `allow_untrusted_control=True` to a shipped sink.
+- A duplicate declaration (`E204`) names the file of the first declaration when that is a
+  loaded file.
 - The README's Security section says that the review was the maintainer's own, not an
   independent audit.
 
