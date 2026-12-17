@@ -6,6 +6,12 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The advisory for the redirect problem that 0.2.0 fixed is published:
+  [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg),
+  severity Moderate. It affects every version before 0.2.0.
+
 ## [0.2.0] - 2026-12-17
 
 Programs written for 0.1 must be edited: every extern result names its trust and its
@@ -23,8 +29,9 @@ The release also closes a security problem of every earlier version, described f
   and I2 said nothing. Found in the maintainer's own trial of this release, not by an
   independent audit. In 0.2.0 no function of `std.http` follows a redirect to another
   host or port, what `fetch` and `post` return is `private`, and `fetch_public` refuses an
-  address that is not on the public internet ([ADR-0078](docs/DECISIONS.md)). **Use 0.2.0
-  or later.**
+  address that is not on the public internet ([ADR-0078](docs/DECISIONS.md)). Advisory:
+  [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg).
+  **Use 0.2.0 or later.**
 
 ### Changed, and programs must be edited
 

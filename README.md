@@ -335,8 +335,10 @@ A trial of 0.2.0 before its release found one more: in every earlier version, `f
 `post` followed a redirect to another server, and what came back counted as `public`. A
 server that a program had fetched from could send the request on to a service inside the
 network, and the answer could reach a public sink. 0.2.0 follows no redirect to another
-host or port and labels what a request returns `private`
-([ADR-0078](docs/DECISIONS.md), [changelog](CHANGELOG.md)). **Use 0.2.0 or later.**
+host or port and labels what a request returns `private`. The advisory is
+[GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg)
+(severity Moderate); see also [ADR-0078](docs/DECISIONS.md) and the
+[changelog](CHANGELOG.md). **Use 0.2.0 or later.**
 
 The review was the maintainer's own, not an independent audit. No independent security
 audit has been done.

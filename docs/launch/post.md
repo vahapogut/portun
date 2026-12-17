@@ -123,7 +123,9 @@ It was not the last one. My own trial of 0.2.0 before its release found that `fe
 followed a redirect to another server, and that the answer counted as public: a server a
 program had fetched from could send the request on to a service inside the network, and
 the page could reach a public sink. Version 0.2.0 follows no redirect to another host or
-port and labels what a request returns private. Use 0.2.0 or later.
+port and labels what a request returns private. That advisory is
+[GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg),
+severity Moderate. Use 0.2.0 or later.
 
 I mention it first because of what the project claims. A tool that says "the compiler
 checks this" was wrong about it on its first day. The checks are tests, not proofs, and more

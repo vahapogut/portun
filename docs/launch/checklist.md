@@ -11,11 +11,11 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
    result. If it finds something, fix it first.
 3. PyPI was checked on 17 December 2026: its install index shows 0.1.0, 0.1.1 and 0.1.2 as
    yanked. Look once more on the day that 0.2.0 is the latest version. 0.1.3 and 0.1.4
-   are not yanked and follow redirects in `fetch`: decide whether to yank them and whether
-   to publish the advisory for the redirect before you post. The drafts name the finding
-   and say "use 0.2.0 or later"; they link no advisory for it.
-4. Check that the advisory page opens when you are signed out:
-   https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23
+   are not yanked and follow redirects in `fetch`: decide whether to yank them before you
+   post. The drafts name the finding, its advisory, and say "use 0.2.0 or later".
+4. Check that both advisory pages open when you are signed out:
+   https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23 and
+   https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg
 5. The README with the first screen and the Security section is on GitHub, and the page
    on PyPI shows the text of 0.2.0. If you change the README again before you post, the
    PyPI page keeps the text of 0.2.0 until the next release.

@@ -73,7 +73,8 @@ another server, and what came back counted as public, so a server a program had 
 from could send the request on to a service inside the network and the page could reach a
 public sink. I found it in my own trial of 0.2.0 before its release. 0.2.0 follows no
 redirect to another host or port and labels what a request returns private; use 0.2.0 or
-later.
+later. Advisory:
+https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg (severity Moderate).
 
 What it means for trust: the guarantees are backed by tests and a written
 [security review](../security-review.md), not by a proof. More findings are likely, and

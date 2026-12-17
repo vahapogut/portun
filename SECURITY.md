@@ -8,6 +8,15 @@ Any way around that guarantee is a vulnerability, and we want to hear about it.
 Portun is alpha software. Security fixes go to the latest minor release (currently 0.2) and to
 `main`.
 
+## Published advisories
+
+| Advisory | Severity | Affected | Fixed in |
+|---|---|---|---|
+| [GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23) | High | before 0.1.3 | 0.1.3 |
+| [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg) | Moderate | before 0.2.0 | 0.2.0 |
+
+Use 0.2.0 or later.
+
 ## Reporting a vulnerability privately
 
 **Please do not open a public issue, discussion or pull request for a security problem.**

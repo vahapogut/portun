@@ -68,7 +68,8 @@ What you should know before you trust it:
   contents and command output as trusted. The advisory is GHSA-9476-pw48-2w23, severity
   High. 0.1.3 fixes them and the earlier versions are yanked. My own trial of 0.2.0 before
   its release found one more: `fetch` followed a redirect to another server, and the
-  answer counted as public. 0.2.0 fixes that; use 0.2.0 or later. I expect more findings.
+  answer counted as public (advisory GHSA-mhcc-p2rc-95cg, severity Moderate). 0.2.0 fixes
+  that; use 0.2.0 or later. I expect more findings.
 - That review was not an independent audit: it was my own review. No independent security audit has been done.
 - The plan is code written ahead of time. An agent where the model decides at run time which
   tool to call next does not fit yet.
@@ -94,5 +95,6 @@ would need that this cannot express.
 
 - Repository: https://github.com/vahapogut/portun
 - Advisory: https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23
+- Advisory: https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg
 - CaMeL: https://arxiv.org/abs/2503.18813
 - FIDES: https://arxiv.org/abs/2505.23643
