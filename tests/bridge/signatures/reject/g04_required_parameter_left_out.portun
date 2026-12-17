@@ -1,0 +1,8 @@
+# Must not start: Python has `needs_more(a, b)` and `b` has no default value. The call could
+# only fail, after other statements of the program ran.
+
+extern python "signature_cases":
+    def needs_more(a: str) -> None  # expect: S018
+
+print("started")
+needs_more("a")

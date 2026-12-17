@@ -1,0 +1,12 @@
+# Must not start: a module that cannot be imported cannot be compared either, also when
+# the program never calls its function.
+
+extern python "signature_cases":
+    @sink(external)
+    def send(to: dest[str], body: str) -> None
+
+extern python "signature_cases_nowhere":
+    def anything() -> None  # expect: R316
+
+print("started")
+send("alice@example.com", "Hello")

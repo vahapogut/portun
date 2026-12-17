@@ -1,0 +1,7 @@
+# Runs: `search(query, limit=10)`. A Python parameter with a default value may be left out
+# of the declaration; Python's default is then used.
+
+extern python "signature_cases":
+    def search(query: str) -> str
+
+print(search("portun"))

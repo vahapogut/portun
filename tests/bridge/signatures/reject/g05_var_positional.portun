@@ -1,0 +1,8 @@
+# Must not start: `collect(*items)` takes whatever it is given. No declaration can say which
+# value goes where.
+
+extern python "signature_cases":
+    def collect(items: list[str]) -> None  # expect: S018
+
+print("started")
+collect(["a"])

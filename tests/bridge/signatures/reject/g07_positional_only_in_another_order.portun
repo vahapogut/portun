@@ -1,0 +1,8 @@
+# Must not start: `positional(a, b, /)` takes its arguments by position only. They are passed
+# in the declared order, so the declared order must be Python's.
+
+extern python "signature_cases":
+    def positional(b: str, a: str) -> str  # expect: S018
+
+print("started")
+print(positional("1", "2"))

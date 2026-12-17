@@ -104,8 +104,6 @@ extern python "{module}":
     def leave() -> None
     @sink(local)
     def write(path: str) -> None
-    def not_a_function() -> int
-    def absent() -> int
     def greet(name: str, greeting: str = "Hello") -> str
     def scale(x: int, factor: int = -2) -> int
 
@@ -190,13 +188,25 @@ def test_extern_functions_run_outside_the_window(module, tmp_path):
     ],
 )
 def test_missing_functions_are_r316(module, call, message):
-    result, _ = run(module, f"n = {call}\n")
+    """Since ADR-0074 before the program starts, at the declaration: a function that cannot
+    be loaded cannot be compared with its declaration."""
+    name = call.removesuffix("()")
+    declared = HEADER.replace(
+        "    def fail() -> None\n", f"    def fail() -> None\n    def {name}() -> int\n"
+    )
+    out = io.StringIO()
+    source = Source(
+        declared.format(module=module[0]) + f'print("started")\nn = {call}\n', path="main.portun"
+    )
+    result = run_source(source, stdout=out, services=Services(externs=PythonExterns([module[1]])))
     assert result.error.diagnostic.code == "R316"
     assert message in result.error.diagnostic.message
+    assert source.line_text(result.error.diagnostic.span.line).strip() == f"def {name}() -> int"
+    assert out.getvalue() == ""
 
 
 def test_a_missing_module_is_r316(tmp_path):
-    text = 'extern python "portun_test_nowhere":\n    def f() -> int\n\nn = f()\n'
+    text = 'extern python "portun_test_nowhere":\n    def f() -> int\n\nprint("started")\nn = f()\n'
     result = run_source(
         Source(text, path="main.portun"),
         stdout=io.StringIO(),

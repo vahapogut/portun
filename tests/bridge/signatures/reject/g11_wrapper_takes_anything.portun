@@ -1,0 +1,9 @@
+# Must not start: `wrapped` is a decorated function. What is called is the wrapper, and it
+# takes `(*args, **kwargs)`, whatever the function inside is declared with.
+
+extern python "signature_cases":
+    @sink(external)
+    def wrapped(to: dest[str], body: str) -> None  # expect: S018
+
+print("started")
+wrapped("alice@example.com", "Hello")

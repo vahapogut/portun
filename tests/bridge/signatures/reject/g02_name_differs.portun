@@ -1,0 +1,8 @@
+# Must not start: `recipient` is not a parameter of the Python function `send(to, body)`.
+
+extern python "signature_cases":
+    @sink(external)
+    def send(recipient: dest[str], body: str) -> None  # expect: S018
+
+print("started")
+send("alice@example.com", "Hello")

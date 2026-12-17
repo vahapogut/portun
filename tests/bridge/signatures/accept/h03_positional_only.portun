@@ -1,0 +1,13 @@
+# Runs: `positional(a, b, /)` and `mixed(a, /, b, *, c="c")`. A parameter that Python takes
+# by position only is passed by position, in the declared order, also when the Portun call
+# names it.
+
+extern python "signature_cases":
+    def positional(a: str, b: str) -> str
+
+    def mixed(a: str, b: str, c: str) -> str
+
+print(positional("1", "2"))
+print(positional(b="2", a="1"))
+print(mixed("1", "2", "3"))
+print(mixed(c="3", b="2", a="1"))

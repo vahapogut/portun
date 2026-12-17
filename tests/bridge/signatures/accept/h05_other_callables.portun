@@ -1,0 +1,12 @@
+# Runs: a bound method and an object that can be called have parameters like a function;
+# `self` is not one of them.
+
+extern python "signature_cases":
+    @sink(external)
+    def deliver(to: dest[str], body: str) -> None
+
+    @sink(external)
+    def outbox(to: dest[str], body: str) -> None
+
+deliver("alice@example.com", "one")
+outbox("bob@example.com", "two")

@@ -221,6 +221,14 @@ before the labels are checked; `portun.toml` refuses them under `[python] pure`
 (`tests/security/test_shipped_conflicts.py::test_rejected`,
 `tests/security/test_shipped_conflicts.py::test_the_configuration_refuses_portuns_own_modules_as_pure`).
 
+Every extern declaration is compared with its Python function before a program starts
+(`S018`): the same parameter names in the same order, no undeclared parameter without a
+default, no `*args` or `**kwargs`. The comparison is in the bridge, so the run without the
+checker makes it too
+(`tests/bridge/test_signatures.py::test_a_program_that_does_not_match_never_starts`), and
+the shipped definitions are compared with their own Python code
+(`tests/bridge/test_signatures.py::test_every_shipped_definition_matches_its_python_function`).
+
 ## I7: security errors cannot be caught
 
 *Runtime security violations raise `PortunSecurityError`. Portun code cannot catch it. Fail
@@ -356,8 +364,15 @@ fixed in the next section.
   is passed to the Python parameter of that name. With `send_email(body: dest[str], subject:
   str, to: str)` and a call `send_email(body="boss@example.com", to=sender)`, the checked
   value went to Python's `body` and the unchecked one to `to`. For Portun's modules the names
-  and the order must be the shipped ones (programs `s08` to `s10`). For other modules this is
-  still open: see the known limits.
+  and the order must be the shipped ones (programs `s08` to `s10`).
+- **No declaration was compared with its Python function** (I1). For a module of the
+  developer's own, `send(to, body)` in Python could be declared as
+  `send(body: dest[str], to: str)`: the value checked as the destination went to Python's
+  `body`, and `to` received the unchecked one. Before a program starts, the bridge now
+  compares every declared extern function with its Python function and refuses to start on
+  a mismatch (`S018`, ADR-0074), also for functions that take `*args` or `**kwargs` or have
+  no signature. Tests: `tests/bridge/test_signatures.py::test_a_program_that_does_not_match_never_starts`
+  (programs `g01` to `g14`), `tests/bridge/test_signatures.py::test_a_program_that_matches_runs`.
 - **Portun's modules could be listed as pure modules** (I6). Imported, their sources and
   sinks would have run as pure calls. The import is refused in the program and the name in
   `portun.toml` (programs `s14`, `s15`).
@@ -372,12 +387,10 @@ fixed in the next section.
   `read_trusted_text` after writing untrusted text to it is accepted
   (`tests/security/test_stored_data.py::test_the_trusted_read_is_only_as_good_as_the_claim`).
   ADR-0072 proposes to require the label on every result.
-- **Parameter names of your own extern modules are not compared with Python.** The bridge
-  passes an argument given by name to the Python parameter of that name. A declaration of a
-  module of your own that swaps two names, or lists them in another order than the Python
-  function, sends a checked value to one Python parameter and an unchecked one to another.
-  Portun's own modules are compared with their shipped definitions (`S017`); ADR-0074
-  proposes a comparison with the Python signature at run time for every extern function.
+- **The meaning of a declaration is still a claim.** `S018` compares names, order and
+  number of parameters with the Python function. It cannot know which parameter is the
+  destination, whether a result is trusted, or what the Python code does with its arguments.
+  A declaration with the right names and `dest[...]` on the wrong one is believed.
 - **The default pure-call window is not a sandbox** against malicious Python code; process
   isolation is available on Linux only.
 - **Declared pure modules are trusted with what they can reach.** The bridge checks modules,

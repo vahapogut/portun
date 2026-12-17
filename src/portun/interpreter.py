@@ -314,6 +314,7 @@ class Interpreter:
         # reach its sources and sinks as pure functions (ADR-0066).
         for conflict in labelled_conflicts(module, self.services.pure.declared, self.source.path):
             raise PortunSecurityError(conflict)
+        self._verify_externs()
         try:
             for stmt in module.body:
                 try:
@@ -324,6 +325,27 @@ class Interpreter:
                 self._after_statement(frame)
         finally:
             sys.setrecursionlimit(old_limit)
+
+    def _verify_externs(self) -> None:
+        """ADR-0074: before the first statement, compare every declared extern function with
+        the Python function behind it (``S018``), in the order of the declarations. Not at
+        the first call: a program must not stop in the middle because a declaration it
+        reaches later does not match. A module or function that cannot be loaded cannot be
+        compared, so the program does not start either (``R316``).
+
+        The comparison belongs to the bridge (``PythonExterns.verify``). The resolvers of
+        tests, which answer by the declared names, have nothing to compare with."""
+        verify = getattr(self.services.externs, "verify", None)
+        if verify is None:
+            return
+        for info in self.decls.externs.values():
+            span = info.node.name_span
+            try:
+                mismatch = verify(info)
+            except Fault as fault:
+                raise self._fault_at(fault, span) from None
+            if mismatch is not None:
+                raise self._security("S018", span, mismatch.label, help=mismatch.help)
 
     # ------------------------------------------------------------------ errors
 

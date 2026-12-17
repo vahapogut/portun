@@ -1,0 +1,7 @@
+# Must not start: `keyword(a, *, flag)` cannot be called without `flag`.
+
+extern python "signature_cases":
+    def keyword(a: str) -> str  # expect: S018
+
+print("started")
+print(keyword("a"))

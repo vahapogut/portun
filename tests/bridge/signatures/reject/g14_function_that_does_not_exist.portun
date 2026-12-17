@@ -1,0 +1,10 @@
+# Must not start: the module has no `sent_count`, called or not.
+
+extern python "signature_cases":
+    @sink(external)
+    def send(to: dest[str], body: str) -> None
+
+    def sent_count() -> int  # expect: R316
+
+print("started")
+send("alice@example.com", "Hello")

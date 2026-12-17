@@ -1439,64 +1439,78 @@ never made here: they go to the maintainers first.
   changed definition. That is the purpose. Not covered: modules of the developer's own
   (ADR-0072, ADR-0074).
 
-## ADR-0074: Extern declarations are compared with the Python signature (proposed)
+## ADR-0074: Extern declarations are compared with the Python signature
 
-- **Status:** proposed. Nothing in this ADR is implemented.
-- **Context:** the bridge passes positional arguments by position and arguments given by
-  name to the Python parameter of that name. Nothing compares the parameters of an `extern`
-  declaration with the Python function. With
+- **Status:** accepted.
+- **Context:** the bridge passes every argument to the Python parameter of its declared
+  name. Nothing compared the parameters of an `extern` declaration with the Python function.
+  With
 
   ```text
   def send(to, body): ...                      # Python
   def send(body: dest[str], to: str) -> None   # the declaration, an external sink
-  send(body="boss@example.com", to=sender)     # accepted by 0.1.2
+  send(body="boss@example.com", to=sender)     # accepted and run by 0.1.2
   ```
 
-  Portun checks `body` as the destination, and Python's `to` receives the sender's address.
+  Portun checked `body` as the destination, and Python's `to` received the sender's address.
   ADR-0073 closes this for Portun's own modules by comparing with the shipped definition.
   For every other extern module the declaration is the only description there is, and a
   typing mistake in it is enough: no attacker has to write it.
-- **Proposal:** when the runtime resolves an extern function, before its first call, it
-  reads the Python signature (`inspect.signature`) and stops the program unless:
+- **Decision:** before the first statement of a program runs, the interpreter asks the
+  bridge to verify every declared extern function, in the order of the declarations
+  (`PythonExterns.verify`, `compare_signature`). The bridge imports the module, reads the
+  signature of the object that will be called (`inspect.signature`, `follow_wrapped=False`)
+  and the program does not start unless:
   1. the declared parameters are the first parameters of the Python function, with the same
      names in the same order;
   2. every Python parameter that the declaration leaves out has a default value;
-  3. the Python function has no `*args` or `**kwargs` that a declared argument could land
-     in, and no positional-only or keyword-only parameter among the declared ones (or: the
-     bridge passes such a parameter the only way Python accepts it, see the questions).
-- **The error:** a security error that Portun code cannot catch (I7), with a new code, for
-  example `S018`:
-
-  ```text
-  error[S018]: extern declaration does not match the Python function
-    --> main.portun:9:1
-     |
-   9 | send(body="boss@example.com", to=sender)
-     | ^^^^ `send` is declared as (body, to); the Python function mailer.send takes (to, body)
-     |
-     = help: use the names and the order of the Python function in the declaration
-  ```
-
-- **Why at run time:** `portun check` must not import extern modules. They are ordinary
-  Python with side effects on import, and the checker runs in editors and in CI. The check
-  runs once per function, when it is resolved, and before any argument is passed.
-- **Why not only pass everything by position:** it would close the swap for calls by name,
-  but a declaration in another order than the Python function would still send each value
-  to the wrong parameter, silently.
-- **Functions without a signature:** some built-in and C functions have none
-  (`inspect.signature` raises `ValueError`). The more secure choice is to refuse them and
-  ask for a small Python wrapper; the cost is that a few standard functions cannot be
-  declared directly.
-- **Cost:** existing programs whose declarations use other parameter names than the Python
-  code stop at the first call of that function. Fake externs in tests need matching
-  signatures (`FakeWorld` already uses the declared names).
-- **Open questions:**
-  1. A new code (`S018`), or `R316` ("cannot load a Python module or function")? A security
-     code is proposed, because the result of a mismatch is a wrong destination.
-  2. Functions without a signature: refuse (proposed) or accept as today?
-  3. `*args` and `**kwargs` in the Python function: refuse (proposed), or accept when every
-     declared parameter matches a named Python parameter?
-  4. Should `portun check` offer the same comparison on request (a flag that imports the
-     extern modules), for CI?
-  5. Is the comparison also made on the path without the checker that tests use? Proposed:
-     yes, it lives in the bridge, so every call goes through it.
+  3. the function has no `*args` and no `**kwargs`;
+  4. Python can show the parameters at all (some built-in functions have no signature).
+- **Not at the first call.** A program must not stop in the middle because a declaration it
+  reaches later does not match: mail may have been sent by then. Either every declared
+  function was compared, or no statement ran. The price: every declared module is imported
+  at the start, and a module or function that cannot be loaded stops the program there
+  (`R316`, now reported at the declaration), also when it is never called. A function that
+  cannot be loaded cannot be compared, so starting anyway would not be "all of them passed".
+- **Positional-only and keyword-only parameters.** Rule 1 covers them: they are declared
+  with their Python names, in Python's order (`def mixed(a, /, b, *, c)` is declared as
+  `(a, b, c)`). What differs is how the bridge passes them. A parameter that Python takes
+  by position only is passed by position, in the declared order, which rule 1 makes
+  Python's order; every other parameter is passed by name, as before. How the Portun call
+  wrote the argument (by position or by name) does not matter: Portun binds it to the
+  declared name first. A keyword-only parameter without a default that is not declared is
+  refused by rule 2. Because the declared parameters are a prefix, a declaration cannot
+  skip an optional parameter to reach a later one; a wrapper function is the way.
+- **Wrappers.** The signature is the one of the callable itself, not of a function it wraps.
+  A decorator's `wrapper(*args, **kwargs)` is what receives the arguments, whatever
+  `functools.wraps` copied onto it, so it is refused by rule 3.
+- **The error:** `S018`, a security error that Portun code cannot catch (I7), at the
+  declaration, with what was declared and what Python takes. `R316` was considered and not
+  used: the consequence of a mismatch is a wrong destination, not a missing function.
+- **Where:** in the bridge, so the run without the checker makes the comparison too.
+  `portun check` does not: it never imports an extern module, which is ordinary Python with
+  side effects, and the checker runs in editors and in CI. There is no flag for it. The
+  resolvers of tests (`FakeWorld`) answer by the declared names and have no Python function
+  to compare with; they are not compared.
+- **The shipped definitions** are compared with their own Python code by a test, one case
+  per function, so `defs/` and `portun.std` cannot drift apart.
+- **Tests:** `tests/bridge/signatures/reject/` (`g01` to `g14`, written first: names
+  swapped, a name that differs, too many parameters, a required parameter left out, `*args`,
+  `**kwargs`, positional-only in another order, keyword-only out of order, a required
+  keyword-only parameter left out, no signature, a wrapper, a mismatch in a function called
+  last, a module and a function that cannot be loaded). Each is run with and without the
+  checker and must print nothing and call nothing. `accept/` has `h01` to `h05`.
+  `tests/bridge/test_signatures.py` pins every message.
+- **What changed in the repository:** `json.loads` takes `**kw` and can no longer be
+  declared, so the example of `R317` uses `math.sqrt`. The header of
+  `tests/bridge/test_externs.py` no longer declares two names that do not exist; the two
+  `R316` tests declare them themselves and expect the error at the declaration.
+- **Alternatives:** compare at the first call of each function (the first proposal): the
+  program can stop half way. Pass everything by position: a declaration in another order
+  than the Python function would still send each value to the wrong parameter, silently.
+  Accept `**kwargs` when every declared name is also a named parameter: then nothing is
+  known about where an argument given by another name ends up.
+- **Consequence:** programs whose declarations use other names or another order than the
+  Python code, or that declare a function with `*args` or `**kwargs`, no longer start.
+  What remains a claim is the meaning of a declaration: which parameter is the destination
+  and whether a result is trusted.

@@ -1,0 +1,13 @@
+# Must not start: the first call is fine, and the function that does not match is called
+# last, or never. The program stops before its first statement, not in the middle.
+
+extern python "signature_cases":
+    @sink(external)
+    def send(to: dest[str], body: str) -> None
+
+    def search(q: str) -> str  # expect: S018
+
+print("started")
+send("alice@example.com", "Hello")
+if False:
+    print(search("never"))

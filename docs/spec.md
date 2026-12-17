@@ -852,6 +852,20 @@ declared. None of these modules can be imported, and `portun.toml` refuses them 
 `[python] pure`. A program may ask for more, and `allow_untrusted_control` is the program's own
 decision. Declarations of other modules are believed as they are written.
 
+**Declarations and Python signatures.** Every argument is passed to the Python parameter of
+its declared name. Before the first statement of a program runs, the bridge imports the
+module of every declared extern function and compares the declaration with the function
+([ADR-0074](DECISIONS.md)). The program does not start (`S018`) unless, for every function:
+
+- the declared parameters are the first parameters of the Python function, with the same
+  names in the same order (a positional-only parameter is then passed by position, every
+  other one by name);
+- every Python parameter that is not declared has a default value;
+- the function has no `*args` and no `**kwargs`, and Python can show its parameters.
+
+A module or function that cannot be loaded is `R316`, also before the program starts.
+`portun check` does not make this comparison: it never imports an extern module.
+
 Plain data returned by Python (`str`, `int`, `float`, `bool`, `None`, and lists, tuples and
 dicts of them) is copied into Portun values. Anything else becomes a **handle**: an opaque
 reference to the Python object, with reference semantics. Attributes starting with `_` are
@@ -1118,13 +1132,13 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
 | [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
 | [`S016`](errors/S016.md) | value assembled from several allow list choices | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun |
-| [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
-| [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
-| [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
-| [`R307`](errors/R307.md) | assertion failed | [`R308`](errors/R308.md) | recursion too deep |
-| [`R309`](errors/R309.md) | invalid value | [`R310`](errors/R310.md) | unknown attribute or method |
-| [`R311`](errors/R311.md) | wrong arguments | [`R312`](errors/R312.md) | cannot modify this value |
-| [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
-| [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
-| [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
-| [`R319`](errors/R319.md) | LLM call failed |  |  |
+| [`S018`](errors/S018.md) | extern declaration does not match the Python function | [`R301`](errors/R301.md) | missing record field |
+| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
+| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
+| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
+| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
+| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
+| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
+| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
+| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
+| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |

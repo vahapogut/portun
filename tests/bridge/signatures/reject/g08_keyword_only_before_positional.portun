@@ -1,0 +1,8 @@
+# Must not start: `keyword(a, *, flag)`. The declaration lists the parameters in another
+# order than Python does.
+
+extern python "signature_cases":
+    def keyword(flag: bool, a: str) -> str  # expect: S018
+
+print("started")
+print(keyword(True, "a"))

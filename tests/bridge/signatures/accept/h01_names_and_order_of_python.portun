@@ -1,0 +1,8 @@
+# Runs: the declaration has the names of `send(to, body)` in Python's order.
+
+extern python "signature_cases":
+    @sink(external)
+    def send(to: dest[str], body: str) -> None
+
+send("alice@example.com", "one")
+send(body="two", to="bob@example.com")

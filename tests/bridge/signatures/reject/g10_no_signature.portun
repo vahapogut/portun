@@ -1,0 +1,8 @@
+# Must not start: Python cannot show the parameters of `opaque` (as with some built-in
+# functions), so the declaration cannot be compared with anything.
+
+extern python "signature_cases":
+    @sink(external)
+    def opaque(to: dest[str]) -> None  # expect: S018
+
+print("started")

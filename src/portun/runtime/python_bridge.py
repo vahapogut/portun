@@ -26,15 +26,18 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
 import os
 import sys
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from importlib.machinery import BuiltinImporter, ExtensionFileLoader
 from pathlib import Path
 from types import BuiltinFunctionType, FrameType, FunctionType, ModuleType, NoneType
 from typing import Any, Final
 
 from portun.config import declares_pure
+from portun.declarations import ExternInfo
 from portun.runtime.sandbox import PureWindow, PythonError, WindowViolation, exact_text
 from portun.runtime.values import (
     Builtin,
@@ -430,12 +433,81 @@ def module_roots(name: str) -> list[str]:
 # ---------------------------------------------------------------------- extern modules
 
 
+_USE_PYTHON_NAMES: Final = "use the names of the Python function in the declaration, in its order"
+_DECLARE_REQUIRED: Final = (
+    "declare every parameter that the Python function cannot be called without"
+)
+_WRAP: Final = "write a Python function with named parameters that calls it, and declare that one"
+
+
+@dataclass(frozen=True, slots=True)
+class Mismatch:
+    """Why an extern declaration does not match its Python function (``S018``)."""
+
+    label: str
+    help: list[str]
+
+
+def compare_signature(info: ExternInfo, function: Callable[..., Any]) -> Mismatch | list[str]:
+    """Compare the declared parameters with those of ``function`` (ADR-0074, invariant I1).
+
+    Every argument reaches the Python parameter of its declared name. The checker and the
+    runtime decide by the declaration which value must be trusted, so a declaration whose
+    names are not those of the function, in the function's order, sends a checked value to
+    one Python parameter and an unchecked one to another. The rules:
+
+    * the declared parameters are the first parameters of the Python function: the same
+      names in the same order. That holds for parameters that Python takes by position only
+      and by name only too;
+    * a Python parameter that is not declared has a default value;
+    * the function has no ``*args`` and no ``**kwargs``: they accept any argument, so every
+      declaration would match;
+    * Python can show the parameters at all. Some built-in functions have no signature.
+
+    The signature is the one of the object that is called, not of a function it wraps
+    (``follow_wrapped=False``): a decorator's ``wrapper(*args, **kwargs)`` is what receives
+    the arguments.
+
+    Returns the names that must be passed by position (positional-only parameters), or the
+    mismatch."""
+    where = f"{info.module}.{info.name}"
+    try:
+        signature = inspect.signature(function, follow_wrapped=False)
+    except (ValueError, TypeError):
+        return Mismatch(f"Python cannot show the parameters of {where}", [_WRAP])
+    parameters = list(signature.parameters.values())
+    # Names, defaults and the `/` and `*` markers; type hints would only be noise here.
+    plain = signature.replace(
+        parameters=[parameter.replace(annotation=parameter.empty) for parameter in parameters],
+        return_annotation=signature.empty,
+    )
+    takes = f"{where} takes {plain}"
+    for parameter in parameters:
+        if parameter.kind is parameter.VAR_POSITIONAL:
+            return Mismatch(f"{takes}: `*{parameter.name}` accepts any argument", [_WRAP])
+        if parameter.kind is parameter.VAR_KEYWORD:
+            return Mismatch(f"{takes}: `**{parameter.name}` accepts any argument", [_WRAP])
+    declared = [param.name for param in info.params]
+    if [parameter.name for parameter in parameters[: len(declared)]] != declared:
+        label = f"`{info.name}` is declared with ({', '.join(declared)}); {takes}"
+        return Mismatch(label, [_USE_PYTHON_NAMES])
+    for parameter in parameters[len(declared) :]:
+        if parameter.default is parameter.empty:
+            label = f"{takes}: `{parameter.name}` has no default value and is not declared"
+            return Mismatch(label, [_DECLARE_REQUIRED])
+    return [
+        parameter.name
+        for parameter in parameters[: len(declared)]
+        if parameter.kind is parameter.POSITIONAL_ONLY
+    ]
+
+
 class PythonExterns:
     """Resolves extern functions by importing their modules normally (SPEC §8.1)."""
 
     def __init__(self, path: Iterable[str | os.PathLike[str]] = ()) -> None:
         self.path = tuple(os.fspath(Path(p).resolve()) for p in path)
-        self._cache: dict[tuple[str, str], Callable[..., Any]] = {}
+        self._cache: dict[tuple[str, str], _ExternCall] = {}
 
     def resolve(self, module: str, name: str) -> Callable[..., Any]:
         key = (module, name)
@@ -444,7 +516,22 @@ class PythonExterns:
             found = self._cache[key] = self._load(module, name)
         return found
 
-    def _load(self, module: str, name: str) -> Callable[..., Any]:
+    def verify(self, info: ExternInfo) -> Mismatch | None:
+        """Import the module of ``info`` and compare the declaration with the Python function
+        (:func:`compare_signature`). The interpreter calls this for every declared extern
+        function before the first statement of a program runs, so a program either starts
+        with every declaration compared or does not start. A module or a function that
+        cannot be loaded cannot be compared: ``Fault("R316")``."""
+        call = self._cache.get((info.module, info.name))
+        if call is None:
+            call = self._cache[(info.module, info.name)] = self._load(info.module, info.name)
+        compared = compare_signature(info, call.function)
+        if isinstance(compared, Mismatch):
+            return compared
+        call.by_position = tuple(compared)
+        return None
+
+    def _load(self, module: str, name: str) -> _ExternCall:
         extend_sys_path(self.path)
         try:
             loaded = importlib.import_module(module)
@@ -467,22 +554,28 @@ class _ExternCall:
     def __init__(self, name: str, function: Callable[..., Any]) -> None:
         self.name = name
         self.function = function
+        self.by_position: tuple[str, ...] = ()
+        """The parameters that Python takes by position only, in its order (set by
+        ``PythonExterns.verify``). Every other argument is passed by name."""
 
     def __call__(self, **kwargs: Any) -> Any:
         reject_handles(kwargs.values(), "an extern function")
         arguments = {key: to_python(value) for key, value in kwargs.items()}
+        positional = [arguments.pop(name) for name in self.by_position]
         try:
-            return self.function(**arguments)
+            return self.function(*positional, **arguments)
         except (Exception, SystemExit) as error:
             text = f"{type(error).__name__}: {exact_text(error)}"
             raise Fault("R317", f"{self.name}() raised {text}") from None
 
 
 __all__ = [
+    "Mismatch",
     "PureModules",
     "PythonExterns",
     "call_python",
     "call_python_method",
+    "compare_signature",
     "extend_sys_path",
     "module_roots",
     "reject_handles",

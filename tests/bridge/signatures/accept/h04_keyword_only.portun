@@ -1,0 +1,11 @@
+# Runs: `keyword(a, *, flag)` and `keyword_optional(a, *, flag=False)`. A parameter that
+# Python takes by name only is passed by name, also when the Portun call gives it by position.
+
+extern python "signature_cases":
+    def keyword(a: str, flag: bool) -> str
+
+    def keyword_optional(a: str) -> str
+
+print(keyword("a", True))
+print(keyword(flag=False, a="b"))
+print(keyword_optional("c"))

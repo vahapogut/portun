@@ -26,10 +26,28 @@ All notable changes to Portun are listed here. The format follows
 - The parameters of a shipped function must have the shipped names in the shipped order. An
   argument given by name is passed to the Python parameter of that name, so a declaration
   with two names swapped sent the checked value to one Python parameter and the unchecked
-  one to the other. For modules of your own this is not checked yet
-  ([ADR-0074](docs/DECISIONS.md), proposed).
+  one to the other.
+- Every `extern` declaration is compared with its Python function before a program starts
+  (new code `S018`). Arguments are passed to the Python parameter of their declared name, and
+  nothing compared the two: with `send(to, body)` in Python and
+  `send(body: dest[str], to: str)` in the program, Portun checked `body` as the destination
+  and Python's `to` received the unchecked value. The declared parameters must now be the
+  first parameters of the Python function, with the same names in the same order; a Python
+  parameter that is left out needs a default value; a function with `*args` or `**kwargs`
+  (also a decorator's wrapper) or without a signature cannot be declared. **Programs that
+  0.1.2 ran may no longer start**: rename the parameters in the declaration, or declare a
+  small Python function of your own that calls the other one (`json.loads` takes `**kw`).
+  Parameters that Python takes by position only are now passed by position
+  ([ADR-0074](docs/DECISIONS.md)).
 - Portun's own modules cannot be imported, and `portun.toml` refuses them under
   `[python] pure`: imported, their sources and sinks would run without labels and checks.
+
+### Changed
+
+- Every declared extern module is imported before the program starts, not at the first call
+  of one of its functions. `R316` (a module or function that cannot be loaded) is therefore
+  reported at the declaration, before any statement runs, also when the function is never
+  called.
 
 ## [0.1.2] - 2026-12-17
 

@@ -1,0 +1,9 @@
+# Must not start: `configure(**options)` accepts every name, so every declaration would
+# "match".
+
+extern python "signature_cases":
+    @sink(external)
+    def configure(to: dest[str], body: str) -> None  # expect: S018
+
+print("started")
+configure("alice@example.com", "Hello")

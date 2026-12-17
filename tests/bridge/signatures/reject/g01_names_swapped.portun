@@ -1,0 +1,13 @@
+# Must not start: Python has `send(to, body)`. Declared with the two names swapped, the
+# value that Portun checks as the destination would go to Python's `body`, and Python's `to`
+# would get the address from the inbox.
+
+extern python "signature_cases":
+    @source(untrusted)
+    def inbox() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send(body: dest[str], to: str) -> None  # expect: S018
+
+print("started")
+send(body="boss@example.com", to=inbox()[0])

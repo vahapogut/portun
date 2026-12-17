@@ -23,7 +23,19 @@ they reach the network, the disk and other services. Every call is checked first
   dicts, dataclasses or objects with attributes (`R301` if a field is missing, `R303` for a
   value of the wrong type), and the value gets the label of the `@source`;
 * an exception, including `SystemExit`, stops the program with `R317`
-  (`fetch() raised URLError: ...`); a module or function that cannot be found is `R316`.
+  (`fetch() raised URLError: ...`).
+
+Before the first statement of a program runs, every declared extern module is imported and
+every declaration is compared with its Python function (ADR-0074). The declared parameters
+must be the first parameters of the function, with the same names in the same order; a
+Python parameter that is left out needs a default value; a function with `*args` or
+`**kwargs`, or one whose parameters Python cannot show, cannot be declared. Otherwise the
+program does not start (`S018`). Arguments are passed by name, except to parameters that
+Python takes by position only. A module or function that cannot be found is `R316`, also
+before the program starts. For anything that does not fit, write a small Python function
+of your own with named parameters and declare that one: `json.loads` takes `**kw`, so a
+module of yours with `def parse_limits(text): return json.loads(text)` is what a program
+declares.
 
 Python objects from pure modules (below) cannot be passed to an extern (`R303`): an extern
 only ever sees plain data.
