@@ -6,6 +6,15 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-17
+
+A security release. A review found that text read back from a file and the output of a command
+were labelled trusted by the shipped definitions, and 0.1.1 does not have the two fixes that
+were made after it. Some programs that 0.1.1 accepted are now rejected: those changes are
+marked in bold. Everyone who uses 0.1.0 or 0.1.1 should upgrade, **and replace the `defs/`
+folder of existing projects**: `portun init` copied the old definitions into them, and an
+upgrade of the package does not change those copies.
+
 ### Security
 
 - Text read with `read_text` and the output of `run` are now untrusted. `defs/files.portun`
@@ -215,6 +224,7 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/vahapogut/portun/releases/tag/v0.1.2
 [0.1.1]: https://github.com/vahapogut/portun/releases/tag/v0.1.1
 [0.1.0]: https://github.com/vahapogut/portun/releases/tag/v0.1.0
