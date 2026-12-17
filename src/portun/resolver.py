@@ -194,7 +194,8 @@ class _Resolver:
                     span=stmt.span,
                     label="imported, its functions would run without labels and sink checks",
                     help=[
-                        "load its declarations instead, for example `use std.http` (see `portun explain std.http`)"
+                        "load its declarations instead, for example `use std.http` "
+                        "(see `portun explain std.http`)"
                     ],
                 )
             )
