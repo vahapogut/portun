@@ -11,9 +11,43 @@ All notable changes to Portun are listed here. The format follows
 A security release. A review found that text read back from a file and the output of a command
 were labelled trusted by the shipped definitions, and 0.1.1 does not have the two fixes that
 were made after it. Some programs that 0.1.1 accepted are now rejected: those changes are
-marked in bold. Everyone who uses 0.1.0 or 0.1.1 should upgrade, **and replace the `defs/`
-folder of existing projects**: `portun init` copied the old definitions into them, and an
-upgrade of the package does not change those copies.
+marked in bold. Everyone who uses 0.1.0 or 0.1.1 should upgrade.
+
+**Upgrading the package is not enough: change the declarations in your own programs.** Portun
+does not load `defs/`. The definitions are copied into each program, and a program that still
+carries an old one is accepted by 0.1.2 exactly as before. In every `.portun` file, replace the
+`extern python "portun.std.files"`, `extern python "portun.std.shell"` and
+`extern python "portun.std.http"` blocks with these, then run `portun check`:
+
+```text
+extern python "portun.std.files":
+    @source(untrusted, private)
+    def read_text(path: trusted[str]) -> str
+
+    @source(private)
+    def read_trusted_text(path: trusted[str]) -> str
+
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+extern python "portun.std.shell":
+    @source(untrusted, private)
+    @sink(dangerous)
+    def run(cmd: str) -> str
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+    @source(untrusted)
+    @sink(external)
+    def post(url: dest[str], data: str) -> int
+```
+
+Use `read_trusted_text` only for a file that only you write. The `defs/` folder that
+`portun init` created holds old copies too; replace it so that nobody copies from it again.
+Nothing in 0.1.2 reports a program that still declares the old labels.
 
 ### Security
 

@@ -1319,7 +1319,10 @@ never made here: they go to the maintainers first.
   or a `dangerous` sink; `S003` when it, or the status code of `post`, decides whether a
   strict sink is called. Fixes: `allowlist.match`, `human.approve` or `human.confirm`, and
   `read_trusted_text` for a file that only the developer writes. Projects created by
-  `portun init` keep their old copies of `defs/` until they are replaced.
+  `portun init` keep their old copies of `defs/` until they are replaced. More important:
+  `defs/` is not loaded. The definitions are copied into each program, so a program that
+  carries an old declaration is accepted by 0.1.2 as before, and nothing reports it. Users
+  must replace the `extern` blocks in their own programs.
 
 ## ADR-0072: Every extern result names its trust (proposed)
 
