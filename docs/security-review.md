@@ -229,7 +229,7 @@ checker makes it too
 the shipped definitions are compared with their own Python code
 (`tests/bridge/test_signatures.py::test_every_shipped_definition_matches_its_python_function`).
 
-Added on `main` after this review, for 0.2, and not reviewed again: a
+Added in 0.2.0, after this review, and not reviewed again: a
 declaration of a standard library function whose effect is known must say at least that
 effect (`S019`, ADR-0075). The checker compares names
 (`tests/security/test_stdlib_effects.py::test_a_declaration_with_less_is_rejected`), the
@@ -386,13 +386,33 @@ fixed in the next section.
   sinks would have run as pure calls. The import is refused in the program and the name in
   `portun.toml` (programs `s14`, `s15`).
 
+## Fixed in v0.2.0
+
+Found in the maintainer's own trials of the release; not an
+independent audit.
+
+- **A server chose where a request went, and the answer was public** (I1, I2). `fetch` and
+  `post` followed a redirect to another host or port, and the shipped definitions said
+  `public` for what came back, so a page inside the network could reach a public sink
+  through a trusted address. No function of `std.http` follows a redirect to another
+  server now, the results are `private`, and `fetch_public` checks the address of the
+  connection it uses (ADR-0078). Tests: `tests/bridge/test_http_requests.py`.
+- **The name of a model was printed as it was** (`run --verbose`). An untrusted name could
+  write a forged line on the terminal and a private one was shown. `model=` requires a
+  trusted value, and the lines are escaped (ADR-0081). Tests:
+  `tests/security/test_model_name.py`.
+- **Trust was the default of a declaration.** A result without `@source(untrusted)` was
+  trusted and public. Every result now writes both words (`E216`, ADR-0072), and a
+  standard library function with a known effect must be declared with it (`S019`,
+  ADR-0075).
+
 ## Known limits
 
 - **Side channels** (timing, resource use, whether or where a program stops) are out of
   scope; see the [threat model](threat-model.md).
 - **Declarations are trusted.** An `extern` declaration that marks an untrusted source as
   trusted is believed, as is a malicious extern module. In 0.1.x trust is also the default: a
-  result without `@source(untrusted)` is trusted. On `main`, for 0.2, every result writes
+  result without `@source(untrusted)` is trusted. Since 0.2.0 every result writes
   `trusted` or `untrusted` and `public` or `private` (`E216`, ADR-0072); the claim is
   visible then, and still only a claim. A program that reads a file with
   `read_trusted_text` after writing untrusted text to it is accepted

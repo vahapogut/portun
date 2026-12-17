@@ -36,11 +36,11 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.1.4.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.2.0.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, LLM calls (Anthropic, OpenAI, or a fake provider for tests),
 > `portun test`, a language server and a VS Code extension are in place. A review found
-> serious problems within a day of the first release; 0.1.3 fixes them
-> ([Security](#security)). The plan of an agent is code written ahead of time, and there is
+> serious problems within a day of the first release, and a later trial found one more;
+> 0.2.0 fixes them ([Security](#security)). The plan of an agent is code written ahead of time, and there is
 > no formal proof ([limits](#what-portun-is-not)). See the [changelog](CHANGELOG.md) and the
 > [roadmap](#roadmap).
 
@@ -140,9 +140,8 @@ Portun are loaded, not copied, so they follow the installed version; a project l
 with `use "defs/crm.portun"`.
 
 > `use`, and `@source` with both words (`trusted` or `untrusted`, `public` or `private`),
-> are on `main` and not in a release yet. With 0.1.4 from PyPI, the examples in this
-> repository do not parse: run them from a checkout (`pip install -e .`), or read them at the
-> tag `v0.1.4`.
+> are new in 0.2.0. A program written for 0.1 has to be edited; the
+> [changelog](CHANGELOG.md) says how.
 
 Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
 this page, which `portun check examples/invoice_agent/naive.portun` prints.
@@ -329,8 +328,15 @@ destination in a program that declared everything correctly. Others were definit
 ship with Portun and labelled text read from a file, and the output of a command, as trusted.
 They are described in the security advisory
 [GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23)
-(severity High) and, fix by fix, in the [changelog](CHANGELOG.md). **0.1.3 fixes them. Use
-0.1.3 or later**; the versions before it are yanked on PyPI.
+(severity High) and, fix by fix, in the [changelog](CHANGELOG.md). 0.1.3 fixes them; the
+versions before it are yanked on PyPI.
+
+A trial of 0.2.0 before its release found one more: in every earlier version, `fetch` and
+`post` followed a redirect to another server, and what came back counted as `public`. A
+server that a program had fetched from could send the request on to a service inside the
+network, and the answer could reach a public sink. 0.2.0 follows no redirect to another
+host or port and labels what a request returns `private`
+([ADR-0078](docs/DECISIONS.md), [changelog](CHANGELOG.md)). **Use 0.2.0 or later.**
 
 The review was the maintainer's own, not an independent audit. No independent security
 audit has been done.

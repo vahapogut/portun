@@ -68,6 +68,13 @@ https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23. Ver
 fixes them; the earlier versions are yanked. The [changelog](../../CHANGELOG.md) lists every
 fix.
 
+There was one more after that. Before 0.2.0, `fetch` and `post` followed a redirect to
+another server, and what came back counted as public, so a server a program had fetched
+from could send the request on to a service inside the network and the page could reach a
+public sink. I found it in my own trial of 0.2.0 before its release. 0.2.0 follows no
+redirect to another host or port and labels what a request returns private; use 0.2.0 or
+later.
+
 What it means for trust: the guarantees are backed by tests and a written
 [security review](../security-review.md), not by a proof. More findings are likely, and
 reports are welcome ([SECURITY.md](../../SECURITY.md)).

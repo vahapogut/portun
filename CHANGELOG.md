@@ -6,6 +6,26 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+Programs written for 0.1 must be edited: every extern result names its trust and its
+readers, and declarations that ship with Portun are loaded with `use` instead of copied.
+The release also closes a security problem of every earlier version, described first.
+
+### Security
+
+- **Before 0.2.0, `fetch` and `post` followed a redirect to another server, and what came
+  back counted as `public`.** A program passed a trusted address to `fetch`; the server at
+  that address answered with a redirect to another host or port, for example a service
+  inside the network or a cloud metadata address; the request went there, and the answer
+  could be sent on to a `public` sink, because the shipped definition said that anyone may
+  read a fetched page. The destination check (I1) had passed for the first address only,
+  and I2 said nothing. Found in the maintainer's own trial of this release, not by an
+  independent audit. In 0.2.0 no function of `std.http` follows a redirect to another
+  host or port, what `fetch` and `post` return is `private`, and `fetch_public` refuses an
+  address that is not on the public internet ([ADR-0078](docs/DECISIONS.md)). **Use 0.2.0
+  or later.**
+
 ### Changed, and programs must be edited
 
 - **An `extern` function that returns a value must say both `trusted` or `untrusted`, and
@@ -51,7 +71,7 @@ All notable changes to Portun are listed here. The format follows
   `https`), and the error names the server that was not contacted.
 - **`fetch_public` only reads addresses on the public internet.** It checks the address
   of the other end of the connection before it sends the request, and refuses loopback,
-  private, link-local and similar addresses. It does not work through a proxy, where the
+  private, link-local and similar addresses; an IPv6 address must be in `2000::/3`. It does not work through a proxy, where the
   check cannot be made, and says so.
 - **`model=` of `llm.ask` requires a trusted value** ([ADR-0081](docs/DECISIONS.md),
   `S001`, `S016`). The name was printed by `--verbose` as it was: an untrusted name could
@@ -479,7 +499,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/vahapogut/portun/releases/tag/v0.2.0
 [0.1.4]: https://github.com/vahapogut/portun/releases/tag/v0.1.4
 [0.1.3]: https://github.com/vahapogut/portun/releases/tag/v0.1.3
 [0.1.2]: https://github.com/vahapogut/portun/releases/tag/v0.1.2

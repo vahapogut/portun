@@ -10,16 +10,21 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
 2. If your review of the research agent and the friction log is still running, wait for its
    result. If it finds something, fix it first.
 3. PyPI was checked on 17 December 2026: its install index shows 0.1.0, 0.1.1 and 0.1.2 as
-   yanked. Look once more on the day that 0.1.3 is still the latest version.
+   yanked. Look once more on the day that 0.2.0 is the latest version. 0.1.3 and 0.1.4
+   are not yanked and follow redirects in `fetch`: decide whether to yank them and whether
+   to publish the advisory for the redirect before you post. The drafts name the finding
+   and say "use 0.2.0 or later"; they link no advisory for it.
 4. Check that the advisory page opens when you are signed out:
    https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23
-5. The README with the new first screen and the Security section is on GitHub, and since
-   0.1.4 the page on PyPI shows it too. If you change the README again before you post, the
-   PyPI page keeps the text of 0.1.4 until the next release.
+5. The README with the first screen and the Security section is on GitHub, and the page
+   on PyPI shows the text of 0.2.0. If you change the README again before you post, the
+   PyPI page keeps the text of 0.2.0 until the next release.
 6. Open the repository signed out, in a private window: the README renders, the first
    screen shows the error, the links work, the CI badge or run is green.
 7. In a clean virtual environment, run the five commands of the first screen and the
-   "break it" step. This is what every visitor will do first.
+   "break it" step. This is what every visitor will do first. Check that it installed
+   0.2.0 (`portun version`): the drafts and the README use the syntax of 0.2 (`use
+   demo.mail`, `@source` with both words), which 0.1 does not parse.
 
 ## The day
 
@@ -41,4 +46,4 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
 14. Watch the private vulnerability reports and the issues for a week. A security report
     comes before everything else.
 15. Write down what people asked that the FAQ did not answer, and what they got wrong
-    because the README was unclear. That goes into the plan for 0.2.
+    because the README was unclear. That goes into the plan for the next release.

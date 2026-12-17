@@ -6,7 +6,8 @@ goes out before Portun is announced, and 0.2, which may break existing programs.
 **Where it stands.** The maintainer chose A1, A2 and A3, and 0.1.4 was released with them
 on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)), B1e, B1f,
 B1g, B2 (result labels, ADR-0072 and ADR-0078) and B3 (standard library functions,
-ADR-0075) are on `main` and not released; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
+ADR-0075), and then B1b (`allowlist.filter`, ADR-0079) and B1c (`extern.script`, ADR-0080),
+were released in 0.2.0 on 17 December 2026; nothing else of Part B is implemented. The maintainer's answers to the questions at the end are written into the
 items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
@@ -89,13 +90,13 @@ Seven separate items; each can be taken or left.
 
 | Item | Goal | Acceptance tests | Breaks programs | Size | Depends on |
 |---|---|---|---|---|---|
-| **B1a. Load declarations** (entry 3). **On `main`.** | A program names a file of declarations instead of copying them. | `use "defs/http.portun"` gives the same checker result as the pasted text; `S017` and `S018` still apply to what is loaded; a file outside the project is refused; a test that a loaded file cannot contain statements. | No | M | Nothing. B2, B3 and B5 become much easier with it. |
-| **B1b. Matching a list** (entries 1, 14). **On `main`** ([ADR-0079](DECISIONS.md)). | Acting on the items of an untrusted list that are in an allow list is one call. | `allowlist.filter(values, options, limit=3)` returns only options, at most `limit`, without repeats; the research agent's loop is written with it and is accepted without `allow_untrusted_control`; one audit entry per call; a value joined from several results is still refused (`S016`). | No | M | An ADR with the conditions below. |
-| **B1c. Scripted externs in tests** (entry 2). **On `main`** ([ADR-0080](DECISIONS.md)). | A test block can replace an extern function, as `llm.script` replaces the model. | A test block runs `research()` with a scripted `fetch` and no network; the script is only available inside `test` blocks; `portun run` never uses one. | No | M | Nothing. |
+| **B1a. Load declarations** (entry 3). **Released in 0.2.0.** | A program names a file of declarations instead of copying them. | `use "defs/http.portun"` gives the same checker result as the pasted text; `S017` and `S018` still apply to what is loaded; a file outside the project is refused; a test that a loaded file cannot contain statements. | No | M | Nothing. B2, B3 and B5 become much easier with it. |
+| **B1b. Matching a list** (entries 1, 14). **Released in 0.2.0** ([ADR-0079](DECISIONS.md)). | Acting on the items of an untrusted list that are in an allow list is one call. | `allowlist.filter(values, options, limit=3)` returns only options, at most `limit`, without repeats; the research agent's loop is written with it and is accepted without `allow_untrusted_control`; one audit entry per call; a value joined from several results is still refused (`S016`). | No | M | An ADR with the conditions below. |
+| **B1c. Scripted externs in tests** (entry 2). **Released in 0.2.0** ([ADR-0080](DECISIONS.md)). | A test block can replace an extern function, as `llm.script` replaces the model. | A test block runs `research()` with a scripted `fetch` and no network; the script is only available inside `test` blocks; `portun run` never uses one. | No | M | Nothing. |
 | **B1d. Values for a program** (entry 4) | A program gets its file names from trusted configuration, and can be run from any folder. | A `[vars]` table in `portun.toml` is readable as trusted values; values from the command line are possible only for names the table declares; running the example from the repository root works. | No, if paths stay relative to the current folder by default. | M | Nothing. |
-| **B1e. `exists` and `fetch_text`** (entries 5, 6). **On `main`.** | The two helpers that every file or web agent writes itself ship with Portun. | Shipped definitions with labels (`exists`: trusted path, untrusted result; `fetch_text`: as `fetch`); the signature test of the shipped definitions covers them; the research agent drops `notes_store.py` and its own `clean`. | No | S | Nothing. |
-| **B1f. Cost and progress** (entries 12, 13). **On `main`.** | A run says what it cost and shows that it is alive. | Every `llm` entry has the token counts the provider reported and a duration; `portun run --verbose` prints one line per sink call and model call; no key or prompt appears in either. | No | S | A1 (same code). |
-| **B1g. Messages** (entries 8, 9). **On `main`.** | A script out of step and `portun check` without a path say what they mean. | `R309` names the answer's position, its kind and the call that needed another; `portun check` prints which file it chose and why. Exact texts are tested. | No | S | Nothing. |
+| **B1e. `exists` and `fetch_text`** (entries 5, 6). **Released in 0.2.0.** | The two helpers that every file or web agent writes itself ship with Portun. | Shipped definitions with labels (`exists`: trusted path, untrusted result; `fetch_text`: as `fetch`); the signature test of the shipped definitions covers them; the research agent drops `notes_store.py` and its own `clean`. | No | S | Nothing. |
+| **B1f. Cost and progress** (entries 12, 13). **Released in 0.2.0.** | A run says what it cost and shows that it is alive. | Every `llm` entry has the token counts the provider reported and a duration; `portun run --verbose` prints one line per sink call and model call; no key or prompt appears in either. | No | S | A1 (same code). |
+| **B1g. Messages** (entries 8, 9). **Released in 0.2.0.** | A script out of step and `portun check` without a path say what they mean. | `R309` names the answer's position, its kind and the call that needed another; `portun check` prints which file it chose and why. Exact texts are tested. | No | S | Nothing. |
 
 **B1b, decided:** it stays. `allowlist.filter` gives no more than `allowlist.match` in a
 loop with a limit gives today, and I3 does not change. Conditions:
@@ -118,7 +119,7 @@ design as well: an ADR in 0.2, an implementation later.
 
 ### B2. Every extern result names its trust (ADR-0072)
 
-**On `main`, not released.** As implemented, a result names its readers too (`public` or
+**Released in 0.2.0.** As implemented, a result names its readers too (`public` or
 `private`), and the message shows what each word claims and no line to copy; see the ADR.
 The list below is the plan as it was written.
 
@@ -144,7 +145,7 @@ The list below is the plan as it was written.
 
 ### B3. Standard library functions need their sink (ADR-0075)
 
-**On `main`, not released.** What the implementation added is at the end of the ADR.
+**Released in 0.2.0.** What the implementation added is at the end of the ADR.
 
 - **Goal:** `subprocess.getoutput`, `os.system`, `urllib.request.urlopen` and the rest
   cannot be declared as if they had no effect.

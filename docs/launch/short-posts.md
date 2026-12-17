@@ -42,7 +42,8 @@ before the program runs, on a program a developer wrote, and again at run time.
 next tool at run time does not fit yet. The declarations of your own modules are believed.
 There is no proof and no benchmark. A review found serious problems within a day of the
 first release (advisory GHSA-9476-pw48-2w23, High); 0.1.3 fixes them and the earlier
-versions are yanked.
+versions are yanked. My own trial of 0.2.0 found one more (`fetch` followed a redirect to
+another server and the answer counted as public); 0.2.0 fixes it. Use 0.2.0 or later.
 
 **Review.** The review that found the problems was not an independent audit: it was my own
 review. No independent security audit has been done.
@@ -74,7 +75,7 @@ before the run, on a program a developer wrote, and again at run time.
 
 4/ Limits: alpha. The plan is code written ahead of time. The declarations of your own
 modules are believed. No proof, no benchmark. A review found serious problems on day one
-(GHSA-9476-pw48-2w23, High); 0.1.3 fixes them.
+(GHSA-9476-pw48-2w23, High); 0.1.3 fixes them. One more since (redirects in fetch); fixed in 0.2.0.
 
 5/ The review was not an independent audit: it was my own review. No independent security audit has been done.
 
@@ -101,7 +102,8 @@ The limits, plainly. It is alpha. The plan of the agent is code written ahead of
 an agent where the model picks its next tool does not fit yet. The declarations of your own
 modules are believed. There is no formal proof and no benchmark. And a review found serious
 problems within a day of the first release: the advisory is GHSA-9476-pw48-2w23, rated High,
-and version 0.1.3 fixes them.
+and version 0.1.3 fixes them. My own trial of 0.2.0 found one more, a redirect that
+`fetch` followed to another server, and 0.2.0 fixes it.
 
 The review that found the problems was not an independent audit: it was my own
 review. No independent security audit has been done.

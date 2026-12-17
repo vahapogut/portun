@@ -119,6 +119,12 @@ prompt injection with a blessing. The advisory is
 [GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23),
 severity High. Version 0.1.3 fixes them, and the earlier versions are yanked.
 
+It was not the last one. My own trial of 0.2.0 before its release found that `fetch`
+followed a redirect to another server, and that the answer counted as public: a server a
+program had fetched from could send the request on to a service inside the network, and
+the page could reach a public sink. Version 0.2.0 follows no redirect to another host or
+port and labels what a request returns private. Use 0.2.0 or later.
+
 I mention it first because of what the project claims. A tool that says "the compiler
 checks this" was wrong about it on its first day. The checks are tests, not proofs, and more
 findings are likely.

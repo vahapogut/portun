@@ -273,3 +273,42 @@ def test_a_server_cannot_send_a_public_fetch_to_a_service_inside_the_network(ser
     assert result.error is not None
     assert "public internet" in str(result.error)
     assert second.seen == []
+
+
+# ------------------------------------------------------------------ IPv6: global unicast only
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "::127.0.0.1",  # IPv4-compatible, deprecated: an IPv4 address in the low bits
+        "::10.0.0.1",
+        "::8.8.8.8",
+        "::2",
+        "5f00::1",  # SRv6 block, outside 2000::/3
+        "100::1",  # discard prefix
+        "4000::1",  # unassigned
+        "8000::1",
+        "e000::1",
+        "fc00::1",
+        "fe80::1",
+        "fec0::1",
+        "ff0e::1",
+    ],
+)
+def test_an_ipv6_address_outside_global_unicast_is_not_public(address):
+    """Only 2000::/3 is given out as global unicast. An address anywhere else is refused,
+    whatever the tables of the Python version say about it."""
+    assert http._is_public(address) is False
+
+
+@pytest.mark.parametrize(
+    "address", ["2606:4700:4700::1111", "2a00:1450:4001:81b::200e", "2606:4700:4700::1111%eth0"]
+)
+def test_an_ipv6_address_inside_global_unicast_can_be_public(address):
+    assert http._is_public(address) is True
+
+
+@pytest.mark.parametrize("address", ["2001:db8::1", "2002:7f00:1::1", "2001:0:4136:e378::1"])
+def test_inside_global_unicast_the_reserved_blocks_are_still_refused(address):
+    assert http._is_public(address) is False

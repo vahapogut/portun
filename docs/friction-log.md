@@ -77,7 +77,7 @@ line for `S001` that notices the value is already a match result and points at t
 (c) A built-in such as `allowlist.filter(values, options, limit=3)` that returns a trusted
 list of the options that were named.
 
-**Done** on `main` for 0.2: `allowlist.filter` ([ADR-0079](DECISIONS.md)). The agent's loop
+**Done** in 0.2.0: `allowlist.filter` ([ADR-0079](DECISIONS.md)). The agent's loop
 is one line and needs no `allow_untrusted_control`.
 
 ## 2. A test block cannot replace an extern function
@@ -99,7 +99,7 @@ write that test.
 `extern.script(fetch, {"https://a.example/": "<p>page</p>"})`, with a record of the calls
 that a test can assert on (`extern.calls(fetch)`).
 
-**Done** on `main` for 0.2, in a simpler form: `extern.script(fetch_text, ["page one",
+**Done** in 0.2.0, in a simpler form: `extern.script(fetch_text, ["page one",
 "page two"])` gives the answers in order ([ADR-0080](DECISIONS.md)), and the agent has a
 test of the whole run. There is no record of the calls to assert on; a call after the last
 answer stops the test, which is how the test notices a request too many.
@@ -120,7 +120,7 @@ naming the definition files of a project. This is also the root of the 0.1.2 adv
 fixed definitions did not reach programs that had copied the old ones, and `S017` now has to
 compare the copies.
 
-**Done** on `main` for 0.2 ([ADR-0077](DECISIONS.md)): `use std.http`, `use demo.mail` and
+**Done** in 0.2.0 ([ADR-0077](DECISIONS.md)): `use std.http`, `use demo.mail` and
 `use "defs/crm.portun"`.
 
 **What is left, found when it was tried.** A path is relative to the file that contains the
@@ -176,7 +176,7 @@ file is there depends on what earlier runs did.
 one dead link in `sources.txt` stops the whole run before any notes are saved. A weekly
 agent needs "this source failed, go on".
 
-**Done** on `main` for 0.2, the first half: `exists(path)` is in `std.files`, with a trusted
+**Done** in 0.2.0, the first half: `exists(path)` is in `std.files`, with a trusted
 path and an untrusted, private answer. A failed call still stops the program.
 
 ## 6. A fetched page is HTML, and nothing turns it into text
@@ -191,7 +191,7 @@ limit of 20000 characters. Entities such as `&amp;` stay as they are.
 **Would help.** `fetch_text(url)` in `portun.std.http`, or a `text` helper in the standard
 definitions.
 
-**Done** on `main` for 0.2: `fetch_text(url)` in `std.http`. Entities become characters,
+**Done** in 0.2.0: `fetch_text(url)` in `std.http`. Entities become characters,
 and the address of a link stays in brackets before its text.
 
 ## 7. The audit log cuts off destinations (security)
@@ -237,7 +237,7 @@ skipped and the result was "checked 1 file: no errors". `portun check .` checks 
 a `naive.portun` that must fail, a way to say so (`# expect: S001`) so that `portun check .`
 can pass on a healthy project.
 
-**Done** on `main` for 0.2, the first half: without a path, `portun check` says which file
+**Done** in 0.2.0, the first half: without a path, `portun check` says which file
 it chose and how many other `.portun` files of the project it did not check. A way to say
 that a file is expected to fail is still missing.
 
@@ -250,7 +250,7 @@ does not say which answer of the script it was or what it got.
 **Would help.** "answer 4 of the script is a PageNotes, and `llm.ask` at line 102 needs
 text".
 
-**Done** on `main` for 0.2: "answer 4 of the script is a PageNotes, and llm.ask needs
+**Done** in 0.2.0: "answer 4 of the script is a PageNotes, and llm.ask needs
 text"; the diagnostic points at the call.
 
 ## 10. Small things
@@ -290,7 +290,7 @@ count three calls and not say what they cost.
 **Would help.** Token counts (as the provider reports them) and the duration in every `llm`
 entry, and a one-line summary at the end of `portun run`.
 
-**Done** on `main` for 0.2: `duration_ms`, `input_tokens` and `output_tokens` in every
+**Done** in 0.2.0: `duration_ms`, `input_tokens` and `output_tokens` in every
 `llm` entry, and the totals as the last line of `portun run --verbose`.
 
 ### 13. Forty-five seconds without a line of output
@@ -302,7 +302,7 @@ without every program printing by hand.
 **Would help.** `portun run --verbose`: one line per sink call and model call as it happens
 (the audit log already has them).
 
-**Done** on `main` for 0.2: `portun run --verbose`.
+**Done** in 0.2.0: `portun run --verbose`.
 
 ### 14. The loop with a limit fills the audit log with empty matches
 

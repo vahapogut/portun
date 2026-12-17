@@ -1327,7 +1327,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0072: Every extern result names its trust and its readers
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released). It was proposed
+- **Status:** accepted and implemented in 0.2.0. It was proposed
   with 0.1.2; the differences from the proposal are listed at the end.
 - **Context:** ADR-0071 fixed two declarations that were trusted because a word was missing.
   The rule that made the mistake possible was still there: an `extern` function that
@@ -1532,7 +1532,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0075: Standard library functions with known effects need their sink
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released). 0.1.x accepts
+- **Status:** accepted and implemented in 0.2.0. 0.1.x accepts
   the program below. What the implementation added or decided is at the end.
 - **Context:** a declaration says what a Python function does, and Portun believes it. For
   the standard library Portun does not have to believe anything: what `subprocess.getoutput`
@@ -1702,7 +1702,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0077: Loading declarations with `use`
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Status:** accepted and implemented in 0.2.0.
 - **Context:** declarations were copied into every program. A copy goes stale when the
   package is upgraded: that is how programs kept the weak `read_text` of 0.1.1
   (GHSA-9476-pw48-2w23), and `S017` only finds it afterwards. Every project also repeated
@@ -1765,7 +1765,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0078: What a request returns is private; `fetch_public` makes the other claim
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Status:** accepted and implemented in 0.2.0.
 - **Context:** ADR-0072 made every declaration write `public` or `private`, and left the
   shipped labels as they were. Three shipped results were `public`: `fetch`, `post` and
   `list_issues`. For `fetch` and `post` that word is a claim Portun cannot back: the same
@@ -1816,7 +1816,8 @@ never made here: they go to the maintainers first.
     address of the other end from the socket and refuses loopback, private, link-local,
     shared, reserved and multicast addresses, IPv4-mapped forms of them, and the prefixes
     that carry an IPv4 address inside an IPv6 one (`64:ff9b::/96`, `2002::/16`,
-    `2001::/32`). The check is on the connection that is used, not on a name that is
+    `2001::/32`). An IPv6 address must also be in `2000::/3`, the only block given out as
+    global unicast: `::127.0.0.1` and `5f00::1` are refused, as a precaution. The check is on the connection that is used, not on a name that is
     looked up beforehand, so a name that resolves differently the second time does not
     get past it.
   - **Behind a proxy the check cannot be made, and `fetch_public` says so.** The other
@@ -1835,7 +1836,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0079: `allowlist.filter` returns the options that a list names
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Status:** accepted and implemented in 0.2.0.
 - **Context:** an agent often has to act on several items that untrusted data names: the
   pages of a source list that a page recommends, the contacts a mail mentions. One
   `allowlist.match` gives one option. To get several, a program looped
@@ -1889,7 +1890,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0080: `extern.script` gives an extern function's answers in a test
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Status:** accepted and implemented in 0.2.0.
 - **Context:** a test block could script the model (`llm.script`) and the person
   (`human.script`), and nothing else. Extern functions were called for real, so a test of
   an agent that fetches pages needed the network, and a test of one that sends mail sent
@@ -1945,7 +1946,7 @@ never made here: they go to the maintainers first.
 
 ## ADR-0081: The program names the model of a call
 
-- **Status:** accepted and implemented for 0.2 (on `main`, not released).
+- **Status:** accepted and implemented in 0.2.0.
 - **Context:** `llm.ask(prompt, model=x)` took any value as `x`. The name decides which
   model reads the data and what the call costs, it is sent to the provider outside the
   prompt, and `portun run --verbose` printed it as it was. In a trial from outside, an

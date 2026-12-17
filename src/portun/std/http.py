@@ -105,12 +105,18 @@ _TRANSLATED: Final = tuple(
 )
 """NAT64, 6to4 and Teredo: an IPv6 address in these blocks stands for an IPv4 address."""
 
+_GLOBAL_UNICAST: Final = ipaddress.ip_network("2000::/3")
+"""The only block of IPv6 that is given out as global unicast addresses."""
+
 
 def _is_public(address: str) -> bool:
     """Whether ``address`` is an address on the public internet: not loopback, a private
     network, link-local (where cloud metadata services live), shared, multicast or
-    reserved. An IPv4 address written as IPv6 is judged as the IPv4 address; one behind a
-    translation prefix is refused. Anything that is not an address is refused."""
+    reserved. An IPv4 address written as IPv6 (``::ffff:a.b.c.d``) is judged as the IPv4
+    address; one behind a translation prefix is refused. Every other IPv6 address must be
+    in ``2000::/3``: what lies outside is not given out as a public address, whatever the
+    tables of this Python version say (``::127.0.0.1``, ``5f00::1``). Anything that is not
+    an address is refused."""
     try:
         ip = ipaddress.ip_address(address.partition("%")[0])
     except ValueError:
@@ -118,7 +124,7 @@ def _is_public(address: str) -> bool:
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.ipv4_mapped is not None:
             ip = ip.ipv4_mapped
-        elif any(ip in block for block in _TRANSLATED):
+        elif ip not in _GLOBAL_UNICAST or any(ip in block for block in _TRANSLATED):
             return False
     return ip.is_global and not ip.is_multicast
 
