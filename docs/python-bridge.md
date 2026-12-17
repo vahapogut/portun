@@ -214,6 +214,13 @@ project.
 | `issues.portun` | `list_issues()` | untrusted, public | anyone can open an issue |
 | | `post_comment(issue_id: trusted[int], text)` | none (`public` sink) | an in-memory demo tracker |
 
+`defs/` is not loaded: the copy in the program is what counts. So the checker compares every
+declaration of these modules with the shipped one and reports `S017` when the program asks
+for less: a missing `untrusted` or `private`, a sink that is gone or of another kind, a
+missing `trusted[...]` or `dest[...]`, parameters with other names or in another order, or a
+function that the table does not have (ADR-0073). Asking for more is allowed. These modules
+cannot be imported or listed under `[python] pure`.
+
 A result is trusted only when nobody but the developer can decide it (ADR-0071). The label is
 a claim about everything that can ever be behind the function: data that a program reads back
 from a file, a database, a cache or its own notes is untrusted, because an earlier run may

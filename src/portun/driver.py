@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import TextIO
 
 from portun import ast as A
+from portun import owndefs
 from portun.checker import analyze_labels
 from portun.declarations import Declarations, check_declarations
 from portun.diagnostics import Diagnostic, Severity
@@ -143,6 +144,9 @@ def check_program(
     resolution = resolve(module, source, pure_modules)
     declarations = check_declarations(module, source)
     diagnostics = [*resolution.diagnostics, *declarations.diagnostics]
+    # ADR-0073: before the labels are looked at, because they are only as true as the
+    # declarations. A program that weakens a shipped definition is never run (I9).
+    diagnostics += owndefs.conflicts(module, declarations, source, owndefs.shipped_definitions())
     handle_label = BOTTOM
     if not any(d.severity is Severity.ERROR for d in diagnostics):
         analysis = analyze_labels(

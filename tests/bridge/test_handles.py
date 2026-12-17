@@ -21,7 +21,7 @@ MODULE = "portun_test_labels"
 HEADER = """\
 import portun_test_labels as m
 
-extern python "portun.std.http":
+extern python "webtools":
     @source(untrusted)
     def fetch(url: str) -> str
 

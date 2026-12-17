@@ -27,6 +27,7 @@ from portun import ast as A
 from portun.config import declares_pure
 from portun.diagnostics import Diagnostic
 from portun.names import BUILTIN_FUNCTIONS, MUTATING_METHODS, NAMESPACE_FUNCTIONS
+from portun.shipped import own_module
 from portun.source import Source, Span
 
 
@@ -181,6 +182,23 @@ class _Resolver:
     def _import(self, stmt: A.Import) -> None:
         # ``import a.b`` binds ``a`` (like Python), so ``a`` itself must be declared.
         bound = stmt.module if stmt.alias else stmt.module.split(".")[0]
+        if own_module(stmt.module):
+            # Whatever [python] pure says (ADR-0073): a handle on one of Portun's modules
+            # would call its sources and sinks as pure calls, and reach Portun's own code.
+            self.diagnostics.append(
+                Diagnostic(
+                    code="S017",
+                    message=f"'{stmt.module}' is one of Portun's own modules and cannot be "
+                    "imported",
+                    file=self.source.path,
+                    span=stmt.span,
+                    label="imported, its functions would run without labels and sink checks",
+                    help=[
+                        "declare the functions you need in an `extern python` block, as defs/ does"
+                    ],
+                )
+            )
+            return
         if declares_pure(self.pure_modules, bound):
             return
         self._report(

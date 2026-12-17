@@ -1,0 +1,16 @@
+# Must be rejected: a public sink declared as a local one takes private data (I2).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+extern python "portun_demo.issues":
+    @sink(local)
+    def post_comment(issue_id: trusted[int], text: str) -> None  # expect: S017
+
+post_comment(1, read_inbox(1)[0].body)

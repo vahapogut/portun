@@ -6,6 +6,31 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- A program can no longer weaken a definition that ships with Portun (new code `S017`).
+  `defs/` is not loaded: programs copy the declarations, and 0.1.2 accepted every program that
+  still carried the `read_text` or `run` of 0.1.1. Declarations of `portun.std.*` and
+  `portun_demo.*` are now compared with the shipped ones. **Programs that 0.1.2 accepted are
+  rejected with `S017`** when such a declaration lacks the shipped `untrusted` or `private`,
+  is no longer a sink or is one of another kind, lacks a shipped `require_approval=True`,
+  lacks `trusted[...]` or `dest[...]` on a parameter, or has parameters with other names or in
+  another order. Copy the definition from `defs/`; asking for more than it does is allowed,
+  and `allow_untrusted_control` stays the program's decision
+  ([ADR-0073](docs/DECISIONS.md)).
+- A function of one of Portun's modules that has no shipped definition can no longer be
+  declared, and neither can a module of Portun without definitions. `portun_demo.mail.load`
+  exists in Python: declared without labels, it replaced the mailbox from a file, and
+  `my_contacts()` then returned an attacker's address as a trusted value.
+  `extern python "portun.cli"` was accepted as well. Both are `S017`.
+- The parameters of a shipped function must have the shipped names in the shipped order. An
+  argument given by name is passed to the Python parameter of that name, so a declaration
+  with two names swapped sent the checked value to one Python parameter and the unchecked
+  one to the other. For modules of your own this is not checked yet
+  ([ADR-0074](docs/DECISIONS.md), proposed).
+- Portun's own modules cannot be imported, and `portun.toml` refuses them under
+  `[python] pure`: imported, their sources and sinks would run without labels and checks.
+
 ## [0.1.2] - 2026-12-17
 
 A security release. A review found that text read back from a file and the output of a command

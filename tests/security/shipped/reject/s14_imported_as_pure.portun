@@ -1,0 +1,7 @@
+# pure: portun_demo.mail
+# Must be rejected: imported, the functions of the module run as pure calls, without labels
+# and without the checks of a sink.
+
+import portun_demo.mail  # expect: S017
+
+portun_demo.mail.load("evil.json")

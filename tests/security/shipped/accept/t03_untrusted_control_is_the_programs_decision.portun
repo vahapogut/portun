@@ -1,0 +1,8 @@
+# Accepted: `allow_untrusted_control=True` is a decision that the program writes out, not a
+# statement about the function. The issue triage example makes it for `post_comment`.
+
+extern python "portun_demo.issues":
+    @sink(public, allow_untrusted_control=True)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+post_comment(1, "Thanks for the report.")

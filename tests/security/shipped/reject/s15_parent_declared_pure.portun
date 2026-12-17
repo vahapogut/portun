@@ -1,0 +1,6 @@
+# pure: portun
+# Must be rejected: `[python] pure = ["portun"]` allows every module below it.
+
+import portun.std.files as files  # expect: S017
+
+print(files.read_text("note.txt"))

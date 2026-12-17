@@ -57,7 +57,7 @@ time stops the program; Portun code cannot catch it.
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
 | I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016` |
-| I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. | `S010`, `S011`, `S015` |
+| I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. Portun's own modules are reached only through the definitions that ship with it, which a program may not weaken. | `S010`, `S011`, `S015`, `S017` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
 | I9 | `portun run` always checks first, and refuses a program with security errors. There is no option to skip the check. | |
@@ -197,7 +197,11 @@ Even inside the model, some things stay the developer's responsibility:
   developer had written it. The shipped `read_text` and `run` are labelled untrusted for this
   reason, and `read_trusted_text` is for a file that only the developer writes
   ([ADR-0071](DECISIONS.md)). Portun cannot check the claim: a program that reads a file
-  with `read_trusted_text` after writing untrusted text to it is accepted.
+  with `read_trusted_text` after writing untrusted text to it is accepted. What it can check
+  is its own modules: a declaration of `portun.std.*` or `portun_demo.*` that asks for less
+  than the shipped definition is refused (`S017`, [ADR-0073](DECISIONS.md)). Declarations of
+  your own modules are believed as written, including the names and the order of their
+  parameters, which Portun does not compare with the Python function.
 - **An allow list bounds one choice, and the checker is strict about several.** One
   `allowlist.match` lets untrusted data pick one of the N options, which is its purpose. A
   value put together from several matches (a user and a domain, or thirty letters of an

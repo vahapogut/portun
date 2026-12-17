@@ -188,7 +188,8 @@ extern python "portun.std.files":
 
 The repository's `defs/` folder has ready declarations: `http.portun` (`fetch`, `post`),
 `files.portun`, `shell.portun` (`run`, dangerous), `mail.portun`, `issues.portun`. Copy what
-you need into your program.
+you need into your program, unchanged: for these modules a declaration that drops a label, a
+sink, a qualifier or a parameter is `S017`. Adding one is fine.
 
 ## 6. How labels flow
 
@@ -405,6 +406,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |
 | `S015` | a module has sources or sinks and is also in `[python] pure`: take it off the list, or split it |
 | `S016` | match the whole value against a list of whole values; compute from one match in the sink call itself |
+| `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than `defs/`: copy the shipped definition |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |

@@ -1,0 +1,15 @@
+# Must be rejected: `load` exists in the Python module, but no shipped definition says what
+# it is. Declared like this it replaces the mailbox from a file, and `my_contacts` then
+# returns the attacker's address as a trusted value.
+
+extern python "portun_demo.mail":
+    def load(path: str) -> None  # expect: S017
+
+    @source(private)
+    def my_contacts() -> list[str]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+load("evil.json")
+send_email(my_contacts()[0], "Report", "The weekly report is attached.")

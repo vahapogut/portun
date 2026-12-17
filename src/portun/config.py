@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from portun.shipped import own_module
 from portun.source import display_path
 
 CONFIG_FILE = "portun.toml"
@@ -153,6 +154,12 @@ class _Reader:
         for name in names:
             if not _MODULE_NAME.fullmatch(name):
                 raise self.error(f"[python] pure: '{name}' is not a valid module name")
+            if own_module(name):
+                # ADR-0073: imported, Portun's sources and sinks would run as pure calls.
+                raise self.error(
+                    f"[python] pure: '{name}' is one of Portun's own modules and cannot be "
+                    "a pure module"
+                )
         return names
 
     def isolation(self, table: dict[str, Any]) -> str:

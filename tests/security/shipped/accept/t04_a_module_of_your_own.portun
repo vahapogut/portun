@@ -1,0 +1,16 @@
+# Accepted: the same names in a module of the developer's own. Portun believes a declaration
+# of code it does not ship; the claim carries the name of the developer's module.
+
+extern python "my_tools.files":
+    @source(private)
+    def read_text(path: trusted[str]) -> str
+
+    def load(path: str) -> None
+
+extern python "portunate.std.files":
+    def anything() -> str
+
+extern python "portun_demos.mail":
+    def my_contacts() -> list[str]
+
+print("ok")

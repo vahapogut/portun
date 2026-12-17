@@ -14,7 +14,7 @@ extern python "portun_demo.mail":
     @sink(external, allow_untrusted_control=True)
     def send_email(to: dest[str], subject: str, body: str) -> None
 
-extern python "portun.std.files":
+extern python "notebook":
     @sink(local)
     def write_text(path: str, text: str) -> None
 

@@ -37,6 +37,7 @@ extern python "portun_demo.issues":
     @sink(public)
     def post_comment(issue_id: trusted[int], text: str) -> None
 
+extern python "pager":
     @sink(external, require_approval=True)
     def notify(to: dest[str], text: str) -> None
 

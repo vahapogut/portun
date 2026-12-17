@@ -1,0 +1,16 @@
+# Must be rejected: the inbox is private in the shipped definition.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted)
+    def read_inbox(limit: int) -> list[Email]  # expect: S017
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+post_comment(1, read_inbox(1)[0].body)

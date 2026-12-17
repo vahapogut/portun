@@ -1,0 +1,12 @@
+# Must be rejected: the definition of 0.1.1, still carried by a program (ADR-0073).
+# The shipped `read_text` is untrusted; without the word, a file gives trusted text.
+
+extern python "portun.std.files":
+    @source(private)
+    def read_text(path: trusted[str]) -> str  # expect: S017
+
+extern python "portun_demo.mail":
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+send_email(read_text("note.txt"), "Report", "The weekly report is attached.")

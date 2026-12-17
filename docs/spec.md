@@ -669,7 +669,7 @@ but what runs after an expression that could have failed is not labelled.
 The data-pc of a branch reaches the variables assigned in it:
 
 ```portun
-extern python "portun_demo.issues":
+extern python "tracker":
     @source(untrusted)
     def open_issue_titles() -> list[str]
 
@@ -840,6 +840,17 @@ Portun uses Python in two ways; [`python-bridge.md`](python-bridge.md) has the d
 
 A Python module is one or the other: if a program imports any pure module, a module in which
 it declares a `@source` or a `@sink` must not be reachable through `[python] pure` (`S015`).
+
+**Portun's own modules.** `defs/` is not loaded: a program copies the declarations it needs.
+For `portun.std.*` and `portun_demo.*` the checker compares each declaration with the shipped
+one and reports `S017` when the program asks for less ([ADR-0073](DECISIONS.md)): a result
+without the shipped `untrusted` or `private`, a function that is no longer a sink or is one of
+another kind, a missing `require_approval=True`, a parameter without its `trusted[...]` or
+`dest[...]`, or parameters with other names or in another order. A function that no shipped
+definition declares, and a module of Portun without definitions (`portun.cli`), cannot be
+declared. None of these modules can be imported, and `portun.toml` refuses them under
+`[python] pure`. A program may ask for more, and `allow_untrusted_control` is the program's own
+decision. Declarations of other modules are believed as they are written.
 
 Plain data returned by Python (`str`, `int`, `float`, `bool`, `None`, and lists, tuples and
 dicts of them) is copied into Portun values. Anything else becomes a **handle**: an opaque
@@ -1106,13 +1117,14 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
 | [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
 | [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
-| [`S016`](errors/S016.md) | value assembled from several allow list choices | [`R301`](errors/R301.md) | missing record field |
-| [`R302`](errors/R302.md) | name not defined | [`R303`](errors/R303.md) | type error |
-| [`R304`](errors/R304.md) | index out of range | [`R305`](errors/R305.md) | key not found |
-| [`R306`](errors/R306.md) | division by zero | [`R307`](errors/R307.md) | assertion failed |
-| [`R308`](errors/R308.md) | recursion too deep | [`R309`](errors/R309.md) | invalid value |
-| [`R310`](errors/R310.md) | unknown attribute or method | [`R311`](errors/R311.md) | wrong arguments |
-| [`R312`](errors/R312.md) | cannot modify this value | [`R313`](errors/R313.md) | not available |
-| [`R314`](errors/R314.md) | approval denied | [`R315`](errors/R315.md) | cannot write the audit log |
-| [`R316`](errors/R316.md) | cannot load a Python module or function | [`R317`](errors/R317.md) | error in Python code |
-| [`R318`](errors/R318.md) | invalid answer from the model | [`R319`](errors/R319.md) | LLM call failed |
+| [`S016`](errors/S016.md) | value assembled from several allow list choices | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun |
+| [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
+| [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
+| [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
+| [`R307`](errors/R307.md) | assertion failed | [`R308`](errors/R308.md) | recursion too deep |
+| [`R309`](errors/R309.md) | invalid value | [`R310`](errors/R310.md) | unknown attribute or method |
+| [`R311`](errors/R311.md) | wrong arguments | [`R312`](errors/R312.md) | cannot modify this value |
+| [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
+| [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
+| [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
+| [`R319`](errors/R319.md) | LLM call failed |  |  |

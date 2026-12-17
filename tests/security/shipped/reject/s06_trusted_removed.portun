@@ -1,0 +1,12 @@
+# Must be rejected: without `trusted[...]`, untrusted data chooses the file that is written.
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: str, text: str) -> None  # expect: S017
+
+write_text(fetch("https://example.com/name"), "ssh-rsa AAAA")

@@ -214,6 +214,13 @@ window, where network access, subprocesses and file writes are blocked.*
   - `tests/bridge/test_isolation.py::test_a_worker_that_lies_stops_the_run`
   - `tests/bridge/test_isolation.py::test_the_bubblewrap_command_has_no_network_no_writes_and_no_environment`
 
+Portun's own modules (`portun.std.*`, `portun_demo.*`) are reached only through the
+definitions that ship with it. A declaration that asks for less, a function or a module
+without a shipped definition, and an import of one of these modules are refused with `S017`
+before the labels are checked; `portun.toml` refuses them under `[python] pure`
+(`tests/security/test_shipped_conflicts.py::test_rejected`,
+`tests/security/test_shipped_conflicts.py::test_the_configuration_refuses_portuns_own_modules_as_pure`).
+
 ## I7: security errors cannot be caught
 
 *Runtime security violations raise `PortunSecurityError`. Portun code cannot catch it. Fail
@@ -330,6 +337,31 @@ fixed in the next section.
   that may be put together from several matches is refused where a trusted value is
   required (`S016`, ADR-0067).
 
+## Fixed after v0.1.2
+
+- **A program that carried an old definition was still accepted** (I1 to I3). `defs/` is not
+  loaded: programs copy the declarations. 0.1.2 corrected `read_text` and `run`, and accepted
+  every program that still declared them as 0.1.1 had. Declarations of `portun.std.*` and
+  `portun_demo.*` are now compared with the shipped ones (`S017`, ADR-0073). Tests:
+  `tests/security/test_shipped_conflicts.py::test_rejected` (programs `s01` to `s07`),
+  `tests/security/test_shipped_conflicts.py::test_the_label_names_what_is_missing`.
+- **Functions of Portun's modules that no definition names could be declared** (I1).
+  `portun_demo.mail.load` exists in Python. Declared without labels it replaced the mailbox
+  from a file, `my_contacts()` returned the attacker's address as a trusted value, and the
+  mail was sent. A function or a module of Portun without a shipped definition can no longer
+  be declared (`extern python "portun.cli"` was accepted too). Tests: program `s11`, `s12`,
+  `s13`, and
+  `tests/security/test_shipped_conflicts.py::test_portun_run_refuses_the_reported_programs`.
+- **Parameter names of a shipped function could be swapped** (I1). An argument given by name
+  is passed to the Python parameter of that name. With `send_email(body: dest[str], subject:
+  str, to: str)` and a call `send_email(body="boss@example.com", to=sender)`, the checked
+  value went to Python's `body` and the unchecked one to `to`. For Portun's modules the names
+  and the order must be the shipped ones (programs `s08` to `s10`). For other modules this is
+  still open: see the known limits.
+- **Portun's modules could be listed as pure modules** (I6). Imported, their sources and
+  sinks would have run as pure calls. The import is refused in the program and the name in
+  `portun.toml` (programs `s14`, `s15`).
+
 ## Known limits
 
 - **Side channels** (timing, resource use, whether or where a program stops) are out of
@@ -340,6 +372,12 @@ fixed in the next section.
   `read_trusted_text` after writing untrusted text to it is accepted
   (`tests/security/test_stored_data.py::test_the_trusted_read_is_only_as_good_as_the_claim`).
   ADR-0072 proposes to require the label on every result.
+- **Parameter names of your own extern modules are not compared with Python.** The bridge
+  passes an argument given by name to the Python parameter of that name. A declaration of a
+  module of your own that swaps two names, or lists them in another order than the Python
+  function, sends a checked value to one Python parameter and an unchecked one to another.
+  Portun's own modules are compared with their shipped definitions (`S017`); ADR-0074
+  proposes a comparison with the Python signature at run time for every extern function.
 - **The default pure-call window is not a sandbox** against malicious Python code; process
   isolation is available on Linux only.
 - **Declared pure modules are trusted with what they can reach.** The bridge checks modules,

@@ -22,7 +22,7 @@ import pytest
 
 from portun.cli import EXIT_OK, main
 from portun.declarations import ExternInfo, check_declarations
-from portun.errors import PortunSyntaxError
+from portun.driver import check_source
 from portun.parser import parse
 from portun.source import Source
 
@@ -178,21 +178,21 @@ def test_the_repository_has_programs_to_compare():
     assert any(where.startswith("docs/") for where, _ in PROGRAMS)
 
 
+WEAKENED_ON_PURPOSE = ("tests/security/shipped/reject/", "docs/errors/S017.md:")
+"""The programs that show what ``S017`` refuses (ADR-0073)."""
+
+
 @pytest.mark.parametrize(("where", "text"), PROGRAMS, ids=[where for where, _ in PROGRAMS])
-def test_no_program_trusts_a_shipped_result_more_than_its_definition(where: str, text: str):
+def test_no_program_weakens_a_shipped_definition(where: str, text: str):
     """An example is copied. One that declares ``read_text`` without ``untrusted`` teaches the
-    hole that the shipped definition closed."""
-    shipped = {(row.module, row.function): row for row in shipped_rows(DEFS)}
-    try:
-        declared = externs(text, where)
-    except PortunSyntaxError:  # an example of a syntax error declares nothing
-        return
-    for info in declared:
-        row = shipped.get((info.module, info.name))
-        if row is None or row.result == "-" or info.returns is None:
-            continue
-        untrusted, private = result_label(info)
-        if row.result.startswith("untrusted"):
-            assert untrusted, f"{where}: {info.name} must be @source(untrusted, ...)"
-        if row.result.endswith("private"):
-            assert private, f"{where}: {info.name} must be private"
+    hole that the shipped definition closed. Since ADR-0073 the checker itself compares, so
+    this asks it: no program or documentation example gets ``S017``, except the ones that
+    are there to show it."""
+    result = check_source(Source(text, path=where))
+    codes = {diagnostic.code for diagnostic in result.diagnostics}
+    if where.startswith(WEAKENED_ON_PURPOSE):
+        if where.startswith("docs/") and "S017" not in codes:
+            return  # the fixed program of the page
+        assert "S017" in codes
+    else:
+        assert "S017" not in codes, [d.label for d in result.diagnostics if d.code == "S017"]

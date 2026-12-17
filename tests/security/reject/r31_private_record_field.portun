@@ -9,7 +9,7 @@ record Note:
     title: str
     secret: private[str]
 
-extern python "portun_demo.notes":
+extern python "notes_app":
     def latest_note() -> Note
 
 note = latest_note()

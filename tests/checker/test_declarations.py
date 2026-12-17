@@ -413,7 +413,7 @@ record Summary:
     anything: any
     first: Email
 
-extern python "portun_demo.mail":
+extern python "office.mail":
     @source(untrusted, private)
     def read_inbox(limit: int = 10) -> list[Email]
 
@@ -466,7 +466,7 @@ def test_declarations_are_collected():
         ("body", True),
     ]
     read_inbox = decls.externs["read_inbox"]
-    assert read_inbox.module == "portun_demo.mail"
+    assert read_inbox.module == "office.mail"
     assert (read_inbox.source_untrusted, read_inbox.source_private) == (True, True)
     assert read_inbox.sink is None
     send = decls.externs["send_email"]

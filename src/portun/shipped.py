@@ -12,6 +12,16 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 
 _CHECKOUT = Path(__file__).resolve().parents[2]
+_PACKAGE = __name__.partition(".")[0]
+_OWN = (_PACKAGE, f"{_PACKAGE}_demo")
+
+
+def own_module(name: str) -> bool:
+    """Whether ``name`` is a Python module of Portun itself: the package, the demo package
+    or anything below them. Such a module is only reached through a shipped definition
+    (``S017``, ADR-0073): it is never a pure module, and never an extern module that the
+    program describes on its own."""
+    return any(name == own or name.startswith(own + ".") for own in _OWN)
 
 
 def shipped(relative: str) -> Traversable | None:

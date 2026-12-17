@@ -1302,6 +1302,7 @@ never made here: they go to the maintainers first.
   that writes untrusted text to a path and reads the same path with `read_trusted_text`
   (pinned by `tests/security/test_stored_data.py::test_the_trusted_read_is_only_as_good_as_the_claim`).
   ADR-0072 proposes to make every such claim explicit.
+  Since ADR-0073 the first of these is refused for Portun's own modules (`S017`).
 - **Tests:** attack scenarios `a12_stored_injection_through_a_file` and
   `a13_command_output_as_destination`; reject programs `r82` and `r83`;
   `tests/security/test_stored_data.py` (every kind of target, on both sides, and two
@@ -1373,3 +1374,129 @@ never made here: they go to the maintainers first.
 - **Open questions:** whether `@source(trusted)` on a function that takes untrusted
   arguments should warn (the result joins the arguments anyway); whether records with
   `private[...]` fields count as naming confidentiality.
+
+## ADR-0073: A program may not weaken a definition that ships with Portun
+
+- **Status:** accepted.
+- **Context:** ADR-0071 corrected the labels in `defs/`. But `defs/` is never loaded: a
+  program copies the `extern python` blocks it needs, and its copy is what the checker and
+  the runtime believe. 0.1.2 accepted every program that still declared `read_text` the way
+  0.1.1 had, and nothing reported it. Three more things were accepted. A declaration of
+  `portun_demo.mail.load`, which exists in Python and is in no definition: it replaced the
+  mailbox from a file, `my_contacts()` returned the attacker's address as a trusted value
+  and the mail was sent. A declaration with two parameter names swapped: the bridge passes
+  an argument given by name to the Python parameter of that name, so with
+  `send_email(body: dest[str], subject: str, to: str)` the checked value went to Python's
+  `body` and the unchecked one to `to`. And `extern python "portun.cli"`.
+- **Decision:** a Python module is one of Portun's own when its name is `portun`,
+  `portun_demo` or below one of them. For these modules a program can only use what ships,
+  and the checker reports `S017`:
+  1. the shipped result is `untrusted` and the program's is not;
+  2. the shipped result is `private` and the program's is not (a `private[...]` return type
+     counts);
+  3. the shipped function is a sink and the program's is not, or is one of another kind;
+  4. the shipped sink has `require_approval=True` and the program's has not;
+  5. a shipped parameter is `trusted[...]` or `dest[...]` and the program's is not (`dest`
+     in place of `trusted` is accepted: it is checked the same way);
+  6. the parameters do not have the shipped names in the shipped order;
+  7. the function has no shipped definition;
+  8. the module has no shipped definitions (`portun.cli`, `portun.std`, `portun_demo.notes`);
+  9. the program imports one of these modules, whatever `[python] pure` says. `portun.toml`
+     refuses the name in the list as well, with a configuration error.
+- **What a program may do:** ask for more (add `untrusted`, `private`, a qualifier, a sink,
+  an approval, a default value). `allow_untrusted_control` is not compared: it is a decision
+  that the program writes out, visible in a review, not a statement about the function; the
+  issue triage example makes it for `post_comment`. Types are not compared beyond their
+  qualifiers.
+- **Way out:** a developer who wants other labels for the same Python code wraps it in a
+  module of their own and declares that. The claim then carries their module's name.
+- **Where the truth is:** the shipped `defs/*.portun` files, parsed once per process
+  (`portun.owndefs`). There is no second table. If the files cannot be found or do not
+  parse, every declaration of one of Portun's modules is refused: the check fails closed.
+- **Where it runs:** in `check_program`, after the declarations are read and before the
+  labels are looked at, so `portun check`, `run`, `test` and the language server report it
+  and `portun run` refuses the program (I9). The import is reported by the resolver. A
+  declaration that is invalid anyway (`E2xx`) gets that error only. The run without the
+  checker, which only tests use, does not repeat the comparison.
+- **No warning period.** It is a security error from the first version that has it.
+- **Tests:** `tests/security/shipped/reject/` has one program per rule (`s01` to `s15`),
+  written before the check; `tests/security/shipped/accept/` has the shipped definitions,
+  stricter ones, `allow_untrusted_control` and modules of the developer's own.
+  `tests/security/test_shipped_conflicts.py` pins every message and runs the two reported
+  programs through `portun run`. Rule 4 has no shipped definition to break today (a
+  dangerous sink cannot drop its approval, `E213`); it is tested with a definition made for
+  the test.
+- **What changed in the repository:** test programs that declared one of Portun's modules in
+  another way on purpose (a `fetch` that is only a source, a `post` that is a public sink,
+  functions such as `notify` or `count_unread`, modules such as `portun_demo.notes`) now
+  declare a module of their own. The `S015` tests use a module named `acme`, because an
+  import of `portun_demo.mail` is refused earlier, with `S017`.
+- **Alternatives:** load `defs/` and forbid programs to declare these modules at all: the
+  cleanest rule, but it changes what a program is (one file that says everything it can do)
+  and breaks every program. A warning: `portun run` would go on running the old definition.
+  A table in Python code: two places to keep in step.
+- **Consequence:** programs that 0.1.2 accepted are rejected when they carry an old or
+  changed definition. That is the purpose. Not covered: modules of the developer's own
+  (ADR-0072, ADR-0074).
+
+## ADR-0074: Extern declarations are compared with the Python signature (proposed)
+
+- **Status:** proposed. Nothing in this ADR is implemented.
+- **Context:** the bridge passes positional arguments by position and arguments given by
+  name to the Python parameter of that name. Nothing compares the parameters of an `extern`
+  declaration with the Python function. With
+
+  ```text
+  def send(to, body): ...                      # Python
+  def send(body: dest[str], to: str) -> None   # the declaration, an external sink
+  send(body="boss@example.com", to=sender)     # accepted by 0.1.2
+  ```
+
+  Portun checks `body` as the destination, and Python's `to` receives the sender's address.
+  ADR-0073 closes this for Portun's own modules by comparing with the shipped definition.
+  For every other extern module the declaration is the only description there is, and a
+  typing mistake in it is enough: no attacker has to write it.
+- **Proposal:** when the runtime resolves an extern function, before its first call, it
+  reads the Python signature (`inspect.signature`) and stops the program unless:
+  1. the declared parameters are the first parameters of the Python function, with the same
+     names in the same order;
+  2. every Python parameter that the declaration leaves out has a default value;
+  3. the Python function has no `*args` or `**kwargs` that a declared argument could land
+     in, and no positional-only or keyword-only parameter among the declared ones (or: the
+     bridge passes such a parameter the only way Python accepts it, see the questions).
+- **The error:** a security error that Portun code cannot catch (I7), with a new code, for
+  example `S018`:
+
+  ```text
+  error[S018]: extern declaration does not match the Python function
+    --> main.portun:9:1
+     |
+   9 | send(body="boss@example.com", to=sender)
+     | ^^^^ `send` is declared as (body, to); the Python function mailer.send takes (to, body)
+     |
+     = help: use the names and the order of the Python function in the declaration
+  ```
+
+- **Why at run time:** `portun check` must not import extern modules. They are ordinary
+  Python with side effects on import, and the checker runs in editors and in CI. The check
+  runs once per function, when it is resolved, and before any argument is passed.
+- **Why not only pass everything by position:** it would close the swap for calls by name,
+  but a declaration in another order than the Python function would still send each value
+  to the wrong parameter, silently.
+- **Functions without a signature:** some built-in and C functions have none
+  (`inspect.signature` raises `ValueError`). The more secure choice is to refuse them and
+  ask for a small Python wrapper; the cost is that a few standard functions cannot be
+  declared directly.
+- **Cost:** existing programs whose declarations use other parameter names than the Python
+  code stop at the first call of that function. Fake externs in tests need matching
+  signatures (`FakeWorld` already uses the declared names).
+- **Open questions:**
+  1. A new code (`S018`), or `R316` ("cannot load a Python module or function")? A security
+     code is proposed, because the result of a mismatch is a wrong destination.
+  2. Functions without a signature: refuse (proposed) or accept as today?
+  3. `*args` and `**kwargs` in the Python function: refuse (proposed), or accept when every
+     declared parameter matches a named Python parameter?
+  4. Should `portun check` offer the same comparison on request (a flag that imports the
+     extern modules), for CI?
+  5. Is the comparison also made on the path without the checker that tests use? Proposed:
+     yes, it lives in the bridge, so every call goes through it.

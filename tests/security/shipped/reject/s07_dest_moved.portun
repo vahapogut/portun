@@ -1,0 +1,13 @@
+# Must be rejected: `dest[...]` moved from the URL to the data. The declaration is a valid
+# external sink, and untrusted data chooses where the request goes.
+
+extern python "portun.std.http":
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> str
+
+    @source(untrusted)
+    @sink(external)
+    def post(url: str, data: dest[str]) -> int  # expect: S017
+
+post(fetch("https://example.com/next"), "the report")

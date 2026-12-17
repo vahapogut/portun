@@ -1,0 +1,8 @@
+# Must be rejected: the same names in another order. A positional call would put the text
+# where Python expects the path.
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(text: str, path: trusted[str]) -> None  # expect: S017
+
+write_text("hello", "notes.md")

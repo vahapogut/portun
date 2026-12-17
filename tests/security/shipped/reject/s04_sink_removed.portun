@@ -1,0 +1,6 @@
+# Must be rejected: `write_text` declared as a plain function is not checked as a sink.
+
+extern python "portun.std.files":
+    def write_text(path: trusted[str], text: str) -> None  # expect: S017
+
+write_text("notes.md", "hello")

@@ -62,6 +62,7 @@ ERROR_CODES: dict[str, str] = {
     "S014": "program too complex to check",
     "S015": "module with sources or sinks declared as pure",
     "S016": "value assembled from several allow list choices",
+    "S017": "declaration does not match the definition that ships with Portun",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",

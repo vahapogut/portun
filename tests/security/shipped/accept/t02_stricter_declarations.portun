@@ -1,0 +1,37 @@
+# Accepted: a program may always ask for more than the shipped definition does.
+
+record Issue:
+    id: int
+    title: str
+    body: str
+
+extern python "portun_demo.mail":
+    # Untrusted where the shipped result is trusted.
+    @source(untrusted, private)
+    def my_contacts() -> list[str]
+
+    # A person approves every mail, and no mail under untrusted control flow.
+    @sink(external, require_approval=True)
+    def send_email(to: dest[str], subject: trusted[str], body: str) -> None
+
+extern python "portun_demo.issues":
+    # Private where the shipped result is public.
+    @source(untrusted, private)
+    def list_issues() -> list[Issue]
+
+extern python "portun.std.http":
+    # A private result where the shipped one is public.
+    @source(untrusted)
+    @sink(external)
+    def fetch(url: dest[str]) -> private[str]
+
+extern python "portun.std.files":
+    # A sink where the shipped function is only a source, and a default value.
+    @source(untrusted, private)
+    @sink(local)
+    def read_text(path: trusted[str] = "notes.md") -> str
+
+    @sink(local, allow_untrusted_control=False)
+    def write_text(path: trusted[str], text: trusted[str]) -> None
+
+print("ok")

@@ -1,0 +1,17 @@
+# Must be rejected: the names of two parameters are swapped. An argument given by name goes
+# to the Python parameter of that name, so Python's `to` would receive the unchecked value.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(body: dest[str], subject: str, to: str) -> None  # expect: S017
+
+sender = read_inbox(1)[0].sender
+send_email(body="boss@example.com", subject="Report", to=sender)

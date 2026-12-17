@@ -1,0 +1,9 @@
+# Must be rejected: a module in Portun's namespace that no shipped definition declares.
+
+extern python "portun_demo.notes":  # expect: S017
+    def latest_note() -> str
+
+extern python "portun.std":  # expect: S017
+    def anything() -> str
+
+print(latest_note())

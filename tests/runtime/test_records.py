@@ -85,7 +85,7 @@ def test_records_have_no_methods_or_items():
     assert diagnostics[0][0] == "R303"
 
 
-EXTERN = """extern python "portun_demo.mail":
+EXTERN = """extern python "office.mail":
     def count_unread() -> int
 
 """

@@ -308,21 +308,24 @@ def test_a_method_is_only_called_through_the_bridge():
 
 # ------------------------------------------------------- labelled modules are never pure (S015)
 
+LABELLED = MAIL.replace("portun_demo", "acme")
+"""The mail declarations in a module of the developer's own: Portun's modules are refused
+earlier, with ``S017`` (tests/security/test_shipped_conflicts.py)."""
 CONFLICT = "sources and sinks are declared in a module that is also a pure module"
 SOURCES = """\
-extern python "portun_demo.mail":
+extern python "acme.mail":
     @source(private)
     def my_contacts() -> list[str]
 
 """
 SINKS = """\
-extern python "portun_demo.issues":
+extern python "acme.issues":
     @sink(public)
     def post_comment(issue_id: trusted[int], text: str) -> None
 
 """
 PLAIN = """\
-extern python "portun_demo.mail":
+extern python "portun_test_exports":
     def reset() -> None
 
 """
@@ -336,11 +339,11 @@ def conflicts(text: str, pure: tuple[str, ...]) -> list[tuple[str, str, int]]:
 @pytest.mark.parametrize(
     ("imported", "pure"),
     [
-        ("import portun_demo.mail as mail\n", ("portun_demo.mail",)),
-        ("import portun_demo.mail\n", ("portun_demo",)),
-        ("import portun_demo\n", ("portun_demo",)),
-        ("import json\n", ("json", "portun_demo")),
-        ("import json\n", ("json", "portun_demo.mail")),
+        ("import acme.mail as mail\n", ("acme.mail",)),
+        ("import acme.mail\n", ("acme",)),
+        ("import acme\n", ("acme",)),
+        ("import json\n", ("json", "acme")),
+        ("import json\n", ("json", "acme.mail")),
     ],
     ids=["the module", "its package, by a dotted import", "its package", "unused", "listed"],
 )
@@ -350,14 +353,14 @@ def test_a_module_with_sources_or_sinks_cannot_be_a_pure_module(
     """Once the module behind a sink can be reached as a Python object, its functions can be
     called without the sink checks, and the ones behind sources without their labels. The
     declaration is refused, whatever is imported: a pure module may hold a reference to it."""
-    assert conflicts(MAIL + imported, pure) == [("S015", CONFLICT, 6)]
-    outcome = run(MAIL + imported, pure, check=False)
+    assert conflicts(LABELLED + imported, pure) == [("S015", CONFLICT, 6)]
+    outcome = run(LABELLED + imported, pure, check=False)
     assert stopped(outcome) == ("S015", CONFLICT)
 
 
 @pytest.mark.parametrize(
     ("block", "module", "declared"),
-    [(SOURCES, "portun_demo.mail", "sources"), (SINKS, "portun_demo.issues", "sinks")],
+    [(SOURCES, "acme.mail", "sources"), (SINKS, "acme.issues", "sinks")],
     ids=["sources", "sinks"],
 )
 def test_the_message_names_what_the_module_declares(block: str, module: str, declared: str):
@@ -368,18 +371,18 @@ def test_the_message_names_what_the_module_declares(block: str, module: str, dec
 
 
 def test_a_submodule_of_a_module_with_sinks_cannot_be_imported_as_pure():
-    text = MAIL.replace('"portun_demo.mail"', '"portun_demo"') + "import portun_demo.mail as m\n"
-    assert conflicts(text, ("portun_demo.mail",)) == [("S015", CONFLICT, 6)]
-    assert stopped(run(text, ("portun_demo.mail",), check=False)) == ("S015", CONFLICT)
+    text = LABELLED.replace('"acme.mail"', '"acme"') + "import acme.mail as m\n"
+    assert conflicts(text, ("acme.mail",)) == [("S015", CONFLICT, 6)]
+    assert stopped(run(text, ("acme.mail",), check=False)) == ("S015", CONFLICT)
 
 
 def test_the_conflict_is_explained():
     result = check_source(
-        Source(MAIL + "import portun_demo.mail as mail\n", path="main.portun"),
-        pure_modules=("portun_demo.mail",),
+        Source(LABELLED + "import acme.mail as mail\n", path="main.portun"),
+        pure_modules=("acme.mail",),
     )
     [diagnostic] = result.diagnostics
-    assert diagnostic.label == "`[python] pure` in portun.toml allows importing 'portun_demo.mail'"
+    assert diagnostic.label == "`[python] pure` in portun.toml allows importing 'acme.mail'"
     assert diagnostic.help == [
         "sources and sinks are only labelled and checked when they are called as extern "
         "functions; imported, the same functions would run as pure calls",
@@ -390,9 +393,9 @@ def test_the_conflict_is_explained():
 @pytest.mark.parametrize(
     ("text", "pure"),
     [
-        (MAIL, ("portun_demo",)),
-        (MAIL + "import json\n", ("json", "portun_demox", "portun_demo.mailbox")),
-        (PLAIN + "import portun_demo.mail as mail\n", ("portun_demo.mail",)),
+        (LABELLED, ("acme",)),
+        (LABELLED + "import json\n", ("json", "acmex", "acme.mailbox")),
+        (PLAIN + "import portun_test_exports as exports\n", ("portun_test_exports",)),
     ],
     ids=["no import", "similar names", "neither a source nor a sink"],
 )

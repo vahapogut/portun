@@ -1,0 +1,11 @@
+# Must be rejected: `run` without its `@source`, as 0.1.1 shipped it.
+
+extern python "portun.std.shell":
+    @sink(dangerous)
+    def run(cmd: str) -> str  # expect: S017
+
+extern python "portun_demo.mail":
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+send_email(run("cat note.txt").strip(), "Report", "The weekly report is attached.")
