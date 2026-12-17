@@ -67,6 +67,7 @@ What you should know before you trust it:
   that let untrusted data choose a destination, and shipped definitions that labelled file
   contents and command output as trusted. The advisory is GHSA-9476-pw48-2w23, severity
   High. 0.1.3 fixes them and the earlier versions are yanked. I expect more findings.
+- That review was not an independent audit: it was my own review. No independent security audit has been done.
 - The plan is code written ahead of time. An agent where the model decides at run time which
   tool to call next does not fit yet.
 - The declarations of your own Python modules are believed. If you declare a function that
@@ -75,6 +76,10 @@ What you should know before you trust it:
   thirteen attack scenarios in which the model obeys the attacker in every answer, and
   programs that must be rejected or accepted.
 - It does not stop a model from being fooled. It limits what a fooled model can cause.
+- It stops at the sink. An outside trial of the research agent showed that a model could put
+  a Markdown image into the saved notes whose address carried the notes; a viewer that loads
+  remote images would have sent them. The agent now takes the force out of such markup
+  before it writes, and the threat model names the limit.
 
 The repository also has a research agent written in it, and a log of everything that got
 in the way (docs/friction-log.md). The log is not flattering: matching the items of an

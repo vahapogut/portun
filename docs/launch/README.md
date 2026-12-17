@@ -27,7 +27,9 @@ one the public pages use, the title fits, and the limits are stated. The rest:
 | The research agent under attack: no request outside the list, nothing written elsewhere | [tests/examples/test_research_agent.py](../../tests/examples/test_research_agent.py) |
 | What the real run showed (the link bug, the cut-off destinations) | [friction log](../friction-log.md): a record of two runs, not a test |
 | What the review found, and in which version it was fixed | the advisory and the [changelog](../../CHANGELOG.md) |
-| The earlier versions are yanked | PyPI; check it by hand before posting ([checklist](checklist.md), step 3) |
+| The earlier versions are yanked | PyPI's install index, checked by the maintainer on 17 December 2026 |
+| The review was the maintainer's own; no independent audit | the maintainer's statement |
+| The notes file could leak through a viewer, and the example now prevents it | [tests/examples/test_research_agent.py](../../tests/examples/test_research_agent.py), [friction log](../friction-log.md), entry 17 |
 | What CaMeL, FIDES, LBAC and LLMbda do | [why.md](../why.md), with sources and the dates they were read |
 | Standard library only, Python 3.11+, Apache 2.0 | [pyproject.toml](../../pyproject.toml) |
 | The limits | [threat model](../threat-model.md), "Out of scope" and "Limits of the protection" |
@@ -36,4 +38,4 @@ one the public pages use, the title fits, and the limits are stated. The rest:
 ## What the drafts do not say
 
 No benchmark numbers (there are none), no users, no quotes, and no percentages from other
-people's papers. They do not say who wrote which part of the code.
+people's papers.

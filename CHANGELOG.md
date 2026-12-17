@@ -14,6 +14,15 @@ All notable changes to Portun are listed here. The format follows
 - `docs/friction-log.md`: what got in the way while writing that agent, and what two runs
   with a real model showed.
 
+### Security
+
+- `examples/research_agent` wrote the merged notes to its file as the model returned them. A
+  model that obeys a page could add a Markdown image whose address carried the saved notes,
+  and a viewer that loads remote images would have sent them. The example now escapes HTML
+  and breaks images, link definitions and links to pages outside `sources.txt` before it
+  writes. This was a fault of the example, not of the checker: what another program does
+  with a file is outside Portun's view, and the threat model now says so.
+
 ### Changed
 
 - The README opens with the flagship error and a one-minute trial, and its Security section

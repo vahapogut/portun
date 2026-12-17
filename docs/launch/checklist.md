@@ -4,13 +4,13 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
 
 ## Before the day
 
-1. Read every draft aloud once and put it in your own words. The drafts avoid saying who
-   wrote which line of the code; decide how you answer "how was this built?" and answer it
-   truthfully when asked.
+1. Read every draft aloud once and put it in your own words. Keep the statement that
+   every post carries: the review was your own, not an independent audit, and no
+   independent security audit has been done.
 2. Wait for the result of the outside trial of the research agent and the friction log. If
    it finds something, fix it first.
-3. Check PyPI by hand: 0.1.3 is the latest version, and 0.1.0, 0.1.1 and 0.1.2 show as
-   yanked. The drafts say so.
+3. PyPI was checked on 17 December 2026: its install index shows 0.1.0, 0.1.1 and 0.1.2 as
+   yanked. Look once more on the day that 0.1.3 is still the latest version.
 4. Check that the advisory page opens when you are signed out:
    https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23
 5. Push the commits of this part, so that the README on GitHub has the new first screen and
@@ -20,8 +20,8 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
    screen shows the error, the links work, the CI badge or run is green.
 7. In a clean virtual environment, run the five commands of the first screen and the
    "break it" step. This is what every visitor will do first.
-8. If the reviewer who found the problems wants to be named, add the name to the advisory
-   and the drafts. The drafts say only "a review".
+8. If the person who found the leak through the notes file in the outside trial wants to
+   be named, add the name to the drafts and the friction log.
 
 ## The day
 

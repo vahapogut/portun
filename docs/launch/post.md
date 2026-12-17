@@ -124,6 +124,16 @@ I mention it first because of what the project claims. A tool that says "the com
 checks this" was wrong about it on its first day. The checks are tests, not proofs, and more
 findings are likely.
 
+The review that found the problems was not an independent audit: it was my own
+review. No independent security audit has been done.
+
+An outside trial of the research agent then found something the checker cannot see at all.
+A model that obeys the attacker can put a Markdown image into the merged notes, with the
+saved notes in its address. The agent makes no request and writes only its own file. A
+viewer that loads remote images sends the notes when the file is opened. The agent now
+escapes HTML and breaks images and unlisted links before it writes; the language stops at
+the sink, and what another program does with a file is outside its view.
+
 ## Whose idea this is
 
 Not mine. [CaMeL](https://arxiv.org/abs/2503.18813) (Debenedetti et al.) showed that the
@@ -153,7 +163,9 @@ the first limit below.
 - It does not stop a model from being fooled, and it does not keep untrusted text out of
   content. An injected sentence can still end up in a summary. It cannot choose where the
   summary goes.
-- No proof, no benchmark numbers. Both are on the list.
+- It stops at the sink. What a viewer, a browser or a shell does with a file the agent wrote
+  is outside its view.
+- No proof, no benchmark numbers, no independent audit.
 - It is alpha, and one person maintains it.
 
 ## Try it

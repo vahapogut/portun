@@ -44,6 +44,9 @@ There is no proof and no benchmark. A review found serious problems within a day
 first release (advisory GHSA-9476-pw48-2w23, High); 0.1.3 fixes them and the earlier
 versions are yanked.
 
+**Review.** The review that found the problems was not an independent audit: it was my own
+review. No independent security audit has been done.
+
 ```bash
 pip install portun
 portun init my-agent        # a small mail agent, with tests
@@ -73,7 +76,9 @@ before the run, on a program a developer wrote, and again at run time.
 modules are believed. No proof, no benchmark. A review found serious problems on day one
 (GHSA-9476-pw48-2w23, High); 0.1.3 fixes them.
 
-5/ pip install portun, then portun init my-agent. No key needed.
+5/ The review was not an independent audit: it was my own review. No independent security audit has been done.
+
+6/ pip install portun, then portun init my-agent. No key needed.
 https://github.com/vahapogut/portun
 
 ## LinkedIn
@@ -97,6 +102,9 @@ an agent where the model picks its next tool does not fit yet. The declarations 
 modules are believed. There is no formal proof and no benchmark. And a review found serious
 problems within a day of the first release: the advisory is GHSA-9476-pw48-2w23, rated High,
 and version 0.1.3 fixes them.
+
+The review that found the problems was not an independent audit: it was my own
+review. No independent security audit has been done.
 
 If you build agents that act on what they read, I would value your view on where this model
 of trust breaks: https://github.com/vahapogut/portun

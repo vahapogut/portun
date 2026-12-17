@@ -85,7 +85,8 @@ def test_every_address_in_a_draft_is_one_the_public_pages_use(draft: Path):
     known = "\n".join(read(ROOT / name) for name in SOURCES)
     for url in URL.findall(read(draft)):
         url = url.rstrip(".,;:")
-        if url.startswith(OWN) or url.startswith("https://news.ycombinator.com/"):
+        attacker = url.startswith("https://evil.example/")  # the example of an attack
+        if attacker or url.startswith(OWN) or url.startswith("https://news.ycombinator.com/"):
             continue
         assert url in known, f"{draft.name}: {url} is not in {', '.join(SOURCES)}"
 
@@ -148,3 +149,35 @@ def test_the_drafts_are_not_published_with_the_package():
     config = tomllib.loads(read(ROOT / "pyproject.toml"))
     includes = config["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
     assert not any(entry.startswith("/docs/launch") for entry in includes)
+
+
+@pytest.mark.parametrize("post", POSTS, ids=[p.name for p in POSTS])
+def test_a_post_says_how_the_code_was_written_and_who_reviewed_it(post: Path):
+    text = " ".join(read(post).split())
+    assert "not an independent audit" in text
+    assert "No independent security audit has been done" in text
+
+
+def test_the_faq_says_the_same_about_the_code_and_the_review():
+    text = " ".join(read(LAUNCH / "faq.md").split())
+    assert "No independent security audit has been done" in text
+
+
+def test_the_faq_answers_what_a_viewer_does_with_the_notes():
+    text = " ".join(read(LAUNCH / "faq.md").split())
+    assert "what if another program reads what the agent wrote?" in text.lower()
+    assert "outside Portun's view" in text
+
+
+def test_the_threat_model_names_content_that_another_program_processes():
+    text = " ".join(
+        read(ROOT / "docs" / "threat-model.md").split("## Limits of the protection")[1].split()
+    )
+    assert "What another program does with a file is outside Portun's view" in text
+    assert "Markdown" in text
+    assert "HTML" in text
+
+
+def test_the_readme_says_that_no_independent_audit_was_done():
+    section = read(ROOT / "README.md").split("\n## Security\n", 1)[1].split("\n## ", 1)[0]
+    assert "No independent security audit has been done" in " ".join(section.split())
