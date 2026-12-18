@@ -8,8 +8,9 @@ modules, no LLM, approvals denied, and an audit log kept in memory.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from portun.runtime.approval import ApprovalHandler, DenyAll
 from portun.runtime.audit import AuditSink, MemoryAudit
@@ -18,6 +19,20 @@ from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, LLMProvider, NoLLM
 from portun.runtime.progress import Progress
 from portun.runtime.python_bridge import PureModules
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectValues:
+    """What ``vars.get`` and ``vars.project_dir`` answer (ADR-0083).
+
+    Nothing in a run writes to this object: a program can read the values and nothing
+    else. ``replaced`` holds, for every value that the command line replaced, what
+    ``portun.toml`` declares; each is written to the audit log before the first statement."""
+
+    values: Mapping[str, Any] = field(default_factory=dict)
+    folder: str = "."
+    """The folder of ``portun.toml`` (of the program, without one), with ``/`` separators."""
+    replaced: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -33,6 +48,7 @@ class Services:
     timer: Callable[[], float] = time.monotonic
     """Seconds, for the duration of a model call in the audit log."""
     progress: Progress | None = None
+    project: ProjectValues = field(default_factory=ProjectValues)
     """``portun run --verbose``: told about every audit entry after it is written."""
 
 

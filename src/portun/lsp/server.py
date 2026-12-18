@@ -56,7 +56,7 @@ def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
     # ADR-0077: `use "..."` looks next to the document and stays inside its project.
     source.folder = path.parent
     source.root = config.root
-    result = check_source(source, pure_modules=config.python.pure)
+    result = check_source(source, pure_modules=config.python.pure, variables=config.vars)
     return [_convert(diag, source) for diag in result.diagnostics]
 
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import io
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, TextIO
 
@@ -32,7 +32,7 @@ from portun.parser import parse
 from portun.resolver import resolve
 from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
 from portun.runtime.audit import MemoryAudit
-from portun.runtime.context import Services, answers_in_order
+from portun.runtime.context import ProjectValues, Services, answers_in_order
 from portun.runtime.externs import NoExterns
 from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import (
@@ -248,8 +248,12 @@ def run_program(
     max_retries: int = DEFAULT_MAX_RETRIES,
     test: str | None = None,
     isolation: str = "audit-hook",
+    variables: Mapping[str, Any] | None = None,
+    project_dir: str = ".",
 ) -> ProgramRun:
     """Run ``text`` with fake services and collect what happened.
+
+    ``variables`` is ``[vars]`` and ``project_dir`` the folder ``vars.project_dir()`` names.
 
     ``pure`` and ``python_path`` are ``[python] pure`` and ``[python] path``;
     ``handle_label`` and ``test`` (run that test block) only apply to unchecked runs
@@ -279,6 +283,7 @@ def run_program(
             else PureModules(pure, python_path)
         ),
         llm_max_retries=max_retries,
+        project=ProjectValues(dict(variables or {}), project_dir),
     )
     out = io.StringIO()
     source = Source(text, path=path)

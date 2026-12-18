@@ -269,6 +269,10 @@ https://a.example/
 https://c.example/
 ```
 
+A program gets file names, addresses and limits from `[vars]` in `portun.toml`:
+`vars.get("notes")` (the name is a string literal that the table has, `E217` otherwise) and
+`vars.project_dir()`, the folder of `portun.toml`. They are trusted and read-only.
+
 Use `allowlist.match` when the right answers are known in advance (contacts, categories,
 URLs); use `human.approve` when a person must decide; use `human.confirm` to let a person
 decide whether something happens. Options are whole values: a destination built from
@@ -434,10 +438,11 @@ How to fix each code (run `portun explain CODE` for an example):
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |
 | `E203` | store the value in a variable, change it there |
-| `E205` | do not reuse the name of a record, extern function or `llm`/`human`/`allowlist`/`extern` |
+| `E205` | do not reuse the name of a record, extern function or `llm`/`human`/`allowlist`/`extern`/`vars` |
 | `E208` | wrong arguments: records take keyword arguments only, give every field |
 | `E214` | `llm.script`, `human.script` and `extern.script` only work inside a `test` block |
 | `E216` | an extern result needs both words: `@source(untrusted, private)` unless you can claim more |
+| `E217` | `vars.get("name")`: add `name` under `[vars]` in `portun.toml` |
 | `R313` | no model is configured: set `[llm]` or pass `--llm-fixture`, or script it in a test |
 | `R314` | a person denied an approval; use `human.confirm` when "no" should not stop the program |
 | `R318` | the model's answer never matched the record: loosen the field types or improve the instructions |

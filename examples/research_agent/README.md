@@ -10,7 +10,16 @@ portun test main.portun
 portun run main.portun --llm-fixture demo-answers.json
 ```
 
-Run it from this folder: `sources.txt` and `notes.md` are looked up in the current folder.
+It can be run from any folder: `sources.txt` and `notes.md` are looked up in the folder of
+`portun.toml` (`vars.project_dir()`), and their names are in its `[vars]` table. From the
+root of the repository:
+
+```bash
+portun run examples/research_agent/main.portun --llm-fixture examples/research_agent/demo-answers.json
+```
+
+`--set notes=other.md` writes the notes to another file for one run. Only a name that
+`[vars]` has can be set this way, and the audit log records it.
 
 The last command needs no account and no key. The pages are really fetched, and the answers
 come from `demo-answers.json` in place of a model. One of the scripted answers names a link
@@ -38,7 +47,7 @@ the notes. Every page and the saved notes are sent to the provider.
 |---|---|
 | `main.portun` | the agent, with six `test` blocks |
 | `sources.txt` | the pages it may read; only you write this file |
-| `portun.toml` | no real model by default |
+| `portun.toml` | no real model by default; the two file names (`[vars]`) |
 | `demo-answers.json` | scripted answers for a run without a model |
 | `naive.portun` | the same agent with two shortcuts; `portun check` refuses it |
 | `naive.expected` | the exact errors for `naive.portun` |

@@ -1,0 +1,8 @@
+# Must be accepted: the folder of the project is trusted, so it may be part of a path that
+# is written (ADR-0083). It is private, and a local sink takes private data.
+
+extern python "portun.std.files":
+    @sink(local)
+    def write_text(path: trusted[str], text: str) -> None
+
+write_text(vars.project_dir() + "/report.md", "Nothing to report.")

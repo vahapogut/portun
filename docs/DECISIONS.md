@@ -1994,3 +1994,45 @@ never made here: they go to the maintainers first.
   viewer itself loads nothing. Extensions of one viewer (diagrams, math) are not covered.
 - **Consequences.** The research agent drops its copy and the `re` module. A program that
   declares `portun.std.markdown` itself is compared with the shipped definition (`S017`).
+
+## ADR-0083: Values of the project: `[vars]`
+
+- **Status:** accepted.
+- **Context:** A program had no way to get a value from outside: no arguments, no
+  environment, no section in `portun.toml`. File names and topics were constants in the
+  program, and paths were relative to the current folder, so an example ran only from its
+  own folder (friction log, entry 4).
+- **Decision:**
+  - `[vars]` in `portun.toml` holds values: a string, a number, `true` or `false`, or a
+    list of those. Anything else (a date, a table, a nested list, `inf`) is a
+    configuration error.
+  - `vars.get("name")` reads one. `vars` is a built-in namespace, so it cannot be rebound
+    (`E205`) or passed around (`E209`), and it has no function that writes: the values
+    are read-only by construction, and a list that was read is a copy.
+  - The name is a string literal (`E208`) that the table has (`E217`, a new code). No data
+    can choose among the values, and a missing value is found before anything runs.
+  - A value is `(trusted, public)`. The developer writes `portun.toml` as they write the
+    program, and it is reviewed with it. Reading a value lowers nothing: the data-pc
+    reaches it where it is stored, as for a literal.
+  - `vars.project_dir()` is the folder of `portun.toml`, or of the program without one, as
+    an absolute path with `/` separators. It is `(trusted, private)`: a path names the user
+    and the layout of the disk, so it does not reach a public sink.
+  - `portun run --set NAME=VALUE` replaces a value for one run. The name must be in the
+    table, the text is read as the type written there, and a list cannot be set. Anything
+    else is a usage error and nothing runs. The value is trusted: the person who starts
+    the program decides what it does anyway. Each replacement is an audit entry (`var`:
+    name, value, the declared value, `command line`), written before the first statement,
+    so a log that cannot be written stops the run.
+  - `portun check`, `portun test` and the language server read the table; only `run` has
+    `--set`.
+- **Alternatives not taken:** `vars.name` as an attribute needs a new kind of name in the
+  resolver, the checker and the runtime for the same result. Values from the environment
+  are invisible in a review and in the audit log. `--set` for any name would let a wrapper
+  script add values that no reviewed file lists. Making command-line values untrusted would
+  make them useless for the two things they are wanted for, a path and an address.
+- **Limits.** A wrapper that builds a `--set` value from untrusted data hands it the trust
+  of the command line (threat model). A value is public: `[vars]` is no place for a secret.
+- **Consequences.** A program with a variable named `vars` must rename it. Paths stay
+  relative to the current folder unless the program uses `vars.project_dir()`, so no other
+  program changes. No invariant changes: I1 to I3 are checked on the same labels, and I5
+  is untouched because nothing is lowered.

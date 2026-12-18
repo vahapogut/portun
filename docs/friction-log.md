@@ -160,6 +160,10 @@ one edits the program.
 program writes them, so they are trusted like the program text), and a built-in for "the
 folder of this project".
 
+**Later.** `[vars]` in `portun.toml`, `vars.get("name")`, `vars.project_dir()` and
+`portun run --set name=value` ([ADR-0083](DECISIONS.md)). The agent reads its two file
+names from the table and can be run from any folder.
+
 ## 5. Nothing can ask whether a file exists, and a failed call cannot be handled
 
 **Wanted.** On the first run there are no saved notes: read them if they are there.

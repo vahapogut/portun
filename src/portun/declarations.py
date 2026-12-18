@@ -20,7 +20,7 @@ program as a direct call by its declared name, never hidden behind a variable (A
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -78,6 +78,7 @@ _NAMESPACE_EXAMPLES = {
     "human": "human.approve(...)",
     "allowlist": "allowlist.match(...)",
     "extern": "extern.script(...)",
+    "vars": 'vars.get("name")',
 }
 
 
@@ -216,8 +217,11 @@ def suggest(name: str, options: Sequence[str] | set[str] | frozenset[str]) -> li
 
 
 class _DeclarationChecker:
-    def __init__(self, source: Source) -> None:
+    def __init__(self, source: Source, variables: Mapping[str, object] | None = None) -> None:
         self.source = source
+        self.variables = variables
+        """``[vars]`` of ``portun.toml``; ``None`` when the caller did not look (``E217``
+        is then left to the runtime, which refuses an unknown name itself)."""
         self.decls = Declarations()
         self._record_spans: dict[str, Span] = {}
         self._rebound: set[str] = set()
@@ -759,6 +763,9 @@ class _DeclarationChecker:
         if name == "allowlist.filter":
             self._filter_call(call, self._arguments(call, name, functions[attr]))
             return
+        if name == "vars.get":
+            self._value_call(call, self._arguments(call, name, functions[attr]))
+            return
         if name != "llm.extract":
             self._arguments(call, name, functions[attr])
             return
@@ -771,6 +778,25 @@ class _DeclarationChecker:
             self._report(
                 "E208", "llm.extract() needs a record type as its second argument", record_arg.span
             )
+
+    def _value_call(self, call: A.Call, mapping: dict[str, A.Expr]) -> None:
+        """ADR-0083: which value a line reads is written in the program (``E208``), so
+        data cannot choose among the values, and the name is one the table has (``E217``)."""
+        name = mapping.get("name")
+        if name is None:
+            return
+        if not (isinstance(name, A.Constant) and isinstance(name.value, str)):
+            self._report(
+                "E208", "vars.get() takes the name of a value as a string literal", name.span
+            )
+            return
+        if self.variables is None or name.value in self.variables:
+            return
+        if self.variables:
+            help = [f"[vars] has: {', '.join(sorted(self.variables))}"]
+        else:
+            help = [f'add it to portun.toml: a line `{name.value} = "..."` under `[vars]`']
+        self._report("E217", unknown_value(name.value), name.span, help)
 
     def _filter_call(self, call: A.Call, mapping: dict[str, A.Expr]) -> None:
         """ADR-0079: how many options an untrusted list may name is written at the call,
@@ -1005,9 +1031,17 @@ def _clauses(generators: list[A.Comprehension]) -> Iterator[A.Expr]:
         yield from gen.ifs
 
 
-def check_declarations(module: A.Module, source: Source) -> Declarations:
-    """Collect the declarations of ``module`` and report ``E204``-``E213``."""
-    decls = _DeclarationChecker(source).run(module)
+def unknown_value(name: str) -> str:
+    """The message of ``E217``, and of the runtime when it meets the name on its own."""
+    return f"'{name}' is not in [vars] of portun.toml"
+
+
+def check_declarations(
+    module: A.Module, source: Source, variables: Mapping[str, object] | None = None
+) -> Declarations:
+    """Collect the declarations of ``module`` and report ``E204``-``E213``, and ``E217``
+    when ``variables`` (``[vars]`` of ``portun.toml``) is given."""
+    decls = _DeclarationChecker(source, variables).run(module)
     decls.diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
     return decls
 

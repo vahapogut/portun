@@ -62,6 +62,10 @@ NAMESPACE_FUNCTIONS: Final[dict[str, dict[str, NamespaceParams]]] = {
     "extern": {
         "script": (("function", False), ("answers", True)),
     },
+    "vars": {
+        "get": (("name", False),),
+        "project_dir": (),
+    },
 }
 """The built-in namespaces of SPEC §4.2 and §7.1 with their functions (no import needed).
 
@@ -70,6 +74,9 @@ in the place of the outside world (``extern.script``), so their names can never 
 or used as values (``E205``, ``E209``): every call to them is visible to the checker by
 name. ``extern`` also starts a declaration block; the parser tells the two apart by what
 follows the word.
+
+``vars`` reads what the developer wrote under ``[vars]`` in ``portun.toml`` (ADR-0083).
+It has no function that writes, so the values are read-only by construction.
 """
 
 TEST_FUNCTIONS: Final = frozenset({"llm.script", "human.script", "extern.script"})

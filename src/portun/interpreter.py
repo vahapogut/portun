@@ -65,6 +65,7 @@ from portun.declarations import (
     check_declarations,
     match_call,
     type_text,
+    unknown_value,
 )
 from portun.diagnostics import (
     ASSEMBLED_LABEL,
@@ -320,6 +321,7 @@ class Interpreter:
         for conflict in labelled_conflicts(module, self.services.pure.declared, self.source.path):
             raise PortunSecurityError(conflict)
         self._verify_externs()
+        self._announce_replaced_values()
         try:
             for stmt in module.body:
                 try:
@@ -1838,6 +1840,8 @@ class Interpreter:
             return self._extern_script(call, params, frame)
         values, exprs = self._bind_declared(name, params, call, frame)
         reject_handles((v.value for v in values.values()), f"{name}()")
+        if ns == "vars":
+            return self._project_value(call, attr, values)
         if name == "human.approve":
             return self._approve(call, values, exprs)
         if name == "human.confirm":
@@ -1849,6 +1853,42 @@ class Interpreter:
         if name in TEST_FUNCTIONS:
             return self._script(call, name, values["answers"])
         return self._llm(call, name, values, exprs, frame)
+
+    def _project_value(self, call: A.Call, attr: str, values: dict[str, Labeled]) -> Labeled:
+        """``vars.get`` and ``vars.project_dir`` (ADR-0083), as the checker labels them:
+        a value of ``[vars]`` is ``(trusted, public)``, the project folder is
+        ``(trusted, private)``. The program gets a copy, so nothing it does to a list it
+        read changes what the next read returns."""
+        project = self.services.project
+        if attr == "project_dir":
+            return Labeled(project.folder, self._private("vars.project_dir()", call.span.line))
+        name = values["name"]
+        # Without the checker too: the name is the program's own, never data's (E208).
+        if not isinstance(name.value, str) or name.label != BOTTOM:
+            raise self._fault_at(
+                Fault("R311", "vars.get() takes the name of a value as a string literal"),
+                call.span,
+            )
+        if name.value not in project.values:
+            raise self._fault_at(Fault("R311", unknown_value(name.value)), call.span)
+        return Labeled(copy_value(project.values[name.value]), BOTTOM)
+
+    def _announce_replaced_values(self) -> None:
+        """I5 is about labels being lowered; this is the same kind of record for a value
+        that someone outside the program's files chose. Written before the first
+        statement, so a log that cannot be written stops the run before anything happens."""
+        project = self.services.project
+        for name, declared in project.replaced.items():
+            self.services.audit.write(
+                {
+                    "event": "var",
+                    "decision": "set",
+                    "name": name,
+                    "value": project.values[name],
+                    "declared": declared,
+                    "by": "command line",
+                }
+            )
 
     def _extern_script(self, call: A.Call, params: list[tuple[str, bool]], frame: Frame) -> Labeled:
         """``extern.script`` (ADR-0080): only the extern resolver of ``portun test`` takes

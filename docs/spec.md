@@ -502,8 +502,9 @@ Tuples, ranges and records have no methods.
 
 ## 7. Built-in namespaces
 
-`llm`, `human` and `allowlist` hold the LLM calls and the declassifiers, and `extern` holds
-what a test puts in the place of an extern function. They need no import,
+`llm`, `human` and `allowlist` hold the LLM calls and the declassifiers, `extern` holds
+what a test puts in the place of an extern function, and `vars` reads the values of the
+project. They need no import,
 cannot be rebound (`E205`), and their functions can only be called directly (`E209`), so every
 call is visible to the checker by name. Arguments are checked like those of extern functions
 (`E208`).
@@ -516,10 +517,18 @@ call is visible to the checker by name. Arguments are checked like those of exte
 | `human.confirm(question, show=...)` | `True` or `False` | `(trusted, public)` |
 | `allowlist.match(value, options, ignore_case=False)` | the matching option, or `None` | integrity of `options`; private if any input is private |
 | `allowlist.filter(values, options, limit=N)` | a list of the options that `values` names | integrity of `options`; private if any input is private |
+| `vars.get("name")` | the value of `name` in `[vars]` of `portun.toml` | `(trusted, public)` |
+| `vars.project_dir()` | the folder of `portun.toml` (of the program, without one), with `/` separators | `(trusted, private)` |
 | `llm.script(answers)` | `None` | test only |
 | `human.script(answers)` | `None` | test only |
 | `extern.script(function, answers)` | `None` | test only |
 
+- `vars.get` takes the name as a string literal (`E208`), and the name must be in the
+  table (`E217`), so no data chooses among the values. There is no function that writes:
+  the values are read-only, and a list that was read is a copy. The developer writes the
+  table, so a value is trusted like a literal in the program; `portun run --set` can
+  replace one for a run ([section 12](#12-command-line), [ADR-0083](DECISIONS.md)). The
+  folder is private because a path names the user and the layout of the disk.
 - `llm.ask` and `llm.extract` send text to the configured model, which never gets tools.
   `model` names a model for one call; it must be trusted (`S001`, `S016`), because the
   name decides which model reads the data and what the call costs. `llm.extract` asks for one JSON object that matches the
@@ -896,7 +905,9 @@ full: the argument of a `dest[...]` or `trusted[...]` parameter, every argument 
 ([ADR-0076](DECISIONS.md)). An `allowlist.filter` call is one entry: `picked` has the
 returned options in full, `count` their number, `unmatched` the number of values that named
 no option (the values themselves are not written), `over_limit` the number of named options
-that the limit cut, and `limit`. An `llm` entry has no `model` when the name is private. The log is therefore as sensitive as the destinations in it:
+that the limit cut, and `limit`. An `llm` entry has no `model` when the name is private.
+A value that `--set` replaced is a `var` entry, written before the first statement: `name`,
+the `value` in full, what the table `declared`, and `by` (`command line`). The log is therefore as sensitive as the destinations in it:
 do not put a secret key into an address or a command. If an entry cannot be written, the program stops
 before the action (`R315`). Calls to `print` and to sources are not logged.
 
@@ -1130,6 +1141,11 @@ max_retries = 2
 
 [audit]
 log = "logs/audit.jsonl"
+
+[vars]
+notes = "notes.md"
+limit = 3
+desks = ["billing@example.com", "support@example.com"]
 ```
 
 | Key | Default | Meaning |
@@ -1143,6 +1159,7 @@ log = "logs/audit.jsonl"
 | `[llm] model` | `""` | the default model; empty means `claude-opus-5-5` for `anthropic`, and is not allowed for `openai` when a call names no model (`R319`) |
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
 | `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
+| `[vars] <name>` | no values | a value the program reads with `vars.get("<name>")`: a string, a number, `true` or `false`, or a list of those. Trusted and public, so never a secret |
 
 Portun never reads an API key: the provider's SDK finds its own credentials. See
 [`llm.md`](llm.md) for providers and fixtures.
@@ -1169,6 +1186,7 @@ Options of `portun run`:
 | `--audit-content` | write full values, prompts and answers to the audit log |
 | `--approvals interactive\|deny` | ask a person on the terminal (default; denied when stdin is not a terminal, and only `y` or `yes` approves), or deny every approval |
 | `--llm-fixture PATH` | answer every LLM call with the fake provider described by a JSON file; no real model is called, whatever `[llm] provider` says |
+| `--set NAME=VALUE` | replace a value of `[vars]` for this run. Only a name that the table has, and a value of the type written there (a string, a whole number, a number, `true` or `false`; not a list); anything else is a usage error and nothing runs. The value is trusted, like the table: the person who starts the program decides it. Each replacement is written to the audit log |
 | `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer. Control characters are escaped, and a private model name is shown as `private model` |
 
 `portun check` prints diagnostics on stdout, followed by a summary line in the text format.

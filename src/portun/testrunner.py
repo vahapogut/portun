@@ -28,7 +28,7 @@ from portun.interpreter import execute
 from portun.loading import annotate
 from portun.runtime.approval import Scripted
 from portun.runtime.audit import MemoryAudit
-from portun.runtime.context import Services
+from portun.runtime.context import ProjectValues, Services
 from portun.runtime.externs import ExternResolver, NoExterns
 from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, ScriptedLLM
@@ -151,9 +151,11 @@ def services_for_tests(
     externs: ExternResolver | None = None,
     pure: PureModules | ProcessModules | None = None,
     llm_max_retries: int = DEFAULT_MAX_RETRIES,
+    project: ProjectValues | None = None,
 ) -> Services:
     """Fresh services for one test: the fake model and person, and an in-memory audit log."""
     return Services(
+        project=project if project is not None else ProjectValues(),
         externs=TestExterns(externs if externs is not None else NoExterns()),
         pure=pure if pure is not None else PureModules(),
         llm=TestLLM(),
@@ -192,7 +194,9 @@ class TestRun:
 def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestRun:
     """Check ``source``, then run each of its tests with services from ``make_services``."""
     services = make_services()
-    check = check_source(source, pure_modules=services.pure.declared)
+    check = check_source(
+        source, pure_modules=services.pure.declared, variables=services.project.values
+    )
     if check.errors or check.module is None:
         close_services(services)
         return TestRun(check)

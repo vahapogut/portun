@@ -1,0 +1,9 @@
+# Must be rejected: the folder of the project is a path on the machine. It names the user
+# and the layout of the disk, so it is private (ADR-0083).
+
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+where = "Reports are written to " + vars.project_dir()
+post_comment(1, where)  # expect: S002

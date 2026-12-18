@@ -32,10 +32,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import re
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__
 from portun.config import (
@@ -56,7 +59,7 @@ from portun.loading import read_program, used_files
 from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
-from portun.runtime.context import Services
+from portun.runtime.context import ProjectValues, Services
 from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
 from portun.runtime.progress import Progress
 from portun.runtime.providers import AnthropicProvider, OpenAIProvider
@@ -128,6 +131,53 @@ def _python_paths(program: Path, config: Config) -> list[Path]:
     """``[python] path``, relative to ``portun.toml`` (or to the program without one)."""
     base = config.root if config.root is not None else program.parent
     return [base / entry for entry in config.python.path]
+
+
+def _project_values(program: Path, config: Config, given: list[str]) -> ProjectValues:
+    """``[vars]`` with the values of ``--set`` in place (ADR-0083).
+
+    The command line can replace a value only if ``portun.toml`` names it, and only with a
+    value of the type written there: the table is the list of what may be chosen from
+    outside. Anything else is a usage error, and nothing runs."""
+    values = dict(config.vars)
+    replaced: dict[str, Any] = {}
+    listed = ", ".join(sorted(values))
+    known = f"[vars] has: {listed}" if values else "there is no [vars] table"
+    for item in given:
+        name, found, text = item.partition("=")
+        if not found or not name:
+            raise _UsageError(f"--set expects NAME=VALUE, not '{item}'")
+        if name not in config.vars:
+            raise _UsageError(f"--set {name}: '{name}' is not in [vars] of portun.toml ({known})")
+        if name in replaced:
+            raise _UsageError(f"--set {name} is given twice")
+        replaced[name] = config.vars[name]
+        values[name] = _given_value(name, config.vars[name], text)
+    base = config.root if config.root is not None else program.parent
+    return ProjectValues(values, base.resolve().as_posix(), replaced)
+
+
+def _given_value(name: str, declared: Any, text: str) -> Any:
+    """``text`` as a value of the type that ``[vars]`` declares for ``name``."""
+    if isinstance(declared, list):
+        raise _UsageError(f"--set {name}: a list cannot be set from the command line")
+    if isinstance(declared, bool):
+        if text not in ("true", "false"):
+            raise _UsageError(f"--set {name}: [vars] {name} is true or false, not '{text}'")
+        return text == "true"
+    if isinstance(declared, int):
+        if not re.fullmatch(r"[+-]?[0-9]+", text):
+            raise _UsageError(f"--set {name}: [vars] {name} is a whole number, not '{text}'")
+        return int(text)
+    if isinstance(declared, float):
+        try:
+            number = float(text)
+        except ValueError:
+            number = math.nan
+        if not math.isfinite(number):
+            raise _UsageError(f"--set {name}: [vars] {name} is a number, not '{text}'")
+        return number
+    return text
 
 
 def _audit_path(args: argparse.Namespace, program: Path, config: Config) -> Path:
@@ -228,7 +278,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
         for path in files:
             config = _validate_config(path)
             source = _read(path)
-            result = check_source(source, pure_modules=config.python.pure)
+            result = check_source(source, pure_modules=config.python.pure, variables=config.vars)
             checked.append((source, result.diagnostics))
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -257,6 +307,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         config = _validate_config(path)
         llm = _llm(args, config)
         paths = _python_paths(path, config)
+        project = _project_values(path, config, args.set or [])
         pure = _pure_modules(config, paths)()
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -271,6 +322,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         pure=pure,
         llm=llm,
         llm_max_retries=config.llm.max_retries,
+        project=project,
     )
     try:
         result = run_source(source, stdout=sys.stdout, services=services)
@@ -401,6 +453,7 @@ def _test_services(path: Path, config: Config) -> Callable[[], Services]:
             externs=PythonExterns(paths),
             pure=pure(),
             llm_max_retries=config.llm.max_retries,
+            project=_project_values(path, config, []),
         )
 
     return make
@@ -522,6 +575,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="answer every LLM call with the fake provider described by this JSON file "
         "(scripted or compromised); no real model is called",
+    )
+    run_cmd.add_argument(
+        "--set",
+        action="append",
+        metavar="NAME=VALUE",
+        help="replace a value of [vars] in portun.toml for this run; only a name that the "
+        "table has, with a value of its type; written to the audit log",
     )
     run_cmd.set_defaults(handler=_cmd_run)
 

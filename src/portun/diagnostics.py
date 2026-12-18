@@ -53,6 +53,7 @@ ERROR_CODES: dict[str, str] = {
     "E214": "only allowed in a test",
     "E215": "cannot load declarations",
     "E216": "extern result without its labels",
+    "E217": "unknown project value",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",

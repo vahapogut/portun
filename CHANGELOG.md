@@ -15,10 +15,19 @@ All notable changes to Portun are listed here. The format follows
   be trusted. A bare address stays as text, and some viewers show it as a link
   ([ADR-0082](docs/DECISIONS.md)).
 
+- `[vars]` in `portun.toml`: values that a program reads with `vars.get("name")`, and
+  `vars.project_dir()` for the folder of `portun.toml`. The values are trusted and public
+  and cannot be changed by the program; the folder is trusted and private. A name that the
+  table does not have is `E217`. `portun run --set NAME=VALUE` replaces a value for one
+  run, only for a name that the table has and with a value of its type, and the audit log
+  gets a `var` entry for it ([ADR-0083](docs/DECISIONS.md)).
+
 ### Changed
 
+- `vars` is a reserved name, like `llm` and `human`: a program that used it for a variable
+  of its own gets `E205` and has to rename it.
 - `examples/research_agent` uses `defuse` from `std.markdown` and no longer lists `re` as a
-  pure module.
+  pure module. Its file names are in `[vars]`, and it can be run from any folder.
 
 ## [0.2.1] - 2026-12-18
 

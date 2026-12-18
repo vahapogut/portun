@@ -2,3 +2,9 @@
 # from a script. For a real model set provider = "anthropic" or "openai" (see README.md).
 [llm]
 provider = "fake"
+
+# What the program reads with vars.get("..."). Only a name listed here can be replaced for
+# one run: `portun run main.portun --set notes=other.md` (written to the audit log).
+[vars]
+sources = "sources.txt"
+notes = "notes.md"

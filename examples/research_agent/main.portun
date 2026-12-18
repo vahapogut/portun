@@ -25,8 +25,11 @@ record PageNotes:
     links: list[str]
 
 TOPIC = "Defenses against prompt injection in LLM agents"
-SOURCES_FILE = "sources.txt"
-NOTES_FILE = "notes.md"
+# The two file names are in portun.toml ([vars]), and the files are looked up in the folder
+# of portun.toml, so the agent can be run from any folder:
+#   portun run examples/research_agent/main.portun --set notes=other.md
+SOURCES_FILE = vars.project_dir() + "/" + vars.get("sources")
+NOTES_FILE = vars.project_dir() + "/" + vars.get("notes")
 MAX_FOLLOW = 3
 MAX_PAGE_CHARS = 20000
 

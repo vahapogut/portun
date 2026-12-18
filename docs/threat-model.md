@@ -270,6 +270,13 @@ Even inside the model, some things stay the developer's responsibility:
   and [`examples/research_agent`](../examples/research_agent) calls it before it saves
   notes; a bare address stays as text, and some viewers show it as a link a person can
   click), or open the file with a program that treats it as text.
+- **A value of `[vars]`, and one given with `--set`, is trusted.** Whoever writes
+  `portun.toml` or the command line decides where the program sends data, as whoever writes
+  the program does. A script that starts `portun run --set to=$X` with a value it got from
+  a page, a mail or a model hands that trust to the data: Portun sees a command line, not
+  where it came from. `--set` cannot name a value that the table does not have, and each
+  use is in the audit log; a value from `[vars]` is also public, so it is no place for a
+  secret.
 - **The audit log is as sensitive as the destinations in it.** Addresses, paths and
   commands are written in full, also when they are private, because that is what the log is
   read for. A secret key in a URL or on a command line ends up in the log: pass secrets

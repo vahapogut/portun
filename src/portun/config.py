@@ -8,6 +8,7 @@ that cannot provide the sandbox refuses to run the program (ADR-0061).
 
 from __future__ import annotations
 
+import math
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -20,6 +21,9 @@ from portun.source import display_path
 CONFIG_FILE = "portun.toml"
 PROVIDERS = ("fake", "anthropic", "openai")
 MAX_RETRIES_LIMIT = 10
+_VALUE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+VALUE_TYPES = "a string, a number, true or false, or a list of those"
+"""What a value of ``[vars]`` may be (ADR-0083)."""
 _MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 
 
@@ -65,6 +69,9 @@ class Config:
     python: PythonConfig = field(default_factory=PythonConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
     audit: AuditConfig = field(default_factory=AuditConfig)
+    vars: dict[str, Any] = field(default_factory=dict)
+    """``[vars]``: the values a program reads with ``vars.get("name")`` (ADR-0083). The
+    developer writes them, so they are trusted; the program cannot change them."""
 
     @property
     def root(self) -> Path | None:
@@ -95,6 +102,8 @@ class _Reader:
         except (OSError, UnicodeDecodeError) as exc:
             raise self.error(f"cannot read the file: {exc}") from None
         for key, value in data.items():
+            if key == "vars":
+                continue  # its keys are the program's own names: see `values`
             if key not in _KEYS:
                 if not isinstance(value, dict):
                     raise self.error(
@@ -128,7 +137,21 @@ class _Reader:
                 max_retries=self.retries(llm),
             ),
             audit=AuditConfig(log=self.optional_string(audit, "audit", "log")),
+            vars=self.values(data.get("vars", {})),
         )
+
+    def values(self, table: Any) -> dict[str, Any]:
+        """``[vars]``: plain values only, so that what a program reads is exactly what a
+        person sees in the file. A date or a nested table has no value in the language."""
+        if not isinstance(table, dict):
+            raise self.error("[vars] must be a table")
+        for name, value in table.items():
+            if not _VALUE_NAME.fullmatch(name):
+                raise self.error(f"[vars] '{name}' is not a valid name")
+            items = value if isinstance(value, list) else [value]
+            if not all(_plain(item) for item in items):
+                raise self.error(f"[vars] {name} must be {VALUE_TYPES}")
+        return dict(table)
 
     def string(self, table: dict[str, Any], section: str, key: str, default: str) -> str:
         value = table.get(key, default)
@@ -183,6 +206,12 @@ class _Reader:
                 f"[llm] max_retries must be a whole number from 0 to {MAX_RETRIES_LIMIT}"
             )
         return value
+
+
+def _plain(value: Any) -> bool:
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return isinstance(value, str | int | bool)
 
 
 def load_config(path: Path) -> Config:

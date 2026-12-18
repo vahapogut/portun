@@ -39,7 +39,7 @@ from portun.diagnostics import render_all
 from portun.driver import check_source, run_source
 from portun.runtime.approval import DenyAll
 from portun.runtime.audit import MemoryAudit
-from portun.runtime.context import Services
+from portun.runtime.context import ProjectValues, Services
 from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source
 from portun.testrunner import run_tests, services_for_tests
@@ -58,13 +58,17 @@ FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
 TEST_BLOCK = re.compile(r'^test "', re.MULTILINE)
 
 
-def run_example(program: str) -> tuple[str, str]:
-    """``("output", text)`` for a program that ran without errors, else ``("error", text)``."""
+def run_example(program: str, variables: str = "{}") -> tuple[str, str]:
+    """``("output", text)`` for a program that ran without errors, else ``("error", text)``.
+
+    ``variables`` is the ``[vars]`` table of the ``toml`` block before the program, as JSON."""
     source = Source(program, path="example.portun")
     externs, pure = PythonExterns([]), PureModules(PURE, [])
+    project = ProjectValues(json.loads(variables), "/home/ada/agent")
     if TEST_BLOCK.search(program):
         run = run_tests(
-            source, make_services=lambda: services_for_tests(externs=externs, pure=pure)
+            source,
+            make_services=lambda: services_for_tests(externs=externs, pure=pure, project=project),
         )
         if run.check.errors:
             return "error", render_all(run.check.diagnostics, source)
@@ -73,7 +77,9 @@ def run_example(program: str) -> tuple[str, str]:
                 return "error", render_all(outcome.diagnostics, source)
         return "output", "".join(outcome.output for outcome in run.outcomes)
     out = io.StringIO()
-    services = Services(externs=externs, pure=pure, approvals=DenyAll(), audit=MemoryAudit())
+    services = Services(
+        externs=externs, pure=pure, approvals=DenyAll(), audit=MemoryAudit(), project=project
+    )
     result = run_source(source, stdout=out, services=services)
     if result.diagnostics:
         assert out.getvalue() == "", "an example that fails must not print anything first"
@@ -81,31 +87,35 @@ def run_example(program: str) -> tuple[str, str]:
     return "output", out.getvalue()
 
 
-def blocks() -> list[tuple[str, str, str, str, str, str]]:
-    """``(where, kind, body, next kind, next body, pure modules)`` for every fenced block."""
+def blocks() -> list[tuple[str, str, str, str, str, str, str]]:
+    """``(where, kind, body, next kind, next body, pure modules, [vars] as JSON)`` for every
+    fenced block. A ``toml`` block is the configuration of the programs after it."""
     found = []
     for doc in DOC_FILES:
         text = doc.read_bytes().decode("utf-8")
         fences = list(FENCE.finditer(text))
-        pure = ""
+        pure, variables = "", "{}"
         for i, block in enumerate(fences):
             kind, body = block.groups()
             if kind == "toml":
                 pure = ",".join(tomllib.loads(body).get("python", {}).get("pure", []))
+                variables = json.dumps(tomllib.loads(body).get("vars", {}), default=str)
             following = fences[i + 1].groups() if i + 1 < len(fences) else ("", "")
             line = text.count("\n", 0, block.start()) + 1
             where = f"{doc.relative_to(ROOT).as_posix()}:{line}"
-            found.append((where, kind, body, *following, pure))
+            found.append((where, kind, body, *following, pure, variables))
     return found
 
 
 BLOCKS = blocks()
 RESULTS = ("output", "error", "text")
 EXAMPLES = [
-    (w, body, nk, nb) for w, k, body, nk, nb, _ in BLOCKS if k == "portun" and nk in RESULTS
+    (w, body, nk, nb, v) for w, k, body, nk, nb, _, v in BLOCKS if k == "portun" and nk in RESULTS
 ]
 CHECKED = [
-    (w, body, pure) for w, k, body, nk, _, pure in BLOCKS if k == "portun" and nk not in RESULTS
+    (w, body, pure, v)
+    for w, k, body, nk, _, pure, v in BLOCKS
+    if k == "portun" and nk not in RESULTS
 ]
 
 
@@ -118,20 +128,30 @@ def test_docs_have_examples():
 
 
 @pytest.mark.parametrize(
-    ("where", "program", "kind", "expected"), EXAMPLES, ids=[e[0] for e in EXAMPLES]
+    ("where", "program", "kind", "expected", "variables"), EXAMPLES, ids=[e[0] for e in EXAMPLES]
 )
-def test_doc_example(where: str, program: str, kind: str, expected: str):
+def test_doc_example(where: str, program: str, kind: str, expected: str, variables: str):
     if kind == "text":
-        check = check_source(Source(program, path="example.portun"), pure_modules=PURE)
+        check = check_source(
+            Source(program, path="example.portun"),
+            pure_modules=PURE,
+            variables=json.loads(variables),
+        )
         assert check.errors == []
         return
-    assert run_example(program) == (kind, expected)
+    assert run_example(program, variables) == (kind, expected)
 
 
-@pytest.mark.parametrize(("where", "program", "pure"), CHECKED, ids=[c[0] for c in CHECKED])
-def test_doc_program_passes_the_checker(where: str, program: str, pure: str):
+@pytest.mark.parametrize(
+    ("where", "program", "pure", "variables"), CHECKED, ids=[c[0] for c in CHECKED]
+)
+def test_doc_program_passes_the_checker(where: str, program: str, pure: str, variables: str):
     declared = PURE + tuple(name for name in pure.split(",") if name)
-    check = check_source(Source(program, path="example.portun"), pure_modules=declared)
+    check = check_source(
+        Source(program, path="example.portun"),
+        pure_modules=declared,
+        variables=json.loads(variables),
+    )
     assert check.errors == []
 
 

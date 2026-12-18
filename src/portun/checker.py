@@ -54,7 +54,7 @@ affected values fall back to ``(untrusted, private)``.
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
 from portun import ast as A
@@ -305,8 +305,11 @@ class Checker:
         ordered_llm: bool = False,
         ordered_human: bool = False,
         script_labels: dict[str, AValue] | None = None,
+        variables: Mapping[str, object] | None = None,
     ) -> None:
         self.module = module
+        self.variables = variables if variables is not None else {}
+        """``[vars]`` of ``portun.toml`` (ADR-0083): only the types are used here."""
         self.script_labels = script_labels if script_labels is not None else {}
         """ADR-0080: the assumed label of the scripted answers of each extern function."""
         self.script_seen: dict[str, AValue] = {}
@@ -1381,6 +1384,8 @@ class Checker:
         params = list(NAMESPACE_FUNCTIONS[ns][attr])
         values, exprs = self._bind_declared(name, params, call, state)
         line = call.span.line
+        if ns == "vars":
+            return self._project_value(attr, exprs.get("name"), line)
         floor = BOTTOM_VALUE
         if (ns == "llm" and self._ordered_llm) or (ns == "human" and self._ordered_human):
             floor = self._queue(state, call)
@@ -1419,6 +1424,34 @@ class Checker:
         if name == "allowlist.filter":
             return self._allowlist_filter(values, exprs, line)
         return self._allowlist_match(values, exprs, line)
+
+    def _project_value(self, attr: str, name: A.Expr | None, line: int) -> AValue:
+        """``vars.get`` and ``vars.project_dir`` (ADR-0083).
+
+        A value of ``[vars]`` is ``(trusted, public)``: the developer wrote it into
+        ``portun.toml``, or the person who runs the program replaced it on the command
+        line, and both already decide everything the program does. The name is a literal
+        (``E208``), so no data chooses among the values. Reading one lowers nothing: the
+        result is a new value, and the data-pc reaches it where it is stored, as for any
+        literal.
+
+        The project folder is trusted for the same reason and private: a path on the
+        machine names the user and the layout of the disk (I2)."""
+        if attr == "project_dir":
+            label = Label(
+                confidentiality=Confidentiality.PRIVATE,
+                provenance=frozenset({self._ref("vars.project_dir()", line)}),
+            )
+            return self._origin(label, STR, "vars.project_dir()", line)
+        value = None
+        if isinstance(name, A.Constant) and isinstance(name.value, str):
+            value = self.variables.get(name.value)
+        if isinstance(value, list):
+            items = EMPTY
+            for item in value:
+                items = items.join(_constant_shape(item))
+            return AValue(shape=container("list", items))
+        return AValue(shape=_constant_shape(value) if value is not None else TOP_SHAPE)
 
     def _check_model(
         self, name: str, value: AValue | None, expr: A.Expr | None, state: State
@@ -2089,6 +2122,7 @@ def analyze_labels(
     *,
     ordered_llm: bool = False,
     ordered_human: bool = False,
+    variables: Mapping[str, object] | None = None,
 ) -> LabelAnalysis:
     """Run the label checker on a program without name, type or declaration errors.
 
@@ -2100,7 +2134,11 @@ def analyze_labels(
     has three parts with two values each (the choice level is ``none`` or ``assembled``
     there, ADR-0067), so four runs always suffice; ``TOP`` is a fixed point for any
     program."""
-    ordered = {"ordered_llm": ordered_llm, "ordered_human": ordered_human}
+    ordered: dict[str, object] = {
+        "ordered_llm": ordered_llm,
+        "ordered_human": ordered_human,
+        "variables": variables,
+    }
     limit = sys.getrecursionlimit()
     sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
     try:
