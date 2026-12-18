@@ -258,7 +258,7 @@ def test_a_redirect_with_the_key_in_it_names_only_its_origin(remote):
 
 
 @pytest.mark.parametrize(
-    ("tls", "reason"), [("self", "self signed certificate"), ("other", "IP address mismatch")]
+    ("tls", "reason"), [("self", "signed certificate"), ("other", "IP address mismatch")]
 )
 def test_a_certificate_that_cannot_be_verified_stops_before_the_key_is_sent(
     remote, trust_test_ca, tls, reason

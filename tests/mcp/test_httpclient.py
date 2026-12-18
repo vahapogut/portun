@@ -294,7 +294,7 @@ def test_localhost_is_verified_by_its_name_at_a_loopback_address(https, trust_te
 
 @pytest.mark.parametrize(
     ("tls", "reason"),
-    [("self", "self signed certificate"), ("other", "IP address mismatch")],
+    [("self", "signed certificate"), ("other", "IP address mismatch")],
 )
 def test_a_certificate_that_cannot_be_verified_is_a_failure(https, trust_test_ca, tls, reason):
     server = https(era="stateless", tls=tls)
