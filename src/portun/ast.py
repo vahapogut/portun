@@ -290,7 +290,7 @@ class Decorator(Node):
 
 @dataclass(eq=False, slots=True, kw_only=True)
 class ExternFunc(Node):
-    """A function signature without a body inside an ``extern python`` block."""
+    """A function signature without a body inside an ``extern`` block."""
 
     name: str
     name_span: Span
@@ -301,11 +301,15 @@ class ExternFunc(Node):
 
 @dataclass(eq=False, slots=True, kw_only=True)
 class ExternBlock(Stmt):
-    """``extern python "module":`` declaring the functions Portun may call (SPEC §4.2)."""
+    """``extern python "module":`` declaring the functions Portun may call (SPEC §4.2), or
+    ``extern mcp "server":`` declaring the tools of an MCP server (ADR-0085). For an MCP
+    block ``module`` is the server's name."""
 
     module: str
     module_span: Span
     functions: list[ExternFunc]
+    kind: str = "python"
+    """``"python"`` or ``"mcp"``."""
 
 
 @dataclass(eq=False, slots=True, kw_only=True)

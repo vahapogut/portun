@@ -1,8 +1,8 @@
 """The services a running program uses to reach the outside world.
 
 All mutable state of a run lives in the interpreter and in these objects; nothing is global
-(SPEC §10.5). Every default is the safe choice: no extern implementations, no pure Python
-modules, no LLM, approvals denied, and an audit log kept in memory.
+(SPEC §10.5). Every default is the safe choice: no extern implementations, no MCP servers, no
+pure Python modules, no LLM, approvals denied, and an audit log kept in memory.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from portun.runtime.audit import AuditSink, MemoryAudit
 from portun.runtime.externs import ExternResolver, NoExterns
 from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, LLMProvider, NoLLM
+from portun.runtime.mcp import MCPServers, NoMCP
 from portun.runtime.progress import Progress
 from portun.runtime.python_bridge import PureModules
 
@@ -38,6 +39,8 @@ class ProjectValues:
 @dataclass(slots=True)
 class Services:
     externs: ExternResolver = field(default_factory=NoExterns)
+    mcp: MCPServers | NoMCP = field(default_factory=NoMCP)
+    """The MCP servers whose tools ``extern mcp`` blocks declare (ADR-0085)."""
     pure: PureModules | ProcessModules = field(default_factory=PureModules)
     """In-process pure modules, or a worker process with ``isolation = "process"``."""
     llm: LLMProvider = field(default_factory=NoLLM)

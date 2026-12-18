@@ -184,7 +184,7 @@ CASES = [
     (
         'extern "m":\n    def f() -> int\n',
         "E111",
-        "only `extern python` blocks are supported",
+        "only `extern python` and `extern mcp` blocks are supported",
         1,
         8,
     ),

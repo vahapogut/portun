@@ -23,6 +23,8 @@ htmlcov/
 # Portun runtime output
 audit.jsonl
 *.audit.jsonl
+# replies written by the helpdesk server of examples/mcp_agent
+outbox.jsonl
 # ...except the audit logs of the real-model trial, which are its records
 !docs/real-trial/results/**/audit.jsonl
 

@@ -1,8 +1,8 @@
 """Declaration checks (SPEC §4.2): records, extern functions, decorators and type annotations.
 
 This pass runs after scope resolution and before the label checker. It collects every
-``record`` and ``extern python`` declaration into a :class:`Declarations` table and reports
-the ``E2xx`` errors that make declarations ambiguous or unsafe:
+``record``, ``extern python`` and ``extern mcp`` declaration into a :class:`Declarations`
+table and reports the ``E2xx`` errors that make declarations ambiguous or unsafe:
 
 * ``E204`` duplicate declarations, ``E205`` declared or reserved names that are rebound,
 * ``E206`` invalid type annotations, ``E207`` unknown record fields,
@@ -10,7 +10,9 @@ the ``E2xx`` errors that make declarations ambiguous or unsafe:
 * ``E209`` records, extern functions and namespaces used as values,
 * ``E212`` invalid decorators, ``E213`` invalid sink declarations,
 * ``E214`` ``llm.script`` and ``human.script`` outside a ``test`` block; ``E208`` when their
-  answers are not literal values (ADR-0058).
+  answers are not literal values (ADR-0058),
+* ``E218`` MCP tools that do not say what they do, ``E219`` MCP servers that ``portun.toml``
+  does not configure (ADR-0085).
 
 Security reasoning: the label checker can only enforce I1-I4 at calls it can see. ``E205``
 and ``E209`` guarantee that every sink, source, declassifier and LLM call appears in the
@@ -20,7 +22,8 @@ program as a direct call by its declared name, never hidden behind a variable (A
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterator, Mapping, Sequence
+import re
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -66,6 +69,9 @@ class SinkKind(StrEnum):
 
 
 SINK_OPTIONS = ("allow_untrusted_control", "require_approval")
+MCP_TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+"""The name of an MCP tool (ADR-0085)."""
+_MCP_DECORATORS = ("source", "sink", "read_only", "tool")
 _FLAG_HELP = "the flags are `trusted` or `untrusted`, and `public` or `private`"
 
 _RESERVED_FOR_DECLARATIONS = (
@@ -135,6 +141,13 @@ class ExternInfo:
     source_private: bool = False
     returns_private: bool = False
     sink: SinkInfo | None = None
+    server: str | None = None
+    """The MCP server of a tool (ADR-0085); None for a Python function."""
+    tool: str = ""
+    """The name of the MCP tool: the function's name, or the one ``@tool("...")`` gives."""
+    read_only: bool = False
+    """``@read_only``: an MCP tool that changes nothing and sends its arguments nowhere but
+    to its server. A claim of the developer, like ``@source``."""
 
     @property
     def is_source(self) -> bool:
@@ -217,11 +230,21 @@ def suggest(name: str, options: Sequence[str] | set[str] | frozenset[str]) -> li
 
 
 class _DeclarationChecker:
-    def __init__(self, source: Source, variables: Mapping[str, object] | None = None) -> None:
+    def __init__(
+        self,
+        source: Source,
+        variables: Mapping[str, object] | None = None,
+        mcp_servers: Collection[str] | None = None,
+    ) -> None:
         self.source = source
         self.variables = variables
         """``[vars]`` of ``portun.toml``; ``None`` when the caller did not look (``E217``
         is then left to the runtime, which refuses an unknown name itself)."""
+        self.mcp_servers = mcp_servers
+        """The servers of ``[mcp]``; ``None`` when the caller did not look (``E219`` is then
+        left to the runtime, where an unknown server cannot be started)."""
+        self._tools: dict[tuple[str, str], Span] = {}
+        """Where each tool of each MCP server is declared (``E204``)."""
         self.decls = Declarations()
         self._record_spans: dict[str, Span] = {}
         self._rebound: set[str] = set()
@@ -256,8 +279,10 @@ class _DeclarationChecker:
                 self._collect_record(stmt)
         for stmt in module.body:
             if isinstance(stmt, A.ExternBlock):
+                if stmt.kind == "mcp":
+                    self._check_server(stmt)
                 for fn in stmt.functions:
-                    self._collect_extern(stmt.module, fn)
+                    self._collect_extern(stmt, fn)
         for record in self.decls.records.values():
             for info in record.fields.values():
                 self._check_type(info.annotation, "field", outermost=not info.private)
@@ -295,7 +320,23 @@ class _DeclarationChecker:
         self.decls.records[node.name] = info
         self._record_spans[node.name] = node.name_span
 
-    def _collect_extern(self, module: str, fn: A.ExternFunc) -> None:
+    def _check_server(self, block: A.ExternBlock) -> None:
+        """``E219``: the tools of a server that ``portun.toml`` does not configure can never
+        be compared or called, so the program is refused before it runs."""
+        if self.mcp_servers is None or block.module in self.mcp_servers:
+            return
+        help = [f"add a section [mcp.{block.module}] with the command that starts it"]
+        if self.mcp_servers:
+            help.append(f"portun.toml configures: {', '.join(sorted(self.mcp_servers))}")
+        self._report(
+            "E219",
+            f"MCP server '{block.module}' is not configured in portun.toml",
+            block.module_span,
+            help=help,
+        )
+
+    def _collect_extern(self, block: A.ExternBlock, fn: A.ExternFunc) -> None:
+        module = block.module
         if fn.name in _RESERVED_FOR_DECLARATIONS:
             self._report(
                 "E205",
@@ -318,8 +359,12 @@ class _DeclarationChecker:
             )
             return
         info = ExternInfo(fn.name, module, fn, [], fn.returns)
+        if block.kind == "mcp":
+            info.server, info.tool = module, fn.name
         before = len(self.decls.diagnostics)
-        flags = self._decorators(fn, info)
+        flags = self._decorators(fn, info, block.kind)
+        if block.kind == "mcp":
+            self._check_effect(fn, info)
         if len(self.decls.diagnostics) == before:
             # One error for one mistake: a decorator that is wrong is reported as that.
             self._check_result_labels(fn, flags)
@@ -396,18 +441,27 @@ class _DeclarationChecker:
             )
         )
 
-    def _decorators(self, fn: A.ExternFunc, info: ExternInfo) -> dict[str, Span]:
+    def _decorators(self, fn: A.ExternFunc, info: ExternInfo, kind: str) -> dict[str, Span]:
         """Check the decorators of ``fn``; returns the words of its ``@source`` with their
         positions."""
         flags: dict[str, Span] = {}
         seen: set[str] = set()
+        mcp = kind == "mcp"
         for decorator in fn.decorators:
-            if decorator.name not in ("source", "sink"):
+            if not mcp and decorator.name in ("read_only", "tool"):
+                self._report(
+                    "E212",
+                    f"@{decorator.name} is only for the tools of an `extern mcp` block",
+                    decorator.name_span,
+                )
+                continue
+            if decorator.name not in (_MCP_DECORATORS if mcp else ("source", "sink")):
+                usable = "@read_only, @sink(...), @source(...) or @tool(...)"
                 self._report(
                     "E212",
                     f"unknown decorator '@{decorator.name}'",
                     decorator.name_span,
-                    help=["use @source(...) or @sink(...)"],
+                    help=[f"use {usable}" if mcp else "use @source(...) or @sink(...)"],
                 )
                 continue
             if decorator.name in seen:
@@ -418,9 +472,93 @@ class _DeclarationChecker:
             seen.add(decorator.name)
             if decorator.name == "source":
                 flags = self._source(decorator, info)
-            else:
+                if mcp and "trusted" in flags:
+                    # ADR-0085: what a server returns comes from outside the program, like
+                    # what is read back from a file (ADR-0071). Only `public` or `private`
+                    # is the developer's claim.
+                    self._report(
+                        "E212",
+                        "the result of an MCP tool comes from outside the program: it is "
+                        "`untrusted`",
+                        flags["trusted"],
+                        help=[
+                            "write `untrusted` in its place; `public` or `private` stays your "
+                            "choice"
+                        ],
+                    )
+            elif decorator.name == "sink":
                 info.sink = self._sink(decorator)
+            elif decorator.name == "read_only":
+                info.read_only = True
+                if decorator.args or decorator.keywords:
+                    first = decorator.args[0] if decorator.args else decorator.keywords[0]
+                    self._report("E212", "@read_only takes no arguments", first.span)
+            else:
+                self._tool_name(fn, decorator, info)
         return flags
+
+    def _tool_name(self, fn: A.ExternFunc, decorator: A.Decorator, info: ExternInfo) -> None:
+        """``@tool("name")``: the name of the tool on the server, when it is not a Portun
+        name or two servers have a tool of the same name."""
+        args = decorator.args
+        given = args[0] if len(args) == 1 and not decorator.keywords else None
+        if not isinstance(given, A.Constant) or not isinstance(given.value, str):
+            self._report(
+                "E212", "@tool takes the name of the tool as a string", decorator.name_span
+            )
+            return
+        if not MCP_TOOL_NAME.fullmatch(given.value):
+            self._report(
+                "E212",
+                f"invalid MCP tool name '{given.value}'",
+                given.span,
+                help=["a tool name is 1 to 128 of the characters A-Z a-z 0-9 _ . -"],
+            )
+            return
+        info.tool = given.value
+
+    def _check_effect(self, fn: A.ExternFunc, info: ExternInfo) -> None:
+        """ADR-0085 (I1-I3): every MCP tool says what it does, and there is no default in
+        either direction. A server's own hints (``readOnlyHint``) never decide it: they are
+        data from the server, whose tools would then choose their own checks."""
+        given = {d.name: d for d in fn.decorators}
+        named = given.get("tool")
+        where = fn.name_span
+        if named is not None and named.args and info.tool != fn.name:
+            where = named.args[0].span
+        key = (info.server or "", info.tool)
+        first = self._tools.get(key)
+        if first is not None:
+            self._report(
+                "E204",
+                f"tool '{info.tool}' of MCP server '{info.server}' is already declared "
+                + self._where(first, where),
+                where,
+            )
+        else:
+            self._tools[key] = where
+        read_only, sink = given.get("read_only"), given.get("sink")
+        if read_only is not None and sink is not None:
+            self._report(
+                "E218",
+                f"MCP tool '{fn.name}' is declared `@read_only` and a sink",
+                read_only.name_span,
+                help=[
+                    "a tool that changes something or sends its arguments on is a sink: "
+                    "remove `@read_only`"
+                ],
+            )
+        elif read_only is None and sink is None:
+            self._report(
+                "E218",
+                f"MCP tool '{fn.name}' does not say what it does",
+                fn.name_span,
+                help=[
+                    "if it only reads, write `@read_only` above it",
+                    "if it changes something or sends its arguments on, declare it a sink: "
+                    "`@sink(local)`, `@sink(external)`, `@sink(public)` or `@sink(dangerous)`",
+                ],
+            )
 
     def _source(self, decorator: A.Decorator, info: ExternInfo) -> dict[str, Span]:
         if decorator.keywords:
@@ -1037,11 +1175,15 @@ def unknown_value(name: str) -> str:
 
 
 def check_declarations(
-    module: A.Module, source: Source, variables: Mapping[str, object] | None = None
+    module: A.Module,
+    source: Source,
+    variables: Mapping[str, object] | None = None,
+    mcp_servers: Collection[str] | None = None,
 ) -> Declarations:
-    """Collect the declarations of ``module`` and report ``E204``-``E213``, and ``E217``
-    when ``variables`` (``[vars]`` of ``portun.toml``) is given."""
-    decls = _DeclarationChecker(source, variables).run(module)
+    """Collect the declarations of ``module`` and report ``E204``-``E213`` and ``E218``,
+    ``E217`` when ``variables`` (``[vars]`` of ``portun.toml``) is given, and ``E219`` when
+    ``mcp_servers`` (the servers of ``[mcp]``) is."""
+    decls = _DeclarationChecker(source, variables, mcp_servers).run(module)
     decls.diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
     return decls
 

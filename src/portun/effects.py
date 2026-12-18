@@ -523,7 +523,9 @@ def conflicts(module: A.Module, declarations: Declarations, source: Source) -> l
     modules are compared with their shipped definitions instead (``S017``)."""
     found: list[Diagnostic] = []
     for block in module.body:
-        if not isinstance(block, A.ExternBlock) or own_module(block.module):
+        if not isinstance(block, A.ExternBlock) or block.kind != "python":
+            continue  # a server name is not a Python module (ADR-0085)
+        if own_module(block.module):
             continue
         for fn in block.functions:
             info = declarations.externs.get(fn.name)

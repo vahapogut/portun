@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from typing import Final
 
 from portun import ast as A
+from portun.config import SERVER_NAME
 from portun.diagnostics import Diagnostic
 from portun.errors import PortunSyntaxError
 from portun.lexer import KEYWORDS, FStringField, FStringText, Lexer, Token, TokenKind
@@ -744,22 +745,33 @@ class Parser:
             raise self._error(
                 "E114", "extern blocks can only be declared at the top level", kw.span
             )
-        if not self._at_kw("python"):
-            raise self._error(
-                "E111", "only `extern python` blocks are supported", self._peek().span
-            )
-        self._advance()
-        tok = self._peek()
-        if tok.kind is not T.STRING:
+        if not self._at_kw("python") and not self._at_kw("mcp"):
             raise self._error(
                 "E111",
-                "expected the Python module name as a string after `extern python`",
-                tok.span,
+                "only `extern python` and `extern mcp` blocks are supported",
+                self._peek().span,
+            )
+        kind = self._advance().text
+        tok = self._peek()
+        if tok.kind is not T.STRING:
+            what = "Python module name" if kind == "python" else "MCP server name"
+            raise self._error(
+                "E111", f"expected the {what} as a string after `extern {kind}`", tok.span
             )
         self._advance()
         module = str(tok.value)
-        if not _MODULE_NAME.fullmatch(module):
+        if kind == "python" and not _MODULE_NAME.fullmatch(module):
             raise self._error("E111", f"invalid Python module name '{module}'", tok.span)
+        if kind == "mcp" and not SERVER_NAME.fullmatch(module):
+            raise self._error(
+                "E111",
+                f"invalid MCP server name '{module}'",
+                tok.span,
+                help=[
+                    "a server name is letters, digits, `_` and `-`, starting with a letter, "
+                    "as in [mcp.<name>] of portun.toml"
+                ],
+            )
         self._expect_colon("after extern module name")
         self._open_declaration_block("extern", kw)
         functions: list[A.ExternFunc] = []
@@ -767,7 +779,11 @@ class Parser:
             functions.append(self._extern_function())
         self._close_declaration_block()
         return A.ExternBlock(
-            span=kw.span.to(self._end()), module=module, module_span=tok.span, functions=functions
+            span=kw.span.to(self._end()),
+            module=module,
+            module_span=tok.span,
+            functions=functions,
+            kind=kind,
         )
 
     def _extern_function(self) -> A.ExternFunc:

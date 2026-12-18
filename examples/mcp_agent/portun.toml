@@ -1,0 +1,15 @@
+# The helpdesk is an MCP server in this folder (helpdesk_server.py), started over stdio from
+# this folder. `python` is the Python on PATH: in an active virtual environment, the one that
+# runs Portun. Write "python3" if that is the name on your system.
+[mcp.helpdesk]
+command = "python"
+args = ["helpdesk_server.py"]
+
+# No real model by default: `portun run main.portun --llm-fixture demo-answers.json` answers
+# from a script. For a real model set provider = "anthropic" or "openai".
+[llm]
+provider = "fake"
+
+# The ticket to answer: `portun run main.portun --set ticket=T-1002` picks another one.
+[vars]
+ticket = "T-1001"

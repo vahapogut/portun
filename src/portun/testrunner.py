@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import io
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -32,6 +32,7 @@ from portun.runtime.context import ProjectValues, Services
 from portun.runtime.externs import ExternResolver, NoExterns
 from portun.runtime.isolation import ProcessModules
 from portun.runtime.llm import DEFAULT_MAX_RETRIES, ScriptedLLM
+from portun.runtime.mcp import NoMCP
 from portun.runtime.python_bridge import PureModules
 from portun.runtime.values import Fault
 from portun.source import Source
@@ -152,11 +153,16 @@ def services_for_tests(
     pure: PureModules | ProcessModules | None = None,
     llm_max_retries: int = DEFAULT_MAX_RETRIES,
     project: ProjectValues | None = None,
+    mcp_servers: Collection[str] | None = None,
 ) -> Services:
-    """Fresh services for one test: the fake model and person, and an in-memory audit log."""
+    """Fresh services for one test: the fake model and person, and an in-memory audit log.
+
+    ``mcp_servers`` are the servers of ``[mcp]``: the checker knows them, and none is ever
+    started, so an MCP tool answers only what ``extern.script`` gave it (ADR-0085)."""
     return Services(
         project=project if project is not None else ProjectValues(),
         externs=TestExterns(externs if externs is not None else NoExterns()),
+        mcp=NoMCP(mcp_servers, test=True),
         pure=pure if pure is not None else PureModules(),
         llm=TestLLM(),
         llm_max_retries=llm_max_retries,
@@ -195,7 +201,10 @@ def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestR
     """Check ``source``, then run each of its tests with services from ``make_services``."""
     services = make_services()
     check = check_source(
-        source, pure_modules=services.pure.declared, variables=services.project.values
+        source,
+        pure_modules=services.pure.declared,
+        variables=services.project.values,
+        mcp_servers=services.mcp.servers,
     )
     if check.errors or check.module is None:
         close_services(services)
@@ -213,10 +222,12 @@ def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestR
 
 
 def close_services(services: Services) -> None:
-    """Stop what a run started: the worker process of process isolation (ADR-0061)."""
-    close = getattr(services.pure, "close", None)
-    if close is not None:
-        close()
+    """Stop what a run started: the worker process of process isolation (ADR-0061) and the
+    MCP servers (ADR-0085)."""
+    for service in (services.pure, services.mcp):
+        close = getattr(service, "close", None)
+        if close is not None:
+            close()
 
 
 def run_test(case: TestCase, source: Source, services: Services) -> TestOutcome:

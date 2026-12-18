@@ -341,18 +341,40 @@ class Interpreter:
         compared, so the program does not start either (``R316``).
 
         The comparison belongs to the bridge (``PythonExterns.verify``). The resolvers of
-        tests, which answer by the declared names, have nothing to compare with."""
+        tests, which answer by the declared names, have nothing to compare with.
+
+        ADR-0085: an MCP tool is compared with the tool its server lists (``S020``); a
+        server that cannot be started or read stops the run here too (``R320``). Once all
+        tools of a server are compared, one ``mcp`` entry records the server, the protocol
+        and the tools, so a log shows what each later call was compared with."""
         verify = getattr(self.services.externs, "verify", None)
-        if verify is None:
-            return
+        verify_tool = getattr(self.services.mcp, "verify", None)
+        compared: dict[str, list[str]] = {}
         for info in self.decls.externs.values():
             span = info.node.name_span
+            check = verify if info.server is None else verify_tool
+            if check is None:
+                continue
             try:
-                mismatch = verify(info)
+                if info.server is None:
+                    mismatch = check(info)
+                else:
+                    mismatch = check(info, self.decls.records)
+                    compared.setdefault(info.server, []).append(info.tool)
             except Fault as fault:
                 raise self._fault_at(fault, span) from None
             if mismatch is not None:
                 raise self._security(mismatch.code, span, mismatch.label, help=mismatch.help)
+        for server, tools in compared.items():
+            self.services.audit.write(
+                {
+                    "event": "mcp",
+                    "decision": "compared",
+                    "server": server,
+                    "protocol": self.services.mcp.protocol(server),  # type: ignore[union-attr]
+                    "tools": tools,
+                }
+            )
 
     # ------------------------------------------------------------------ errors
 
@@ -547,6 +569,7 @@ class Interpreter:
         values: dict[str, Labeled],
         event: str = "sink",
         full: frozenset[str] = frozenset(),
+        **extra: Any,
     ) -> PortunSecurityError:
         """Record a blocked call (a sink, or a declassifier refused with ``S012``/``S013``),
         then return the error to raise. The call is refused even if the log cannot be
@@ -561,6 +584,7 @@ class Interpreter:
                 {name: v.value for name, v in values.items()},
                 full,
                 code=error.diagnostic.code,
+                **extra,
             )
         except Fault as fault:
             error.diagnostic.notes.append(f"the audit log could not be written: {fault.message}")
@@ -1696,6 +1720,29 @@ class Interpreter:
         values.update(kwargs)
         return values, exprs
 
+    def _current_tool(
+        self, info: ExternInfo, call: A.Call, values: dict[str, Labeled], blocked: dict[str, Any]
+    ) -> None:
+        """ADR-0085: before an MCP tool runs (and before a person is asked about it), the
+        tool must still be the one compared before the first statement. A tool that changed
+        while the program ran is refused and logged as blocked (``S020``). A scripted tool
+        of a test has no server to ask."""
+        current = getattr(self.services.mcp, "current", None)
+        if info.server is None or current is None:
+            return
+        is_scripted = getattr(self.services.externs, "scripted", None)
+        if is_scripted is not None and is_scripted(info.module, info.name):
+            return
+        try:
+            mismatch = current(info)
+        except Fault as fault:
+            raise self._fault_at(fault, call.span) from None
+        if mismatch is not None:
+            error = self._security(
+                mismatch.code, call.func.span, mismatch.label, help=mismatch.help
+            )
+            raise self._blocked(error, call.span, info.name, values, **blocked)
+
     def _extern_call(self, call: A.Call, info: ExternInfo, frame: Frame) -> Labeled:
         """A call to a declared extern function (§6.5, §8.1): check, ask, log, then call."""
         params = [(p.name, p.has_default) for p in info.params]
@@ -1711,13 +1758,24 @@ class Interpreter:
         is_scripted = getattr(self.services.externs, "scripted", None)
         scripted = is_scripted is not None and is_scripted(info.module, info.name)
         mark: dict[str, Any] = {"scripted": True} if scripted else {}
+        # ADR-0085: an MCP tool is called like any extern function, after the same checks.
+        # Its entries name the server and the tool; a read-only tool gets a `read` entry.
+        tool: dict[str, Any] = {}
+        event = "sink"
+        if info.server is not None:
+            tool = {"server": info.server, "tool": info.tool}
+            event = "sink" if info.sink is not None else "read"
+        mark.update(tool)
         implementation = None
-        if not scripted:
+        if not scripted and info.server is not None:
+            implementation = self.services.mcp.resolve(info)
+        elif not scripted:
             implementation = self.services.externs.resolve(info.module, info.name)
         sink = info.sink
         # ADR-0076: destinations, trusted parameters and every argument of a dangerous sink
         # are logged in full, for a call that is allowed and for one that is blocked.
         targets = frozenset(p.name for p in info.params if p.requires_trusted)
+        blocked: dict[str, Any] = {"event": event, "full": targets, **tool}
         for param in info.params:
             value, expr = values.get(param.name), exprs.get(param.name)
             if value is None or expr is None:
@@ -1731,7 +1789,7 @@ class Interpreter:
                 error = self._security(
                     "S001", expr.span, text, origin=value.label, help=self._trusted_help(expr)
                 )
-                raise self._blocked(error, call.span, info.name, values, full=targets)
+                raise self._blocked(error, call.span, info.name, values, **blocked)
             if param.requires_trusted and value.label.assembled:  # I1, ADR-0067
                 if param.qualifier is None:
                     text = f"parameter {ptype} of a dangerous sink"
@@ -1743,7 +1801,7 @@ class Interpreter:
                     f"{text} {ASSEMBLED_LABEL}",
                     help=assembled_help(self._text(expr)),
                 )
-                raise self._blocked(error, call.span, info.name, values, full=targets)
+                raise self._blocked(error, call.span, info.name, values, **blocked)
             if sink is not None and sink.kind is SinkKind.PUBLIC and value.label.private:  # I2
                 text = self._text(expr)
                 error = self._security(
@@ -1756,7 +1814,7 @@ class Interpreter:
                         f'human.approve({text}, reason="...")'
                     ],
                 )
-                raise self._blocked(error, call.span, info.name, values, full=targets)
+                raise self._blocked(error, call.span, info.name, values, **blocked)
         if sink is not None:
             # ADR-0068: the call also depends on every assert that ran or could have run.
             here = frame.control_pc
@@ -1775,7 +1833,7 @@ class Interpreter:
                     message="public sink called under private control flow",
                     help=help,
                 )
-                raise self._blocked(error, call.span, info.name, values, full=targets)
+                raise self._blocked(error, call.span, info.name, values, **blocked)
             if not sink.allow_untrusted_control and control.untrusted:  # I3
                 text = "called while the control flow depends on untrusted data"
                 help = [
@@ -1793,10 +1851,11 @@ class Interpreter:
                     what="the control flow",
                     help=help,
                 )
-                raise self._blocked(error, call.span, info.name, values, full=targets)
+                raise self._blocked(error, call.span, info.name, values, **blocked)
             labels = {name: v.label for name, v in values.items()}
             raw = {name: v.value for name, v in values.items()}
             if sink.kind is SinkKind.DANGEROUS or sink.require_approval:
+                self._current_tool(info, call, values, blocked)
                 shown = tuple(
                     Shown(p.name, to_repr(values[p.name].value), values[p.name].label)
                     for p in info.params
@@ -1812,7 +1871,13 @@ class Interpreter:
                 )
                 if not approved:
                     raise self._denied(call.func.span)
+            self._current_tool(info, call, values, blocked)
             self._audit("sink", call.span, info.name, "allowed", labels, raw, targets, **mark)
+        elif info.server is not None:
+            labels = {name: v.label for name, v in values.items()}
+            raw = {name: v.value for name, v in values.items()}
+            self._current_tool(info, call, values, blocked)
+            self._audit("read", call.span, info.name, "allowed", labels, raw, targets, **mark)
         if implementation is None:
             result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
         else:

@@ -54,6 +54,8 @@ ERROR_CODES: dict[str, str] = {
     "E215": "cannot load declarations",
     "E216": "extern result without its labels",
     "E217": "unknown project value",
+    "E218": "MCP tool without a declared effect",
+    "E219": "unknown MCP server",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",
@@ -68,6 +70,7 @@ ERROR_CODES: dict[str, str] = {
     "S017": "declaration does not match the definition that ships with Portun",
     "S018": "extern declaration does not match the Python function",
     "S019": "declaration says less than the standard library function does",
+    "S020": "MCP tool does not match its declaration",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",
@@ -88,6 +91,7 @@ ERROR_CODES: dict[str, str] = {
     "R317": "error in Python code",
     "R318": "invalid answer from the model",
     "R319": "LLM call failed",
+    "R320": "MCP server failed",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

@@ -111,7 +111,9 @@ def conflicts(
         )
 
     for block in module.body:
-        if not isinstance(block, A.ExternBlock) or not own_module(block.module):
+        if not isinstance(block, A.ExternBlock) or block.kind != "python":
+            continue  # a server name is not a Python module (ADR-0085)
+        if not own_module(block.module):
             continue
         if shipped is None:
             report(

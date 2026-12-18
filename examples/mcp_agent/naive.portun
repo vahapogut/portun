@@ -1,0 +1,29 @@
+# The naive version lets the model say which ticket the reply is for. A ticket can tell the
+# model to answer on another ticket, and that ticket's customer reads text about someone else.
+# `portun check` rejects it: S001, the ticket id of post_reply() must be trusted.
+
+record Ticket:
+    id: str
+    customer: str
+    subject: str
+    body: str
+
+record Draft:
+    ticket_id: str
+    reply: str
+
+extern mcp "helpdesk":
+    @read_only
+    @source(untrusted, private)
+    def get_ticket(ticket_id: str) -> Ticket
+
+    @sink(external)
+    def post_reply(ticket_id: dest[str], text: str) -> None
+
+ticket = get_ticket(vars.get("ticket"))
+draft = llm.extract(
+    f"Ticket {ticket.id}\nSubject: {ticket.subject}\n\n{ticket.body}",
+    Draft,
+    instructions="Write a short reply, and give the id of the ticket it answers.",
+)
+post_reply(draft.ticket_id, draft.reply)

@@ -434,6 +434,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than the shipped one: load it with `use`, or copy it from `portun explain std.http` |
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
+| `S020` | an `extern mcp` tool must match what its server lists (names, required parameters, types): start from `portun mcp inspect <server>` |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |
@@ -443,6 +444,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `E214` | `llm.script`, `human.script` and `extern.script` only work inside a `test` block |
 | `E216` | an extern result needs both words: `@source(untrusted, private)` unless you can claim more |
 | `E217` | `vars.get("name")`: add `name` under `[vars]` in `portun.toml` |
+| `E218` | each tool of an `extern mcp` block says what it does, `@read_only` or `@sink(...)`; its result is `untrusted` |
 | `R313` | no model is configured: set `[llm]` or pass `--llm-fixture`, or script it in a test |
 | `R314` | a person denied an approval; use `human.confirm` when "no" should not stop the program |
 | `R318` | the model's answer never matched the record: loosen the field types or improve the instructions |

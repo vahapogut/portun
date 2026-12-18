@@ -23,7 +23,8 @@ protects two things:
 | Portun source code, written or reviewed by the developer | everything returned by a function marked `untrusted` in its `@source` |
 | literals written in the source | everything computed from an untrusted value |
 | the `extern` declarations and the Python modules behind them | the answer of a model whose input contained untrusted data |
-| `portun.toml` and the pure modules it declares | |
+| `portun.toml` and the pure modules it declares | what an MCP server says: its results, tool descriptions, hints and schemas |
+| the MCP servers that `portun.toml` starts (their code) | |
 | the Portun checker and runtime | |
 | the person who answers `human.approve` and `human.confirm` | |
 
@@ -176,6 +177,46 @@ These are not defended against:
   data that fails an `assert`). What a program still does *after* an `assert` is in scope,
   see above.
 - **Attacks on the Python interpreter** or the operating system.
+
+## MCP servers
+
+A program can call the tools of the MCP servers that `portun.toml` configures ([details](mcp.md),
+[ADR-0085](DECISIONS.md)). A server is two things, and they are trusted differently:
+
+- **Its code is trusted**, like an extern Python module. It runs with the user's rights and is
+  not sandboxed; Portun starts only the command written in `portun.toml`, in the folder of
+  that file, with only the environment variables its section names. A malicious or
+  compromised server can do anything its process can do, whatever the program asks of it.
+  Choose servers as you choose dependencies.
+- **What it says is untrusted.** Tool descriptions, titles, annotations such as
+  `readOnlyHint`, the `instructions` of its first answer and its error texts are attacker
+  text: they are never sent to a model, never stored and never decide a label or a check.
+  Results are `untrusted` by rule (`E212`), so the attacker who writes a page, a ticket or a
+  database row that a tool returns gets what any untrusted source gets: the content, never
+  the destination (I1), and never the decision (I3).
+
+What the declarations add against a server that lies or changes:
+
+- **The effect is the declaration's.** Each tool is declared `@read_only` or as a sink
+  (`E218`); a server cannot make a tool that sends data look like a read. A declaration that
+  calls a sending tool `@read_only` is believed, like any declaration.
+- **The tool must be the declared one.** Before the first statement the declared tools are
+  compared with the server's list (names, required parameters, types), and the list is read
+  again before every call: a tool that changed is not called (`S020`), so a server cannot swap
+  the parameter that a check protects for another one after the check. New tools cannot be
+  called: nothing declares them.
+- **The model never has tools (I4).** Injected text in a result or a description cannot make
+  anything call a tool; only the program calls tools, with checked arguments.
+- **The server gets nothing to work with.** Portun offers no client capability: it answers
+  `ping` and refuses sampling, roots and elicitation, so a server cannot ask Portun's model or
+  the user anything.
+- **Failures stop the program** (`R320`): a crash, a timeout, a message over 4 MiB, a result
+  marked `isError`, content other than text. Results are converted to the declared type
+  (`R301`, `R303`), and fields a record does not declare are dropped.
+
+Not defended: a server that returns false data within the declared type (it is untrusted, so
+it can only shape content), and a server that acts on its own, outside the calls the program
+makes.
 
 ## Limits of the protection
 

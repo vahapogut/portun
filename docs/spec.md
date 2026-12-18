@@ -212,8 +212,8 @@ HELLO, EVE!
 
 ### Declarations
 
-`record`, `extern python` and `test` blocks may only appear at the top level of a program
-(`E114`). Declarations are collected before the program runs, so their order does not matter.
+`record`, `extern python`, `extern mcp` and `test` blocks may only appear at the top level of
+a program (`E114`). Declarations are collected before the program runs, so their order does not matter.
 
 **Records** declare a value type with named, typed fields (no defaults, no methods):
 
@@ -248,8 +248,9 @@ extern python "portun.std.files":
     def read_text(path: trusted[str]) -> str
 ```
 
-- The string after `extern python` names a Python module (dotted names allowed). Other kinds of
-  extern blocks are `E111`.
+- The string after `extern python` names a Python module (dotted names allowed). The tools of
+  an MCP server are declared in an `extern mcp` block, below. Other kinds of extern blocks are
+  `E111`.
 - The block holds only signatures: optional decorators, then `def name(params) -> type` with no
   colon and no body (`E111`). Every parameter needs a type (`E206`).
 - A parameter default must be a literal (a string, a number, possibly negative, `True`, `False`
@@ -272,6 +273,33 @@ extern python "portun.std.files":
 
 A function may have both decorators, each at most once. Anything else is `E212` (decorators) or
 `E213` (sink options, `dest[...]` placement). Sink kinds are explained in [Sinks](#sinks).
+
+**MCP tool blocks** declare the tools of an MCP server configured as `[mcp.<name>]` in
+`portun.toml` (§11, [ADR-0085](DECISIONS.md), [`mcp.md`](mcp.md)):
+
+```portun
+extern mcp "notes":
+    @read_only
+    @tool("search-notes")
+    @source(untrusted, private)
+    def search_notes(query: str) -> list[str]
+
+    @sink(external)
+    def share_note(title: str, to: dest[str]) -> None
+```
+
+- The string after `extern mcp` is the name of a server: letters, digits, `_` and `-`,
+  starting with a letter (`E111`). A server that `portun.toml` does not configure is `E219`.
+- Every tool has exactly one of `@read_only` (it only reads) and `@sink(...)` (it changes
+  something or sends its arguments on); a tool with neither, or both, is `E218`.
+- A result is `untrusted`: `@source(trusted, ...)` is `E212`, and both words are needed
+  (`E216`).
+- `@tool("<name>")` gives the tool's name when it differs from the function's (letters,
+  digits, `_`, `-` and `.`, at most 128 characters; `E212`). The same tool declared twice for
+  one server is `E204`. `@read_only` and `@tool` outside an `extern mcp` block are `E212`.
+- Parameters take the tool's parameter names. Before the first statement, `portun run`
+  compares every declared tool with the server's list of tools (`S020`); a server that fails
+  is `R320`. Calls are checked and logged like the calls of any extern function.
 
 **Loading declarations.** A `use` line puts the declarations of another file in its place
 ([ADR-0077](DECISIONS.md)):
@@ -1150,6 +1178,12 @@ log = "logs/audit.jsonl"
 notes = "notes.md"
 limit = 3
 desks = ["billing@example.com", "support@example.com"]
+
+[mcp.notes]
+command = "notes-server"
+args = ["--folder", "notes"]
+env = ["NOTES_TOKEN"]
+timeout = 60
 ```
 
 | Key | Default | Meaning |
@@ -1164,6 +1198,10 @@ desks = ["billing@example.com", "support@example.com"]
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
 | `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
 | `[vars] <name>` | no values | a value the program reads with `vars.get("<name>")`: a string, a number, `true` or `false`, or a list of those. Trusted and public, so never a secret |
+| `[mcp.<name>] command` | required | the program that starts the MCP server `<name>` over stdio: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. The server starts in the folder of `portun.toml` |
+| `[mcp.<name>] args` | `[]` | its arguments |
+| `[mcp.<name>] env` | `[]` | names of environment variables the server gets, besides `PATH` and a few others a process needs; never values |
+| `[mcp.<name>] timeout` | `60` | seconds to wait for each answer of the server, from 1 to 600 |
 
 Portun never reads an API key: the provider's SDK finds its own credentials. See
 [`llm.md`](llm.md) for providers and fixtures.
@@ -1179,6 +1217,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 | `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
 | `portun explain std.http` | prints a definition that ships with Portun (`std.<name>`, `demo.<name>`), with its labels, as `use` loads it |
+| `portun mcp inspect SERVER` | starts the MCP server `[mcp.SERVER]` of the nearest `portun.toml` and prints an `extern mcp` block for its tools: a draft that fails the check (`E218`) until each tool says what it does ([`mcp.md`](mcp.md)) |
 | `portun lsp [--stdio]` | starts the language server on stdin and stdout, its only transport (`--stdio`, which many editors pass, changes nothing; needs the `lsp` extra: `pip install "portun[lsp]"`) |
 | `portun version` | prints the version (also `portun --version`) |
 
@@ -1215,7 +1254,7 @@ portun explain S001
 | Exit code | Meaning |
 |---|---|
 | `0` | success (for `portun test`, also when no tests are found) |
-| `1` | problems found: diagnostics from `check`, a program that was not run or stopped with an error, a failed test, a file `fmt` could not format or, with `--check`, would reformat, or a command that could not finish (`init` into existing files, `lsp` without pygls, an error page that is not installed) |
+| `1` | problems found: diagnostics from `check`, a program that was not run or stopped with an error, a failed test, a file `fmt` could not format or, with `--check`, would reformat, an MCP server that `mcp inspect` could not read, or a command that could not finish (`init` into existing files, `lsp` without pygls, an error page that is not installed) |
 | `2` | usage error: invalid arguments, a file that cannot be read, an invalid `portun.toml` or fixture, an unknown error code for `explain` |
 
 ### 12.1 Formatting

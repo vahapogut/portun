@@ -26,6 +26,10 @@ scripted (ADR-0058).
 
 ``portun fmt`` rewrites the layout of programs and never their meaning: a file whose formatted
 text would parse differently is left unchanged (ADR-0063).
+
+``portun run`` starts the MCP servers of ``[mcp]`` whose tools a program declares, and compares
+each tool before the first statement; ``portun mcp inspect`` prints a draft of declarations that
+fails the check until a person decides what each tool does (ADR-0085).
 """
 
 from __future__ import annotations
@@ -56,14 +60,18 @@ from portun.explain import UnknownCode, UnknownDefinition, explanation
 from portun.formatter import FormatterError, format_source
 from portun.init import InitError, init_project
 from portun.loading import read_program, used_files
+from portun.mcpdraft import draft
 from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
 from portun.runtime.audit import AuditLog
 from portun.runtime.context import ProjectValues, Services
 from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
+from portun.runtime.mcp import MCPServers
 from portun.runtime.progress import Progress
 from portun.runtime.providers import AnthropicProvider, OpenAIProvider
 from portun.runtime.python_bridge import PureModules, PythonExterns
+from portun.runtime.terminal import escape
+from portun.runtime.values import Fault
 from portun.source import Source, display_path
 from portun.testrunner import TestRun, close_services, run_tests, services_for_tests
 
@@ -278,7 +286,12 @@ def _cmd_check(args: argparse.Namespace) -> int:
         for path in files:
             config = _validate_config(path)
             source = _read(path)
-            result = check_source(source, pure_modules=config.python.pure, variables=config.vars)
+            result = check_source(
+                source,
+                pure_modules=config.python.pure,
+                variables=config.vars,
+                mcp_servers=tuple(config.mcp),
+            )
             checked.append((source, result.diagnostics))
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -314,9 +327,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     audit = AuditLog(_audit_path(args, path, config), content=args.audit_content)
     progress = Progress(sys.stderr) if args.verbose else None
+    base = config.root if config.root is not None else path.parent
     services = Services(
         progress=progress,
         externs=PythonExterns(paths),
+        mcp=MCPServers(config.mcp, base),
         approvals=_approvals(args.approvals),
         audit=audit,
         pure=pure,
@@ -454,6 +469,7 @@ def _test_services(path: Path, config: Config) -> Callable[[], Services]:
             pure=pure(),
             llm_max_retries=config.llm.max_retries,
             project=_project_values(path, config, []),
+            mcp_servers=tuple(config.mcp),
         )
 
     return make
@@ -509,6 +525,37 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         print(f"error: the page for {args.code.upper()} is not installed", file=sys.stderr)
         return EXIT_FAILURE
     sys.stdout.write(text)
+    return EXIT_OK
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    if getattr(args, "mcp_command", None) != "inspect":
+        sys.stderr.write(args.mcp_help())
+        return EXIT_USAGE
+    config_path = find_config(Path.cwd())
+    if config_path is None:
+        print(f"error: no {CONFIG_FILE} found", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        config = load_config(config_path)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    server = args.server
+    if server not in config.mcp:
+        known = f"; it configures: {', '.join(sorted(config.mcp))}" if config.mcp else ""
+        print(f"error: {CONFIG_FILE} has no [mcp.{server}]{known}", file=sys.stderr)
+        return EXIT_USAGE
+    servers = MCPServers(config.mcp, config_path.parent)
+    try:
+        tools = servers.tools(server)
+    except Fault as fault:
+        # The message can quote the server's own text: escape it for the terminal.
+        print(f"error: {escape(fault.message, keep='')}", file=sys.stderr)
+        return EXIT_FAILURE
+    finally:
+        servers.close()
+    sys.stdout.write(draft(server, tools))
     return EXIT_OK
 
 
@@ -634,6 +681,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     explain_cmd.add_argument("code", help="an error code (S001) or a shipped definition (std.http)")
     explain_cmd.set_defaults(handler=_cmd_explain)
+
+    mcp_cmd = commands.add_parser(
+        "mcp",
+        help="work with the MCP servers of portun.toml",
+        description="Work with the MCP servers configured under [mcp] in portun.toml.",
+    )
+    mcp_commands = mcp_cmd.add_subparsers(dest="mcp_command", metavar="<command>")
+    inspect_cmd = mcp_commands.add_parser(
+        "inspect",
+        help="print a draft of declarations for a server's tools",
+        description=(
+            "Start a server, read its tools and print an `extern mcp` block for them. The "
+            "draft says nothing about what a tool does, so it fails the check until you decide "
+            "for each tool: `@read_only` or `@sink(...)`. Descriptions are left out."
+        ),
+    )
+    inspect_cmd.add_argument("server", help="the name of a server: [mcp.<name>] in portun.toml")
+    mcp_cmd.set_defaults(handler=_cmd_mcp, mcp_help=mcp_cmd.format_help)
 
     lsp_cmd = commands.add_parser(
         "lsp",

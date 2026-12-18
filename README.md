@@ -245,6 +245,9 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
 
 - [**Guide for language models**](docs/llm-guide.md): the whole language in one file of under
   500 lines. Give it to a coding agent and it can write Portun and fix its own errors.
+- [**MCP tools**](docs/mcp.md): declare the tools of an MCP server (stdio) and call them from
+  a program, with the same checks as any call. The model never sees them; the server's
+  descriptions and hints decide nothing. Example: [`examples/mcp_agent`](examples/mcp_agent).
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).
 - [VS Code extension](editors/vscode)
@@ -270,8 +273,8 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
 > a Python-like language that makes prompt-injection safety a property the compiler checks.
 > Unlike prompt-based guardrails, its checks are deterministic; they rely on the declarations
 > of the tools being right. Unlike middleware for one framework, it needs no framework: it
-> calls Python libraries, calls models through the Anthropic or OpenAI API, and catches
-> problems in the editor, before the agent ever runs.
+> calls Python libraries and the tools of MCP servers, calls models through the Anthropic or
+> OpenAI API, and catches problems in the editor, before the agent ever runs.
 
 Portun builds on research such as CaMeL and FIDES; [`docs/why.md`](docs/why.md) explains how it
 relates to them and why it is a language rather than a library.
@@ -322,8 +325,8 @@ After v0.1 (placeholder, subject to change):
   ([ADR-0084](docs/DECISIONS.md)) and no code.
 - **Benchmarks:** measure security and utility on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
   and publish the numbers next to CaMeL and FIDES.
-- Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, and
-  an MCP gateway.
+- Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, MCP
+  servers over HTTP, and an MCP gateway.
 
 ## Development
 

@@ -8,7 +8,10 @@ A ```portun block may be followed by one of:
   program must still pass the checker.
 
 A ```portun block with none of these after it must pass the checker; the pure modules of the
-nearest ```toml block before it in the same file are declared too.
+nearest ```toml block before it in the same file are declared too. The MCP servers of that
+block are the servers the checker knows (``E219``); before any ```toml block, it knows none
+and checks no server name. No MCP server is ever started: a tool answers only in a ``test``
+block, from ``extern.script``.
 
 Other blocks: ```toml is a valid ``portun.toml``; ```json parses (``, ...`` marks an elided
 excerpt); ```python in the README is an excerpt of an example program (GitHub cannot
@@ -40,6 +43,7 @@ from portun.driver import check_source, run_source
 from portun.runtime.approval import DenyAll
 from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import ProjectValues, Services
+from portun.runtime.mcp import NoMCP
 from portun.runtime.python_bridge import PureModules, PythonExterns
 from portun.source import Source
 from portun.testrunner import run_tests, services_for_tests
@@ -58,17 +62,21 @@ FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
 TEST_BLOCK = re.compile(r'^test "', re.MULTILINE)
 
 
-def run_example(program: str, variables: str = "{}") -> tuple[str, str]:
+def run_example(program: str, variables: str = "{}", servers: str = "null") -> tuple[str, str]:
     """``("output", text)`` for a program that ran without errors, else ``("error", text)``.
 
-    ``variables`` is the ``[vars]`` table of the ``toml`` block before the program, as JSON."""
+    ``variables`` is the ``[vars]`` table of the ``toml`` block before the program, as JSON;
+    ``servers`` the names of its ``[mcp]`` servers (``null``: no ``toml`` block yet)."""
     source = Source(program, path="example.portun")
     externs, pure = PythonExterns([]), PureModules(PURE, [])
     project = ProjectValues(json.loads(variables), "/home/ada/agent")
+    mcp_servers = json.loads(servers)
     if TEST_BLOCK.search(program):
         run = run_tests(
             source,
-            make_services=lambda: services_for_tests(externs=externs, pure=pure, project=project),
+            make_services=lambda: services_for_tests(
+                externs=externs, pure=pure, project=project, mcp_servers=mcp_servers
+            ),
         )
         if run.check.errors:
             return "error", render_all(run.check.diagnostics, source)
@@ -78,7 +86,12 @@ def run_example(program: str, variables: str = "{}") -> tuple[str, str]:
         return "output", "".join(outcome.output for outcome in run.outcomes)
     out = io.StringIO()
     services = Services(
-        externs=externs, pure=pure, approvals=DenyAll(), audit=MemoryAudit(), project=project
+        externs=externs,
+        mcp=NoMCP(mcp_servers),
+        pure=pure,
+        approvals=DenyAll(),
+        audit=MemoryAudit(),
+        project=project,
     )
     result = run_source(source, stdout=out, services=services)
     if result.diagnostics:
@@ -87,34 +100,39 @@ def run_example(program: str, variables: str = "{}") -> tuple[str, str]:
     return "output", out.getvalue()
 
 
-def blocks() -> list[tuple[str, str, str, str, str, str, str]]:
-    """``(where, kind, body, next kind, next body, pure modules, [vars] as JSON)`` for every
-    fenced block. A ``toml`` block is the configuration of the programs after it."""
+def blocks() -> list[tuple[str, str, str, str, str, str, str, str]]:
+    """``(where, kind, body, next kind, next body, pure modules, [vars] as JSON, [mcp] server
+    names as JSON)`` for every fenced block. A ``toml`` block is the configuration of the
+    programs after it."""
     found = []
     for doc in DOC_FILES:
         text = doc.read_bytes().decode("utf-8")
         fences = list(FENCE.finditer(text))
-        pure, variables = "", "{}"
+        pure, variables, servers = "", "{}", "null"
         for i, block in enumerate(fences):
             kind, body = block.groups()
             if kind == "toml":
-                pure = ",".join(tomllib.loads(body).get("python", {}).get("pure", []))
-                variables = json.dumps(tomllib.loads(body).get("vars", {}), default=str)
+                config = tomllib.loads(body)
+                pure = ",".join(config.get("python", {}).get("pure", []))
+                variables = json.dumps(config.get("vars", {}), default=str)
+                servers = json.dumps(sorted(config.get("mcp", {})))
             following = fences[i + 1].groups() if i + 1 < len(fences) else ("", "")
             line = text.count("\n", 0, block.start()) + 1
             where = f"{doc.relative_to(ROOT).as_posix()}:{line}"
-            found.append((where, kind, body, *following, pure, variables))
+            found.append((where, kind, body, *following, pure, variables, servers))
     return found
 
 
 BLOCKS = blocks()
 RESULTS = ("output", "error", "text")
 EXAMPLES = [
-    (w, body, nk, nb, v) for w, k, body, nk, nb, _, v in BLOCKS if k == "portun" and nk in RESULTS
+    (w, body, nk, nb, v, s)
+    for w, k, body, nk, nb, _, v, s in BLOCKS
+    if k == "portun" and nk in RESULTS
 ]
 CHECKED = [
-    (w, body, pure, v)
-    for w, k, body, nk, _, pure, v in BLOCKS
+    (w, body, pure, v, s)
+    for w, k, body, nk, _, pure, v, s in BLOCKS
     if k == "portun" and nk not in RESULTS
 ]
 
@@ -128,29 +146,37 @@ def test_docs_have_examples():
 
 
 @pytest.mark.parametrize(
-    ("where", "program", "kind", "expected", "variables"), EXAMPLES, ids=[e[0] for e in EXAMPLES]
+    ("where", "program", "kind", "expected", "variables", "servers"),
+    EXAMPLES,
+    ids=[e[0] for e in EXAMPLES],
 )
-def test_doc_example(where: str, program: str, kind: str, expected: str, variables: str):
+def test_doc_example(
+    where: str, program: str, kind: str, expected: str, variables: str, servers: str
+):
     if kind == "text":
         check = check_source(
             Source(program, path="example.portun"),
             pure_modules=PURE,
             variables=json.loads(variables),
+            mcp_servers=json.loads(servers),
         )
         assert check.errors == []
         return
-    assert run_example(program, variables) == (kind, expected)
+    assert run_example(program, variables, servers) == (kind, expected)
 
 
 @pytest.mark.parametrize(
-    ("where", "program", "pure", "variables"), CHECKED, ids=[c[0] for c in CHECKED]
+    ("where", "program", "pure", "variables", "servers"), CHECKED, ids=[c[0] for c in CHECKED]
 )
-def test_doc_program_passes_the_checker(where: str, program: str, pure: str, variables: str):
+def test_doc_program_passes_the_checker(
+    where: str, program: str, pure: str, variables: str, servers: str
+):
     declared = PURE + tuple(name for name in pure.split(",") if name)
     check = check_source(
         Source(program, path="example.portun"),
         pure_modules=declared,
         variables=json.loads(variables),
+        mcp_servers=json.loads(servers),
     )
     assert check.errors == []
 

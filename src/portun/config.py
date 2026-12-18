@@ -25,6 +25,11 @@ _VALUE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 VALUE_TYPES = "a string, a number, true or false, or a list of those"
 """What a value of ``[vars]`` may be (ADR-0083)."""
 _MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
+SERVER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
+"""The name of an MCP server: ``[mcp.<name>]`` and ``extern mcp "<name>"`` (ADR-0085)."""
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+MCP_KEYS = ("command", "args", "env", "timeout")
+MCP_TIMEOUT_LIMIT = 600
 
 
 class ConfigError(Exception):
@@ -63,6 +68,21 @@ class AuditConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class MCPServerConfig:
+    """``[mcp.<name>]``: how to start one MCP server over stdio (ADR-0085).
+
+    ``env`` holds names of environment variables, never values: a key stays in the
+    environment and reaches only the server that names it, and nothing here is written to
+    the audit log."""
+
+    command: str
+    args: tuple[str, ...] = ()
+    env: tuple[str, ...] = ()
+    timeout: int = 60
+    """Seconds to wait for one answer of the server."""
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     path: Path | None = None
     project: ProjectConfig = field(default_factory=ProjectConfig)
@@ -72,6 +92,8 @@ class Config:
     vars: dict[str, Any] = field(default_factory=dict)
     """``[vars]``: the values a program reads with ``vars.get("name")`` (ADR-0083). The
     developer writes them, so they are trusted; the program cannot change them."""
+    mcp: dict[str, MCPServerConfig] = field(default_factory=dict)
+    """``[mcp.<name>]``: the MCP servers whose tools ``extern mcp`` blocks declare."""
 
     @property
     def root(self) -> Path | None:
@@ -102,8 +124,8 @@ class _Reader:
         except (OSError, UnicodeDecodeError) as exc:
             raise self.error(f"cannot read the file: {exc}") from None
         for key, value in data.items():
-            if key == "vars":
-                continue  # its keys are the program's own names: see `values`
+            if key in ("vars", "mcp"):
+                continue  # their keys are names the developer chose: see `values`, `servers`
             if key not in _KEYS:
                 if not isinstance(value, dict):
                     raise self.error(
@@ -138,7 +160,60 @@ class _Reader:
             ),
             audit=AuditConfig(log=self.optional_string(audit, "audit", "log")),
             vars=self.values(data.get("vars", {})),
+            mcp=self.servers(data.get("mcp", {})),
         )
+
+    def servers(self, table: Any) -> dict[str, MCPServerConfig]:
+        """``[mcp.<name>]`` sections (ADR-0085). ``env`` names variables; a value written
+        there is refused without being repeated, since it is likely a key pasted by mistake
+        and an error message ends up in terminals and CI logs."""
+        if not isinstance(table, dict):
+            raise self.error("[mcp] must be a table of servers, such as [mcp.files]")
+        found: dict[str, MCPServerConfig] = {}
+        for name, server in table.items():
+            if not isinstance(server, dict):
+                raise self.error(f"[mcp] {name}: each server is a section, such as [mcp.{name}]")
+            if not SERVER_NAME.fullmatch(name):
+                raise self.error(
+                    f"[mcp] '{name}' is not a valid server name: use letters, digits, '_' and "
+                    "'-', starting with a letter"
+                )
+            section = f"mcp.{name}"
+            for key in server:
+                if key not in MCP_KEYS:
+                    raise self.error(f"unknown key '{key}' in [{section}]")
+            command = self.string(server, section, "command", "")
+            if not command:
+                raise self.error(f"[{section}] needs a command")
+            env = self.strings(server, section, "env", ())
+            for number, item in enumerate(env, start=1):
+                variable, assigned, _ = item.partition("=")
+                if assigned and _ENV_NAME.fullmatch(variable):
+                    raise self.error(
+                        f"[{section}] env holds names of environment variables, not values: "
+                        f"write {variable} and set it in the environment"
+                    )
+                if not _ENV_NAME.fullmatch(item):
+                    raise self.error(
+                        f"[{section}] env: item {number} is not the name of an environment variable"
+                    )
+            found[name] = MCPServerConfig(
+                command=command,
+                args=self.strings(server, section, "args", ()),
+                env=env,
+                timeout=self.timeout(server, section),
+            )
+        return found
+
+    def timeout(self, table: dict[str, Any], section: str) -> int:
+        value = table.get("timeout", 60)
+        valid = isinstance(value, int) and not isinstance(value, bool)
+        if not valid or not 1 <= value <= MCP_TIMEOUT_LIMIT:
+            raise self.error(
+                f"[{section}] timeout must be a whole number of seconds from 1 to "
+                f"{MCP_TIMEOUT_LIMIT}"
+            )
+        return value
 
     def values(self, table: Any) -> dict[str, Any]:
         """``[vars]``: plain values only, so that what a program reads is exactly what a

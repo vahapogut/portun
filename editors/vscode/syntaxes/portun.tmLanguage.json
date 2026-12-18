@@ -31,7 +31,7 @@
       }
     },
     "extern-header": {
-      "match": "^(extern)\\s+(python)\\b",
+      "match": "^(extern)\\s+(python|mcp)\\b",
       "captures": {
         "1": { "name": "storage.type.extern.portun" },
         "2": { "name": "support.type.language.portun" }
@@ -52,7 +52,7 @@
       }
     },
     "decorator": {
-      "begin": "^\\s*(@)(source|sink)\\b",
+      "begin": "^\\s*(@)(source|sink|read_only|tool)\\b",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.decorator.portun" },
         "2": { "name": "entity.name.function.decorator.portun" }
@@ -65,7 +65,7 @@
         },
         {
           "name": "variable.parameter.decorator.portun",
-          "match": "\\b(allow_untrusted_control)\\b"
+          "match": "\\b(allow_untrusted_control|require_approval)\\b"
         },
         { "include": "#expression" }
       ]

@@ -2103,3 +2103,114 @@ never made here: they go to the maintainers first.
   scenario of its own; the audit log holds request, attempts and verdicts.
 - **Depends on:** `use` (ADR-0077), result labels (ADR-0072), known standard library
   effects (ADR-0075) and `[vars]` (ADR-0083).
+
+## ADR-0085: The tools of an MCP server are extern functions
+
+- **Status:** accepted.
+- **Context:** Many tools that agents use are offered by MCP servers. A Portun program could
+  reach one only through a Python function written for it. MCP adds two risks of its own:
+  the server describes its own tools (names, descriptions, input schemas, hints such as
+  `readOnlyHint`), and a description is a known place to hide instructions for a model; and
+  the list of tools can change while a client runs.
+- **Decision:**
+  1. **A tool is an extern function.** `extern mcp "<server>":` declares tools as
+     `extern python` declares Python functions: the same `@source` and `@sink`, the same
+     parameter types (`dest[...]`, `trusted[...]`, `private[...]`), and the same checker and
+     runtime rules. A model never sees an MCP tool and cannot call one: model calls still
+     have no tools (I4). Only the program calls a tool, with arguments that I1 to I3 have
+     checked.
+  2. **Servers are configured in `portun.toml`.** `[mcp.<server>]` has `command` (required),
+     `args` (a list of strings), `env` (a list of names of environment variables that the
+     server gets from Portun's environment) and `timeout` (seconds for one answer, 1 to 600,
+     default 60). The file holds names, never values: a key stays in the environment, and
+     reaches only the server that names it. Besides those, the server gets only the
+     variables a process needs to start (on Windows `APPDATA`, `HOMEDRIVE`, `HOMEPATH`,
+     `LOCALAPPDATA`, `PATH`, `PATHEXT`, `PROCESSOR_ARCHITECTURE`, `SYSTEMDRIVE`,
+     `SYSTEMROOT`, `TEMP`, `USERNAME`, `USERPROFILE`; elsewhere `HOME`, `LOGNAME`, `PATH`,
+     `SHELL`, `TERM`, `USER`). It starts in the folder of `portun.toml`. A command with a
+     folder in it is relative to that folder; a bare name is looked up in the absolute
+     folders of the server's `PATH` only. Never in the current folder: on Windows,
+     `shutil.which` and `CreateProcess` look there first, so a `python.exe` left in the
+     folder where Portun was started would run as the server. The command, its
+     arguments and the environment are never written to the audit log. This version
+     speaks to a server over stdio only; HTTP comes later.
+  3. **Every tool says its effect.** A tool has `@sink(<kind>, ...)` or `@read_only`,
+     exactly one (`E218`, a new code). There is no default in either direction.
+     `@read_only` claims that the tool changes nothing and sends its arguments nowhere but
+     to the server; a tool that passes them on (a web search) is a sink, `public` if anyone
+     may see them. `@read_only` and `@tool` exist only in an `extern mcp` block (`E212`
+     elsewhere).
+  4. **A result is untrusted.** A tool that returns a value writes both words of its
+     `@source` (`E216`, ADR-0072), and the first one is `untrusted`: what a server returns
+     comes from outside the program, like what is read back from a file or a command
+     (ADR-0071), so `trusted` is `E212` in an `extern mcp` block. `public` or `private`
+     stays the developer's claim.
+  5. **Names.** The function name is the tool's name. `@tool("name")` gives the tool's
+     name when it is not a Portun name (`get-weather`) or when two servers have a tool of
+     the same name. A tool name is 1 to 128 of `A-Z a-z 0-9 _ . -`.
+  6. **The server must be configured.** A server that a block names and `[mcp]` does not
+     have is `E219` (a new code) wherever the checker knows the configuration:
+     `portun check`, `run`, `test` and the language server.
+  7. **Compared before the first statement.** As for Python functions (`S018`, ADR-0074),
+     `portun run` starts every server that has declared tools, reads its tool list and
+     compares each declared tool before any statement runs (`S020`, a new code): the tool
+     exists; every declared parameter is a property of its input schema; every required
+     property is declared; the types agree (`str` and `string`, `int` and `integer`,
+     `float` and `number`, `bool` and `boolean`, `list` and `array` with their items when
+     both say, `dict` or a record and `object`); a declared result other than `str` agrees
+     with the tool's output schema when it has one. One mismatch, and nothing runs. A
+     server that cannot be started or answered stops the run in the same place (`R320`, a
+     new code).
+  8. **What a server says is data.** Descriptions, titles, annotations (`readOnlyHint`,
+     `destructiveHint`, ...), the `instructions` and `serverInfo` of its first answer:
+     none of it goes to a model, sets a label or relaxes a rule. The input and output
+     schemas are only compared, and a mismatch can only stop the program.
+  9. **The list can change.** Before every call, the server's list is read again. A
+     declared tool whose definition changed (input or output schema, or gone) is not
+     called: `S020` at that call, logged as blocked. Not only after a
+     `notifications/tools/list_changed`: that notification can arrive after the next call
+     has been sent, and a server may change a tool without sending one. New tools are
+     ignored: a tool that no block declares cannot be called (`E211`).
+  10. **Results are checked.** Only text content is accepted in this version; an image, a
+      resource or anything else is `R320`. A declared `str` is the text parts joined by
+      line breaks. Any other declared type is read from `structuredContent` when the
+      result has it, else from the one text part as JSON, and checked like a Python result
+      (`R301`, `R303`); a field that a record does not declare is dropped and never reaches
+      the program. A message longer than 4 MiB, `isError`, a JSON-RPC error, a server that
+      exits and an answer that does not come within `timeout` are `R320`. The server's own
+      text in that message is escaped and cut short. A request from the server that the
+      client did not offer (sampling, roots, elicitation) is refused with `-32601`; Portun
+      offers no capability.
+  11. **Every call is logged.** Before a tool runs, the audit log gets an entry: `sink`
+      (with `approval` before it when the sink asks for one) for a sink, `read` for a
+      read-only tool, both with `server` and `tool`, and values in full or as previews by
+      ADR-0076. A call refused by a rule is logged as `blocked`. When a server's tools have
+      been compared, one `mcp` entry names the server, the protocol version and the tools.
+  12. **Protocol.** MCP `2025-06-18` over stdio: JSON-RPC 2.0, one message per line. A
+      server that answers with `2025-03-26` or `2024-11-05` is accepted; any other version
+      is refused (`R320`). The client is written with the standard library: no extra.
+  13. **Drafts.** `portun mcp inspect <server>` prints an `extern mcp` block for the
+      server's tools: names, parameter types, `@source(untrusted, private)` on every
+      result, and no effect, so that the draft fails `E218` until a person decides each
+      one. Descriptions are left out: one can address whoever reads the draft, a person or
+      a coding agent. A tool whose name or types cannot be written is counted as skipped,
+      without its name.
+  14. **Tests.** `extern.script` answers for an MCP tool as for a Python function
+      (ADR-0080); `portun test` never starts a server, and an MCP call without a script is
+      `R313`.
+- **Alternatives not taken:** Handing MCP tools to the model, as tool-calling agents do,
+  is what Portun exists to avoid. Believing `readOnlyHint` would let the server decide
+  which checks its own tools get. The MCP SDK as a dependency brings an async runtime and a
+  validation library for what a small stdio client does. Values in `env` would put keys in
+  a file that is reviewed and committed. Building declarations from the tool list at run
+  time would make the server the author of its own labels.
+- **Limits.** The server is trusted code, like a Python module: it runs on the machine with
+  the user's rights, and a server that lies in its tool list, or does something other than
+  what its tool says with the arguments, is not caught. The comparison catches mistakes
+  and changes, not a server that lies consistently. `@read_only` is a claim, as `@source`
+  is. A program that sends private data to a read-only tool sends it to the server process.
+- **Consequences.** New codes `E218`, `E219`, `S020` and `R320`. No invariant changes: I1 to
+  I3 are checked on the same labels for an MCP tool as for a Python function; I4 holds,
+  since no model gets a tool and a server cannot ask Portun's model for anything; I5 is
+  untouched; `S020` is a security error (I7); the checker and the runtime agree on the same
+  declarations (I8); `portun run` checks first (I9).

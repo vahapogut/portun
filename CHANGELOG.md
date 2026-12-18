@@ -6,6 +6,21 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MCP tools (ADR-0085, `docs/mcp.md`): an `extern mcp "<server>":` block declares the tools of
+  an MCP server configured as `[mcp.<server>]` in `portun.toml` (stdio, protocol 2025-06-18;
+  `command`, `args`, `env` names, `timeout`). Every tool is `@read_only` or a sink (`E218`),
+  its result is `untrusted`, and `@tool("...")` names a tool whose name is not a function
+  name. Before the first statement the declared tools are compared with the server's list,
+  and before every call again (`S020`); server failures are `R320`; an unknown server is
+  `E219`. A model never sees a tool, and the server's descriptions and hints are never used.
+  Calls are in the audit log with the server and the tool. `portun mcp inspect <server>`
+  prints a draft of the declarations that fails the check until each tool says what it does.
+  `extern.script` answers for MCP tools in tests; `portun test` never starts a server. The
+  client uses only the standard library. Example: `examples/mcp_agent`. The VS Code grammar
+  highlights `extern mcp`, `@read_only` and `@tool`.
+
 ### Documentation
 
 - Portun is described as Python-like, not Python-compatible: it reads like Python and calls

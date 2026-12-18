@@ -109,6 +109,14 @@ def test_every_keyword_is_highlighted():
     assert {"record", "extern", "test"} <= words("keyword") | words("test-block")
 
 
+def test_mcp_blocks_and_their_decorators_are_highlighted():
+    rules = GRAMMAR["repository"]
+    assert re.match(rules["extern-header"]["match"], 'extern mcp "files":')
+    assert re.match(rules["extern-header"]["match"], 'extern python "json":')
+    for line in ("    @read_only", '    @tool("get-order")', "    @source(untrusted, private)"):
+        assert re.match(rules["decorator"]["begin"], line)
+
+
 def test_builtins_and_namespaces_are_highlighted():
     assert words("builtin") >= BUILTIN_FUNCTIONS
     assert set(NAMESPACE_FUNCTIONS["llm"]) <= words("llm")

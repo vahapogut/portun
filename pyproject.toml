@@ -99,6 +99,7 @@ include = [
   "/docs/friction-log.md",
   "/docs/llm-guide.md",
   "/docs/llm.md",
+  "/docs/mcp.md",
   "/docs/python-bridge.md",
   "/docs/real-trial.md",
   "/docs/real-trial/round2-attacks.md",

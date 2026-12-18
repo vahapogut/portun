@@ -409,8 +409,8 @@ def labelled_conflicts(
         return []
     found: list[Diagnostic] = []
     for stmt in module.body:
-        if not isinstance(stmt, A.ExternBlock):
-            continue
+        if not isinstance(stmt, A.ExternBlock) or stmt.kind != "python":
+            continue  # an MCP tool is no Python object a pure module could reach
         decorators = {d.name for function in stmt.functions for d in function.decorators}
         declared = " and ".join(f"{kind}s" for kind in ("source", "sink") if kind in decorators)
         reached = _reached_as_pure(stmt.module, pure_modules)
