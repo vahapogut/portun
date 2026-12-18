@@ -66,8 +66,10 @@ portun run main.portun --llm-fixture ../demo-answers.json --set ticket=T-1002
 ```
 
 The declarations do not change with the transport; where the arguments go does. Here the
-server is another program on this machine. With a url on another host (`https://` is then
-required), every argument of every call goes to whoever runs that server: a tool whose
+server is another program on this machine, and so is anything else that listens on its port:
+a loopback url is for a machine that runs no program you do not trust. The server refuses to
+start on a port that another program already uses. With a url on another host (`https://` is
+then required), every argument of every call goes to whoever runs that server: a tool whose
 arguments travel on is a sink, and a `@read_only` tool takes private data only in a
 `private[T]` parameter. The audit log names the server's origin, `http://127.0.0.1:8765`,
 and never the key.

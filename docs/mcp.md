@@ -205,7 +205,11 @@ command and are refused next to a `url`. The rules of the address:
 
 - **`https://` is required.** `http://` is accepted only for `127.0.0.1`, `::1` and
   `localhost`, so plain text never leaves the machine; `localhost` is only ever connected at
-  the loopback addresses it resolves to.
+  the loopback addresses it resolves to. A loopback address does not say which program
+  answers: any program on the machine that listens on that port takes the server's place and
+  receives the key and every argument, and on Windows it can do so even on a port that is in
+  use, unless the server binds it exclusively. Use a loopback url only on a machine that runs
+  no program you do not trust.
 - **No user name or password** in the address (`https://user:pass@...`): the section is
   refused, and the message does not repeat them. Give a key with `bearer_env`.
 - **A query** (`?key=...`) is allowed, with a warning from `check`, `run`, `test` and

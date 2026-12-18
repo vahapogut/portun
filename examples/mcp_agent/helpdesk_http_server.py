@@ -5,7 +5,8 @@ Start it from this folder, in a terminal of its own:
     python helpdesk_http_server.py              # http://127.0.0.1:8765/mcp
     python helpdesk_http_server.py --port 0     # any free port; the address is printed
 
-It listens on 127.0.0.1 only and uses only the Python standard library. When HELPDESK_TOKEN
+It listens on 127.0.0.1 only and uses only the Python standard library. If another program
+already listens on the port, it stops with an error instead of sharing the port. When HELPDESK_TOKEN
 is set in its environment, every request must carry `Authorization: Bearer <that value>`:
 Portun sends it because over_http/portun.toml says `bearer_env = "HELPDESK_TOKEN"`. The
 tools are those of helpdesk_server.py, and a sent reply is written to outbox.jsonl here.
@@ -18,9 +19,12 @@ method of the body. A client finds the server with `server/discover`.
 from __future__ import annotations
 
 import argparse
+import errno
 import hmac
 import json
 import os
+import socket
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -113,11 +117,42 @@ class Helpdesk(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class Server(ThreadingHTTPServer):
+    """The HTTP server, which never shares its port.
+
+    On Windows, SO_REUSEADDR (which the standard library's HTTP server sets) lets a second
+    socket listen on a port that is in use, and a connection then reaches either of them: a
+    program started second could answer in place of this server and receive the key. There
+    the port is bound with SO_EXCLUSIVEADDRUSE instead, so binding a port in use fails. On
+    other systems SO_REUSEADDR only lets a server restart while old connections close, and it
+    is kept."""
+
+    if sys.platform == "win32":
+        allow_reuse_address = False
+
+        def server_bind(self) -> None:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+
+IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
+if sys.platform == "win32":
+    IN_USE.add(errno.WSAEACCES)  # a port bound exclusively by another program, or reserved
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8765)
     port = parser.parse_args().port
-    server = ThreadingHTTPServer(("127.0.0.1", port), Helpdesk)
+    try:
+        server = Server(("127.0.0.1", port), Helpdesk)
+    except OSError as error:
+        if error.errno not in IN_USE:
+            raise
+        sys.exit(
+            f"error: port {port} of 127.0.0.1 is in use by another program; stop it, or start "
+            "this server on a free port with --port"
+        )
     print(f"listening on http://127.0.0.1:{server.server_address[1]}/mcp", flush=True)
     try:
         server.serve_forever()

@@ -243,6 +243,11 @@ everything above about what it *says* holds for it too. What changes:
   output, and a copy of it in the server's text is replaced with `[redacted]`. The server
   itself can use the key as it likes: give it one with no more rights than the program
   needs.
+- **A loopback url** (`http://127.0.0.1:...`) proves nothing about the program that answers.
+  Any program on the same machine that listens on that port, before the server starts or, on
+  Windows, beside it when the server does not bind the port exclusively, receives the key and
+  every argument. A loopback server is for a machine that runs no untrusted program; the
+  example's server binds its port exclusively on Windows and refuses a port that is in use.
 - **The address** comes only from `portun.toml`, never from a program value, `[vars]` or
   `run --set`, so injected text cannot point a program at another server. The audit log and
   error messages name only its origin.

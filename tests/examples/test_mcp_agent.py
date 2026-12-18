@@ -192,3 +192,71 @@ def test_a_wrong_key_is_refused_by_the_example_server(served, capsys, monkeypatc
     assert "HTTP 401 Unauthorized" in err
     assert "not-the-key" not in err
     assert outbox(copy) == []
+
+
+def start_server(folder: Path, port: int = 0):
+    """The example's HTTP server, started from ``folder``; its first line is its address."""
+    import subprocess
+
+    return subprocess.Popen(
+        [sys.executable, "helpdesk_http_server.py", "--port", str(port)],
+        cwd=folder,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def test_the_example_server_stops_when_its_port_is_taken(copy):
+    """A second server on the port of the first must not start: on Windows, SO_REUSEADDR would
+    let it listen beside the first, and requests would reach whichever socket Windows picks.
+    Portun would then send the key to a program that is not the one the user started."""
+    import subprocess
+
+    first = start_server(copy)
+    try:
+        line = first.stdout.readline() if first.stdout else ""
+        port = int(line.strip().removeprefix("listening on http://127.0.0.1:").split("/")[0])
+        second = subprocess.run(
+            [sys.executable, "helpdesk_http_server.py", "--port", str(port)],
+            cwd=copy,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert second.returncode == 1
+        assert second.stdout == ""
+        assert second.stderr == (
+            f"error: port {port} of 127.0.0.1 is in use by another program; stop it, or start "
+            "this server on a free port with --port\n"
+        )
+        assert first.poll() is None
+    finally:
+        first.terminate()
+        first.wait(timeout=10)
+        for stream in (first.stdout, first.stderr):
+            if stream:
+                stream.close()
+
+
+def test_the_example_server_binds_its_port_exclusively_on_windows(monkeypatch):
+    import importlib.util
+    import socket
+
+    monkeypatch.syspath_prepend(str(EXAMPLE))
+    spec = importlib.util.spec_from_file_location(
+        "helpdesk_http_server", EXAMPLE / "helpdesk_http_server.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    windows = sys.platform == "win32"
+    assert bool(module.Server.allow_reuse_address) is not windows
+    server = module.Server(("127.0.0.1", 0), module.Helpdesk)
+    try:
+        if windows:
+            option = socket.SO_EXCLUSIVEADDRUSE  # type: ignore[attr-defined]
+            assert server.socket.getsockopt(socket.SOL_SOCKET, option) != 0
+    finally:
+        server.server_close()
