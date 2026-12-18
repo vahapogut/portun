@@ -6,6 +6,12 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+MCP servers over Streamable HTTP: a program calls the tools of a server at a url with the
+same declarations and checks as a server started on this machine. Nothing was removed or
+renamed; stdio servers work as in 0.4.0.
+
 ### Added
 
 - MCP servers over Streamable HTTP (ADR-0087, `docs/mcp.md`): `[mcp.<server>]` takes `url`
@@ -16,13 +22,23 @@ All notable changes to Portun are listed here. The format follows
   password in the url is refused and a query is a warning. TLS is always verified, redirects
   are never followed, no cookie is kept, proxies are used only through `CONNECT`, and one
   deadline bounds each request. The key reaches only the configured origin and is written
-  nowhere; a copy of it in what the server sends is `[redacted]`. A server's requests for
-  input (sampling, elicitation, roots, `InputRequiredResult`) stop the run (`R320`), and a
-  tool that puts a parameter in an HTTP header (`x-mcp-header`) is not called (`S020`). The
-  audit entry of a remote server adds its origin, never its path or key. `portun mcp
-  inspect` reaches HTTP servers and names the origin and the protocol in its draft, and
-  prints the help of a failure. The client uses only the standard library. Example:
-  `examples/mcp_agent/over_http`. No OAuth flow in this version.
+  nowhere; a copy of it in what the server sends is `[redacted]`, so a key or a session id
+  shorter than 8 characters, which could not be hidden, is refused (`R320`). A server's
+  requests for input (sampling, elicitation, roots, `InputRequiredResult`) stop the run
+  (`R320`), and a tool that puts a parameter in an HTTP header (`x-mcp-header`) is not called
+  (`S020`). The audit entry of a remote server adds its origin, never its path or key.
+  `portun mcp inspect` reaches HTTP servers and names the origin and the protocol in its
+  draft. The client uses only the standard library. Example: `examples/mcp_agent/over_http`.
+  No OAuth flow in this version. The threat model treats a server at a url as a third party
+  that receives every argument of every call.
+
+### Changed
+
+- `portun mcp inspect` drafts a parameter whose schema is exactly a string or a list of
+  strings (`anyOf` or `oneOf`) as `str`, with a comment that names it; Portun sends it one
+  string. Other unions are still left out and counted. It also prints the help lines of a
+  failure, for stdio servers too.
+- The VS Code extension is 0.5.0, to match the package.
 
 ## [0.4.0] - 2026-12-18
 
@@ -639,7 +655,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/vahapogut/portun/releases/tag/v0.5.0
 [0.4.0]: https://github.com/vahapogut/portun/releases/tag/v0.4.0
 [0.3.0]: https://github.com/vahapogut/portun/releases/tag/v0.3.0
 [0.2.1]: https://github.com/vahapogut/portun/releases/tag/v0.2.1

@@ -38,10 +38,11 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.4.0.** A static checker, a runtime that enforces the same rules again,
-> an audit log, a Python bridge, MCP tools (stdio), LLM calls (Anthropic, OpenAI, or a fake
-> provider for tests), `portun test`, a language server and a VS Code extension are in place. A review found
-> serious problems within a day of the first release, and a later trial found one more;
+> **Status: alpha, v0.5.0.** A static checker, a runtime that enforces the same rules again,
+> an audit log, a Python bridge, MCP tools (stdio and Streamable HTTP), LLM calls (Anthropic,
+> OpenAI, or a fake provider for tests), `portun test`, a language server and a VS Code
+> extension are in place. A review found serious problems within a day of the first
+> release, and a later trial found one more;
 > 0.2.0 fixes them ([Security](#security)). The plan of an agent is code written ahead of time, and there is
 > no formal proof ([limits](#what-portun-is-not)). See the [changelog](CHANGELOG.md) and the
 > [roadmap](#roadmap).
@@ -146,7 +147,8 @@ with `use "defs/crm.portun"`.
 > [changelog](CHANGELOG.md) says how. 0.3.0 adds `use std.markdown` (`defuse`, for notes
 > that a person opens in a Markdown viewer) and a `[vars]` table in `portun.toml`, read
 > with `vars.get("name")`; `vars` is a reserved name from then on. 0.4.0 adds
-> [MCP tools](docs/mcp.md): an `extern mcp` block declares the tools of an MCP server.
+> [MCP tools](docs/mcp.md): an `extern mcp` block declares the tools of an MCP server. 0.5.0
+> reaches MCP servers at a url, over Streamable HTTP, with a bearer key from the environment.
 
 Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
 this page, which `portun check examples/invoice_agent/naive.portun` prints.
@@ -246,8 +248,8 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
 
 - [**Guide for language models**](docs/llm-guide.md): the whole language in one file of under
   500 lines. Give it to a coding agent and it can write Portun and fix its own errors.
-- [**MCP tools**](docs/mcp.md): declare the tools of an MCP server (stdio, or Streamable HTTP
-  on `main`) and call them from a program, with the same checks as any call. The model never sees them; the server's
+- [**MCP tools**](docs/mcp.md): declare the tools of an MCP server (stdio or Streamable HTTP)
+  and call them from a program, with the same checks as any call. The model never sees them; the server's
   descriptions and hints decide nothing. Example: [`examples/mcp_agent`](examples/mcp_agent).
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).

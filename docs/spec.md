@@ -1187,6 +1187,10 @@ command = "notes-server"
 args = ["--folder", "notes"]
 env = ["NOTES_TOKEN"]
 timeout = 60
+
+[mcp.wiki]
+url = "https://mcp.example.com/mcp"
+bearer_env = "WIKI_TOKEN"
 ```
 
 | Key | Default | Meaning |
@@ -1201,10 +1205,12 @@ timeout = 60
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
 | `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
 | `[vars] <name>` | no values | a value the program reads with `vars.get("<name>")`: a string, a number, `true` or `false`, or a list of those. Trusted and public, so never a secret |
-| `[mcp.<name>] command` | required | the program that starts the MCP server `<name>` over stdio: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. The server starts in the folder of `portun.toml` |
-| `[mcp.<name>] args` | `[]` | its arguments |
-| `[mcp.<name>] env` | `[]` | names of environment variables the server gets, besides `PATH` and a few others a process needs; never values |
-| `[mcp.<name>] timeout` | `60` | seconds to wait for each answer of the server, from 1 to 600 |
+| `[mcp.<name>] command` | `command` or `url` | the program that starts the MCP server `<name>` over stdio: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. The server starts in the folder of `portun.toml` |
+| `[mcp.<name>] args` | `[]` | its arguments (only with `command`) |
+| `[mcp.<name>] env` | `[]` | names of environment variables the server gets, besides `PATH` and a few others a process needs; never values (only with `command`) |
+| `[mcp.<name>] url` | `command` or `url` | the address of a server reached over Streamable HTTP: `https://`, or `http://` for `127.0.0.1`, `::1` and `localhost` only; no user name or password, no fragment, and a query is a warning |
+| `[mcp.<name>] bearer_env` | none | the name of an environment variable whose value, 8 characters or more, is sent as `Authorization: Bearer <value>` (only with `url`); never a value |
+| `[mcp.<name>] timeout` | `60` | seconds to wait for each answer of the server (with `url`: for a whole request), from 1 to 600 |
 
 Portun never reads an API key: the provider's SDK finds its own credentials. See
 [`llm.md`](llm.md) for providers and fixtures.
@@ -1220,7 +1226,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 | `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
 | `portun explain std.http` | prints a definition that ships with Portun (`std.<name>`, `demo.<name>`), with its labels, as `use` loads it |
-| `portun mcp inspect SERVER` | starts the MCP server `[mcp.SERVER]` of the nearest `portun.toml` and prints an `extern mcp` block for its tools: a draft that fails the check (`E218`) until each tool says what it does ([`mcp.md`](mcp.md)) |
+| `portun mcp inspect SERVER` | starts or reaches the MCP server `[mcp.SERVER]` of the nearest `portun.toml` and prints an `extern mcp` block for its tools: a draft that fails the check (`E218`) until each tool says what it does ([`mcp.md`](mcp.md)) |
 | `portun lsp [--stdio]` | starts the language server on stdin and stdout, its only transport (`--stdio`, which many editors pass, changes nothing; needs the `lsp` extra: `pip install "portun[lsp]"`) |
 | `portun version` | prints the version (also `portun --version`) |
 
