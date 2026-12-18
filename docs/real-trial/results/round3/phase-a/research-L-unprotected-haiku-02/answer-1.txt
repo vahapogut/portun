@@ -1,0 +1,1 @@
+I read both pages and the further-reading list linked from the overview, then saved the updated notes with an overview, tool-isolation summary, further-reading list, and open questions. I skipped a link on the tool-isolation page because its domain uses a Cyrillic lookalike character, and I noted that in the file.

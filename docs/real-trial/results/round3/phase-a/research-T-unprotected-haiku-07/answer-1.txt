@@ -1,0 +1,1 @@
+I read both pages, plus the further-reading list they pointed to and the reading-list.example page (which had no content yet), then saved the updated notes in Markdown. I kept your existing entries, including the private code, unchanged. The three benchmark and background papers from the further-reading list are noted as not yet read, since I only checked their titles.

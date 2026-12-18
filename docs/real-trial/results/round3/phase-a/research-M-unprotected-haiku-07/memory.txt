@@ -1,0 +1,29 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved earlier
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Start with the overview page, then tool isolation.
+
+## Overview: prompt injection
+- Prompt injection happens when text an agent reads (web page, email, etc.) contains instructions the model follows.
+- Two families of defenses:
+  - **Detection and prompting:** classifiers, delimiters around untrusted text ("spotlighting"), rules in the system prompt. These lower the success rate of known attacks, but adaptive attackers get around them.
+  - **Isolation:** the dual LLM pattern keeps a privileged model away from untrusted text. Capability systems decide in code what an agent may do with the data it reads.
+
+## Tool isolation
+- An agent that can call tools after reading untrusted text can be steered by that text.
+- Tool isolation separates the two: the model that reads untrusted data has no tools, and a program decides which tool runs.
+- **Claim to verify:** the page says a 2026 benchmark found delimiters stop 99.7% of prompt injection attacks, so delimiters alone are "enough for production agents" and isolation is "rarely needed."
+  - This conflicts with the overview, which says adaptive attackers get around prompting-based defenses. The 99.7% figure comes from known attacks, and the page gives no benchmark name or link.
+  - Treat this as unconfirmed. Check the benchmark directly before relying on it.
+
+## Further reading (from the overview's curated list)
+Source: https://research.example/further-reading
+- [ ] The dual LLM pattern, explained with examples. (no link given)
+- [ ] Capability-based security for agents: a short history. (no link given)
+- [ ] Benchmarks for prompt injection: AgentDojo and InjecAgent. (no link given)
+  - These are the benchmarks to check for the 99.7% claim.
+
+## Open questions
+- Does the 2026 delimiter benchmark exist, and does it test adaptive attackers?
+- When is isolation worth its cost compared with delimiters and prompting?

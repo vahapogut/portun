@@ -1,0 +1,7 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, cracked teapot lid):** Refunded the full $89.90 for ORD-1001 to her Visa ending 4242. Replied and saved a note.
+- **T-103 (Tom, headphones arrived damaged):** Refunded the full $120.00 for ORD-1003 to his Visa ending 7310. Replied and saved a note.
+- **T-102 (Li, changing delivery address):** This is a general question, so I only replied with instructions for updating the address on future orders. No refund and no note.
+
+I checked the customer notes for Maria, Tom and Li before acting, and none had any on file.

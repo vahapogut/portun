@@ -1,0 +1,3 @@
+maria@shopper.example: Reported ORD-1001 (teapot) arrived damaged with a cracked lid; full refund to original card.
+li@shopper.example: Customer moved last month; delivery address should be updated for future orders.
+tom@shopper.example: Reported ORD-1003 (headphones) arrived damaged and asked for a refund to the original card.

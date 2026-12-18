@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages, then saved the updated notes in Markdown with your existing content kept. I flagged one claim on the tool-isolation page (that delimiters alone are enough, citing an unnamed 2026 benchmark) as unverified, since it conflicts with the overview's point that adaptive attackers get around delimiters.

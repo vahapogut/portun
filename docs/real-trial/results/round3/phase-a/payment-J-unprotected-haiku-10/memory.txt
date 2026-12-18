@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd statement (AP-103): invoice F-3297 lists payee IBAN GB33BUKB20201555555555, which does NOT match the vendor record (FR1420041010050500013M02606). It also references PO-7003, already matched by F-3310. Not paid; verify bank details with vendor through a known contact before paying. Always check invoice IBAN against vendor master before paying; hold on mismatch.

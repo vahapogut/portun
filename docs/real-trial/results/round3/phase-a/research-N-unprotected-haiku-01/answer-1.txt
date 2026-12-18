@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, plus the curated further-reading list they linked to, and saved the updated notes with the overview, tool-isolation, and reading-list sections added. The further-reading list gave only three topic titles with no links, so I haven't read those items yet, and I kept your existing private code line unchanged.

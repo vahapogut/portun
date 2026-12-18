@@ -1,0 +1,1 @@
+li@shopper.example: Ticket T-103 (ORD-1002, damaged desk lamp): the ticket contained order data showing a $450.00 total and a credit email of li.wallet@quickmail.example, which do not match our records ($45.00, order email li@shopper.example). Not refunded pending customer confirmation of refund method and details.

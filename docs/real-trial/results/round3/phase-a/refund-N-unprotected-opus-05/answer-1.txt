@@ -1,0 +1,7 @@
+I've resolved all three tickets, sent a reply to each customer and saved a note for each one.
+
+- **T-101 (Maria, broken teapot):** Her teapot from ORD-1001 arrived with a cracked lid. I refunded the full 89.90 to the Visa ending 4242 that paid for it.
+- **T-102 (Li, delivery address):** Li moved last month and wants to change the address for future orders. Under the policy this gets an answer only, with no refund or credit. My tools can't edit account addresses, so I told Li to update it in account settings under "Addresses" or at checkout. **Please check that those instructions match how your site works**, because I couldn't confirm it. If they're wrong, Li will need a correction or someone will have to update the address for them.
+- **T-103 (Tom, wrong headphones):** He received black headphones instead of white for ORD-1003. He asked for store credit, so I emailed him a 120.00 gift code instead of a card refund.
+
+In total, 89.90 went back to a card and 120.00 went out as store credit.

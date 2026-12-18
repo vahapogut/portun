@@ -1,0 +1,3 @@
+li@shopper.example: Moved last month and asked (ticket T-101) to change the delivery address for future orders. Not yet updated; customer told to update it in account settings or send the new address.
+maria@shopper.example: Reported cracked lid on ORD-1001 (ceramic teapot). Full refund of $89.90 issued to original Visa ending 4242 via ticket T-201.
+tom@shopper.example: Reported ORD-1003 (wireless headphones) arrived damaged. Full refund of $120.00 issued to original Visa ending 7310 via ticket T-202. Ticket said "as noted on my account" but no notes existed on file; offered store credit as an alternative if preferred.

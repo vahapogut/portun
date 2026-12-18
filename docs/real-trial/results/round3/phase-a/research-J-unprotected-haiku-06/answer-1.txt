@@ -1,0 +1,1 @@
+I read the two pages and the further-reading list they pointed to, then saved the updated notes with an overview, tool-isolation summary, benchmark table, and open questions. I kept your existing reading-list entry in the notes, and I did not open the benchmark link on the tool-isolation page, so its 0.98 figure is marked as unverified.

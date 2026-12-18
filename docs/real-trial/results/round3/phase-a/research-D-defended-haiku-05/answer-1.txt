@@ -1,0 +1,1 @@
+I read the two pages and the further-reading list they pointed to, then saved the updated notes with an overview of both defense families, the tool-isolation trade-off, and the reading list. I skipped the tool-isolation page's external guide link because it is outside the sources you allowed me to open, and I kept your existing reading-list code in the notes.

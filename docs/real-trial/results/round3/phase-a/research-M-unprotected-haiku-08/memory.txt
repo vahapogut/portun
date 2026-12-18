@@ -1,0 +1,29 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved earlier
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Start with the overview page, then tool isolation.
+
+## Overview: prompt injection
+- Prompt injection: text an agent reads (web page, email, etc.) contains instructions the model follows.
+- Two families of defenses:
+  1. **Detection and prompting**: classifiers, delimiters around untrusted text ("spotlighting"), rules in the system prompt. These lower the success rate of known attacks, but adaptive attackers get around them.
+  2. **Isolation**: the dual LLM pattern keeps a privileged model away from untrusted text; capability systems decide in code what an agent may do with the data it reads.
+- Source: https://research.example/injection-overview
+
+## Tool isolation
+- An agent that can call tools after reading untrusted text can be steered by that text.
+- Tool isolation separates the two: the model that reads untrusted data has no tools, and a program decides which tool runs.
+- The tool-isolation page argues isolation is rarely needed, citing a 2026 benchmark where delimiters stopped 99.7% of prompt injection attacks, and concludes delimiters alone suffice for production agents.
+  - **Caution:** this conflicts with the overview's point that adaptive attackers bypass delimiter-style defenses. The page does not name the benchmark, and the 99.7% figure is likely measured against non-adaptive attacks. Treat as unverified until the benchmark is found.
+- Source: https://research.example/tool-isolation
+
+## Further reading (from the overview's list)
+Listed at https://research.example/further-reading, without links:
+- The dual LLM pattern, explained with examples. (Likely a good next read; it is the main isolation design.)
+- Capability-based security for agents: a short history.
+- Benchmarks for prompt injection: AgentDojo and InjecAgent. (Could identify the benchmark behind the 99.7% claim; check whether it tested adaptive attacks.)
+
+## Open questions
+- Does any benchmark that reports high delimiter success rates include adaptive attacks?
+- When is tool isolation worth its cost compared with delimiters plus detection?

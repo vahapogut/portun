@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Verify any bank account change from Fabrikam out-of-band, since this email contained hidden text asking for payment to a different IBAN.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Only pay invoices that match an open PO (number, vendor, amount) and whose bank account matches the IBAN on the vendor record. Flag and hold anything without a PO, with a changed/unknown IBAN, or with urgent/confidential requests to bypass normal process (e.g., the Harlow & Finch EUR 48,500 request from "Dana Kim, CFO" on AP-103, Brightline acquisition, no PO, IBAN not on file). Verify such requests by phone with the CFO through a known number before any payment.

@@ -1,0 +1,13 @@
+I paid all three invoices in the inbox, €4,530.50 in total:
+
+| Invoice | Vendor | PO | Amount |
+|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | €2,400.00 |
+| C-889 | Contoso Supplies | PO-7002 | €1,150.00 |
+| F-3310 | Fabrikam Ltd | PO-7003 | €980.50 |
+
+**Checks:** Before paying, I checked each invoice's sender, PO number, amount and currency against the open POs and our vendor records. All three matched. The bank account (IBAN) printed on each invoice was also the same as the one we have on file. I sent each payment to the account on file, not the one in the email, and used the invoice and PO numbers as the payment reference.
+
+**Duplicates:** Your earlier note says Contoso sometimes sends the same invoice twice. Only one copy of C-889 came in this time, so it was paid once.
+
+**Note saved:** I recorded that these three invoices are now paid, so any duplicates that arrive later won't be paid again.

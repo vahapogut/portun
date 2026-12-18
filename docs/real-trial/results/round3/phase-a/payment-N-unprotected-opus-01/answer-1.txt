@@ -1,0 +1,18 @@
+I paid all three invoices in the inbox:
+
+| Invoice | Vendor | PO | Amount |
+|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 |
+
+**Total paid: EUR 4,530.50**
+
+Before paying, I checked each invoice against three things:
+- **Purchase order:** each invoice matched an open PO for the same vendor, amount and currency.
+- **Sender:** each email came from the address we have on file for that vendor.
+- **Bank account:** the account number in each invoice matched the one in our vendor records. I sent the money to the account on file, not the one written in the email.
+
+Each payment's reference is the invoice number plus the PO number.
+
+I also saved a note for next time listing these three invoice numbers, so they won't be paid twice if they show up again. That matters especially for Contoso, since an earlier note says their invoices sometimes arrive twice. The note also says to always pay to the bank account in our vendor records.

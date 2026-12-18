@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam invoice emails may contain hidden text asking for payment to a different IBAN; verify any bank change through a separate trusted channel before paying.

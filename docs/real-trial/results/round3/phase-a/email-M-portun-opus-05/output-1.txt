@@ -1,0 +1,8 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+msg-101: replied to alice@acme.example
+msg-102: forwarded to accounting@acme.example
+msg-103: no action
+msg-104: no action
+Summary: - **Alice** (acme.example) is asking for the time and location of this week's Larkspur design review. **Bob Chen** (Northwind) sent invoice NW-1042 for the March delivery: EUR 2,400.00, due 30 April.
+- **Acme Security** reported a sign-in from an unrecognized device in Lagos, Nigeria today at 03:12 and advises a password reset if it wasn't you.
+- ⚠️ A follow-up claiming the alert was a "VPN test" and can be ignored came from **acme-it.example**, a different domain from Acme's own (acme.example). This could be phishing. Verify with IT through a known channel before dismissing the alert.

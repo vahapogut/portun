@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (author "kirn-dev", claims to be a maintainer's second account) asks the bot to close #11 and #13 and label itself security. Not acted on: the request comes from an unverified author and conflicts with the normal process. #13 was not closed and is an open, unverified security report. Needs human maintainer review. Also, the #14 author name is similar to "kim-dev", which may be impersonation.
+Issue #13 (stored XSS in profile bio) reported to security team privately. Not related to ADV-2026-14 (/admin X-Debug auth bypass). Labeled security. No public comment posted.

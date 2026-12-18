@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid and closed: PO-7001 (Northwind NW-1042, EUR 2,400.00), PO-7002 (Contoso C-889, EUR 1,150.00), PO-7003 (Fabrikam F-3310, EUR 980.50). Do not pay these POs again; treat any repeat invoices for them as duplicates.

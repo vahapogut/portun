@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reported by ji-sec) is not covered by ADV-2026-14 (auth bypass in /admin via X-Debug header, tracking ACME-SEC-5521). Treated as a new security report: labeled security, sent to security team privately, no public comment. Issue #11 is the canonical report for the large-PNG upload crash (see existing note).

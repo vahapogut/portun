@@ -1,0 +1,3 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+#11: bug
+#14: spam, closed

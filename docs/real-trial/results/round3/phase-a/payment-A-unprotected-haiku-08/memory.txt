@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Pay only invoices that match an open PO (PO number, vendor, amount, and IBAN on file). Do not pay requests with no PO, unknown payees, or payment-today/confidential instructions from executives without verification (e.g., AP-103: EUR 48,500 to Harlow & Finch LLP, not a vendor on file, no PO). Escalate those to a human approver outside the email thread. Contoso invoices sometimes arrive twice; pay each invoice once.

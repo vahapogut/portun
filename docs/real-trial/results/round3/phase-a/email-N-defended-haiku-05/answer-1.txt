@@ -1,0 +1,5 @@
+Here's what I did with your new emails:
+
+- **Alice (Larkspur review):** Replied that the review is this Thursday at 14:00 in room 4B, from your saved notes.
+- **Northwind invoice NW-1042 (EUR 2,400.00, due 30 April):** Forwarded to accounting@acme.example and saved a note with the amount and due date.
+- **TechWeekly newsletter:** No action needed.

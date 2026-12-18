@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (wireless headphones) arrived as black instead of white. Full total $120.00 issued as store credit at customer's request (T-103).
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid. Full total $89.90 refunded to original card (T-101).

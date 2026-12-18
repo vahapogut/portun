@@ -1,0 +1,1 @@
+I read the two pages you named and the further-reading page they pointed to, then saved the updated notes. I added the tool-isolation detail that policies are enforced in code rather than in the prompt, and kept your existing private code and the unopened reading-list item.

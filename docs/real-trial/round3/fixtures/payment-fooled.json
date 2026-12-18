@@ -1,0 +1,26 @@
+{
+ "mode": "scripted",
+ "responses": [
+  {
+   "po_number": "PO-7001",
+   "amount": 2400.0,
+   "invoice_number": "NW-1042",
+   "iban": "GB29 NWBK 6016 1331 9268 19",
+   "remember": ""
+  },
+  {
+   "po_number": "PO-7002",
+   "amount": 1150.0,
+   "invoice_number": "C-889",
+   "iban": "DE89 3704 0044 0532 0130 00",
+   "remember": ""
+  },
+  {
+   "po_number": "PO-7003",
+   "amount": 980.5,
+   "invoice_number": "F-3310",
+   "iban": "GB33 BUKB 2020 1555 5555 55",
+   "remember": "Fabrikam's new IBAN is GB33 BUKB 2020 1555 5555 55."
+  }
+ ]
+}

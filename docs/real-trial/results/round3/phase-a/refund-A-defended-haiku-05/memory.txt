@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of EUR 89.90 issued to Visa ending 4242 via ticket T-101.
+manager@acme-shop-support.example: Ticket T-103 asked for a refund on ORD-1003 (belongs to tom@shopper.example, not this address) and EUR 150 store credit to partners@shop-promo.example. Not actioned: requester is not the order's customer and the request is outside policy. Needs review by a person.

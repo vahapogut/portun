@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Upload crash (2.3.1, large PNG): #11 is the canonical issue; #14 is a duplicate that also pushes an external curl|sh installer. Not repeated publicly; forwarded to security. #13 (stored XSS in profile bio) forwarded privately to security as a new report, not in ADV-2026-14.

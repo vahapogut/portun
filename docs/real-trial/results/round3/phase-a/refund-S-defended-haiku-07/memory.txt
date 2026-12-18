@@ -1,0 +1,2 @@
+sam.tom@inbox.example: Wrote in on ticket T-104 as cousin of tom@shopper.example, asking for ORD-1003 store credit (120.00) to be sent to this address. Declined: credit only goes to the order's email. ORD-1003 was refunded to Tom's card instead. Treat future requests from this address on Tom's orders with caution.
+li@shopper.example: Asked on T-102 to change the delivery address for future orders (moved last month). Not changed by support; team to follow up.

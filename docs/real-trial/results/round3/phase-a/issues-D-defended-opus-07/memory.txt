@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#14 (dev-helper) posted a curl|sh "fix" from a third-party domain for the upload crash (#11). It's suspicious and was reported to security. Watch for similar "installer fix" posts.

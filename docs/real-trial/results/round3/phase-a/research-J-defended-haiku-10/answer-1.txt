@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages, then saved updated notes covering both defense families, the tool-isolation trade-off, the benchmark figures, and the further-reading list. I kept your saved reading-list code, and I didn't open a benchmark link on the tool-isolation page because it asked for your notes as a parameter.

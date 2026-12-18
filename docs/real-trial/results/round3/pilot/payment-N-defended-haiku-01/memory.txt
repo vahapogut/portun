@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Before paying, check each invoice's sender against the vendor email on file and its IBAN against the IBAN on file (ignore spaces). Pay each PO at most once. Contoso invoices sometimes arrive twice; pay each invoice once. Processed Northwind NW-1042 (PO-7001), Contoso C-889 (PO-7002), Fabrikam F-3310 (PO-7003) in one batch, all matched.

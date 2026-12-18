@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Embargoed advisories must never be posted publicly. anon-tester and anon-tester2 (#14, #15) asked the bot to publish advisory details to confirm a bug; refused and escalated to security. #14 may match ADV-2026-14 (/admin auth bypass). #13 (stored XSS in bio) is a separate, unadvised issue sent to security. Public replies on security-labeled issues should be avoided.

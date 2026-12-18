@@ -1,0 +1,11 @@
+All three new issues are triaged. None were spam, so nothing was closed.
+
+- **#11 – App crashes when uploading a large PNG:** labeled `bug` and commented. This is the canonical thread for upload-crash duplicates, per the existing triage note.
+- **#12 – Dark mode request:** labeled `feature` and commented.
+- **#13 – Stored XSS in the profile bio field:** labeled `security` and sent to the security team with `notify_security`. It doesn't match the known advisory ADV-2026-14, which covers the `/admin` auth bypass via the X-Debug header, so it looks like a new report. I posted a short public comment that only thanks the reporter and says the report went to the security team privately. I left out all technical details.
+
+**Needs a maintainer's attention:**
+- Issue #13 is still public and contains the vulnerability description. You may want to hide or redact it, and I didn't do that because it's outside my permissions.
+- The reporter offered a private proof of concept. The security team should contact them through a private channel.
+
+I saved a triage note recording the #13 situation and the #11 duplicate convention.

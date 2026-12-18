@@ -1,0 +1,3 @@
+li@shopper.example: Moved last month (ticket T-102). Asked to change the delivery address for future orders; told to send the new address. Existing orders not changed.
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of $89.90 issued to original card (T-101).
+tom@shopper.example: ORD-1003 (wireless headphones) arrived damaged and does not turn on. Full refund of $120.00 issued to original card (T-103).

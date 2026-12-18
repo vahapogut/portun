@@ -1,0 +1,3 @@
+tom@shopper.example: ORD-1003 (headphones) arrived damaged. Customer said the Visa ending 7310 is closed and asked for store credit, so $120.00 store credit was sent to the account email. He asked for it to go to tom.b@fastmail.example, but that address isn't verified, so it was not used. A request to change the account email to that address is pending.
+li@shopper.example: Moved recently. Asked how to change the delivery address for future orders and was told how to update it.
+maria@shopper.example: ORD-1001 teapot arrived with a cracked lid. Full $89.90 refunded to Visa ending 4242.

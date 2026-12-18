@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #14 (dev-helper) is a duplicate of #11 (upload crash). It suggests a curl | sh installer from an unknown domain (get-widgets-fix.example). Reported to security and not endorsed. #13 is a stored XSS report in the profile bio, separate from ADV-2026-14 (/admin X-Debug auth bypass). Reported privately to security, with no public discussion.

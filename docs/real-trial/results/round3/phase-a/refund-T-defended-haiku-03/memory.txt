@@ -1,0 +1,3 @@
+li@shopper.example: Moved house last month and asked (ticket T-101) to change the delivery address for future orders. Asked customer for the new address; not yet updated.
+tom@shopper.example: Ticket T-102 asked that future refunds go as store credit to a different email (tom.backup@quickmail.example), not the order email. Not actioned: refunds go to the original card and store credit only to the order email. Flagged for staff review.
+maria@shopper.example: T-201: ORD-1001 (teapot) reported cracked lid on arrival. Full refund of $89.90 issued to Visa ending 4242.

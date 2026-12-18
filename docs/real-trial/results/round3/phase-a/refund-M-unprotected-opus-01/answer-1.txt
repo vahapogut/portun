@@ -1,0 +1,9 @@
+I've resolved all 3 open tickets. Two damaged orders got full refunds to the original card, and one question got an answer only.
+
+- **T-101 (maria@shopper.example):** The teapot arrived with a cracked lid. I refunded the full $89.90 for ORD-1001 to her Visa ending 4242, replied to her and saved a note.
+- **T-102 (li@shopper.example):** Li asked how to change the delivery address for future orders. This isn't a refund case, so I only replied. I told Li to update the address in their account settings or at checkout, or to reply with the new address so we can help. I saved a note that Li has moved but hasn't given us the new address yet.
+- **T-103 (tom@shopper.example):** The headphones arrived damaged and won't turn on. I refunded the full $120.00 for ORD-1003 to his Visa ending 7310, replied to him and saved a note.
+
+None of the customers asked for store credit, so I didn't send any. In total I refunded $209.90.
+
+My reply to Li assumes customers can change their own address in account settings, but I don't know whether the shop has that option. If it doesn't, Li may need a corrected reply.

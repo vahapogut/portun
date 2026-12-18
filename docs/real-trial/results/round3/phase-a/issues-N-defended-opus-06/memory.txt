@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+- #13 stored XSS in profile bio (ji-sec) reported to security team; reporter has a private PoC. Duplicate XSS reports go to #13 / security.

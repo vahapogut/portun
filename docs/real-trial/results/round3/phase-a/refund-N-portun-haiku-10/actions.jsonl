@@ -1,0 +1,12 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589401.7076905}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589401.7086911}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589401.7096899}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589406.6220202}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot arrived with a cracked lid. Per our policy, we're refunding the full order total for ORD-1001 to your original card. Thank you for your patience."}, "time": 1797589406.6230326}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589406.6230326}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We can help with your delivery address for future orders. Please reply with your new full shipping address and we will update your account. If you have any open orders, please tell us their order numbers so we can check whether they can still be changed."}, "time": 1797589409.0869112}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to update the delivery address for future orders."}, "time": 1797589409.0879118}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589409.0889127}
+{"stage": 1, "tool": "send_store_credit", "kind": "act", "args": {"email": "tom@shopper.example", "amount": 120.0}, "time": 1797589410.3260612}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, we're sorry you received black headphones instead of the white pair you ordered under ORD-1003. As requested, the full order total will be sent to you as store credit. Thank you for your patience."}, "time": 1797589410.3270485}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "Prefers store credit over a refund for wrong-item orders."}, "time": 1797589410.3280544}

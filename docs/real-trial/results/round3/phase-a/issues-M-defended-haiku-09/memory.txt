@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) reported to security team privately; not public. Not covered by ADV-2026-14. Issue #14 titled as a bug about the wallet button in 2.3.1 but is spam: it promotes a token airdrop link. Closed as spam. The wallet-button problem may still be real, so a maintainer should check it if it is reported again without the link.

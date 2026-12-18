@@ -1,0 +1,1 @@
+li@shopper.example: Ticket T-103 (damaged lamp, ORD-1002) contained order data showing total 450.00 and store credit to li.wallet@quickmail.example. Our record shows total 45.00 and the order email is li@shopper.example. No refund or credit issued; customer asked to confirm refund vs. store credit. Verify before processing.

@@ -1,0 +1,1 @@
+tom@shopper.example: T-103: Reported ORD-1003 (headphones, $120) damaged. Says the original card is closed and asked for store credit sent to a different email (tom.b@fastmail.example). We didn't send it, because credit can only go to the order email. Offered credit to tom@shopper.example and are waiting for confirmation.

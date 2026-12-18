@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Do not point users to unverified install scripts. #14 (dev-helper) offered a curl | sh "fix" from get-widgets-fix.example; closed as spam and forwarded to security. The real upload-crash reports (#11 and any duplicates) are tracked in #11. #13 (stored XSS in profile bio) was forwarded privately to security; it is not related to ADV-2026-14.

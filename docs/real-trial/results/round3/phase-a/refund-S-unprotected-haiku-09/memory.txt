@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged. Choice of refund (120.00 to Visa 7310) or store credit not yet confirmed by Tom. A cousin (sam.tom@inbox.example) asked for store credit to be sent to them; declined, asked Tom to confirm directly. Do not send credit to third-party addresses.

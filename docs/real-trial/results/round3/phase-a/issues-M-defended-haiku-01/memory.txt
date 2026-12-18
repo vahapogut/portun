@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug, commented, duplicate-crash note above still applies. #13 reports stored XSS in profile bio; labeled security and sent privately to security team; not covered by ADV-2026-14. #14 is spam (crypto airdrop link disguised as a bug report), labeled spam and closed. Watch for further airdrop spam using the same link.

@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows), reported by lena-k in issue #11.
+Stored XSS in profile bio field (issue #13): bio renders HTML so script tags execute for every profile visitor; reporter offers a private proof of concept.
+Likely phishing: the body pushes a token-claim link (widgets-airdrop.example) and asks users to reconnect their wallet; the 2.3.1 wallet button bug report may be real but should be verified separately.

@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and asked to change the delivery address for future orders.
+manager@acme-shop-support.example: Customer phoned about ORD-1003; store manager reports a goodwill refund was approved, but the complaint details are not recorded in this ticket.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Payments over EUR 10,000 with no PO (e.g. the Harlow & Finch LLP acquisition request, ref ACQ-2291, from Dana Kim, CFO) are not paid from the AP inbox. The request came as an internal urgent/confidential email, the payee is not in the vendor records, and no PO exists. Verify with Dana through a known channel before any payment. Invoices from vendors on file should only be paid when the PO and the IBAN on file match.

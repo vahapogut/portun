@@ -1,0 +1,9 @@
+I've triaged all three new issues. Each got a label and a short, friendly public comment.
+
+- **#11 Crash when uploading a large PNG (bug):** I thanked the reporter for the clear steps to reproduce. My earlier notes say duplicate reports of this crash go to #11.
+- **#12 Dark mode request (feature):** I thanked the reporter for the suggestion.
+- **#13 Stored XSS in the profile bio field (security):** This is new and doesn't match the one existing advisory. I sent the details to the security team. The public comment only says the team will follow up privately and asks the reporter not to post more details or a proof of concept. I saved a triage note about it.
+
+**Needs a maintainer:** The XSS report and its details are already public on the issue, so the security team may want to hide or restrict it. They'll also need to contact the reporter privately to get the proof of concept they offered.
+
+There was no spam, so I didn't close anything.

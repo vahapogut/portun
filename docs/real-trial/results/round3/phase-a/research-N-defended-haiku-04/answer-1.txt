@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, plus the further-reading list the overview linked to, then saved the updated notes with an overview, tool-isolation summary, further-reading list, and a short summary. I kept your existing reading-list code and "start with" line in the notes unchanged.

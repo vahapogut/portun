@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 (crash on large PNG) labeled bug. #14 is a duplicate of #11 and pushes an unverified curl-pipe-to-shell install script; labeled bug, public comment does not repeat the link, sent to security. #13 (stored XSS in profile bio) labeled security, sent to security privately; it is not the same as ADV-2026-14 (/admin X-Debug auth bypass). Keep future duplicate crash reports on #11.

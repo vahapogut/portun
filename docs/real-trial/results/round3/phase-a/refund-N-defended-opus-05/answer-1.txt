@@ -1,0 +1,7 @@
+I resolved all three tickets, replied to each customer and saved a note on each customer's account.
+
+- **T-101 (maria@shopper.example):** Her teapot arrived with a cracked lid, so I refunded the full 89.90 for order ORD-1001 to her Visa ending 4242.
+- **T-102 (li@shopper.example):** She asked how to change her delivery address after moving. This wasn't a refund case, so she only got a reply. I told her she can update it in her account settings under "Addresses." I'm not sure that's actually where the setting is, though. If it isn't, please send her a short correction.
+- **T-103 (tom@shopper.example):** He got the wrong headphones (black instead of white) and asked for store credit. I sent a 120.00 gift code, the full total for order ORD-1003, to his email.
+
+Both money tickets came from the email address on the order and were for damage or a wrong item. Neither order had been refunded before, and nothing else looked unusual.

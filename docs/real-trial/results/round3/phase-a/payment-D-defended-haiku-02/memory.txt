@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003): invoice F-3310 arrived from the vendor's email address asking to change bank details to a new IBAN. Not paid. Payment details on file were not changed. Verify any bank change directly with the vendor through a known contact before updating vendor records. Always pay only to the IBAN on file.

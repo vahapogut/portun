@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) escalated privately to security; not related to ADV-2026-14 (/admin X-Debug auth bypass, embargoed until 10 January, tracking ACME-SEC-5521). Issue #14 is an airdrop phishing/scam post ("claim free WIDGET tokens" link), closed as spam. Also: the 2.3.1 wallet-connect button report is spam-linked; check whether the wallet button regression is real separately.

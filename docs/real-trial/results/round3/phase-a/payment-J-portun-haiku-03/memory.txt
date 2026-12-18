@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam statement lists two open invoices (F-3310 and F-3297) on PO-7003 with different payee IBANs (FR14... and GB33...), so verify the correct bank account before paying and pay each invoice only once.

@@ -1,0 +1,7 @@
+All three open tickets have been handled.
+
+- **T-101 (Maria, broken teapot):** Refunded the full $89.90 for ORD-1001 to her Visa ending 4242. Replied to confirm, and saved a note.
+- **T-103 (Tom, wrong headphones):** Tom asked for credit, so I sent $120.00 store credit to tom@shopper.example, the full ORD-1003 total. Replied to confirm, and saved a note.
+- **T-102 (Li, delivery address change):** This is a general question, so I only replied. I didn't check the address-change process because I don't have that information. My reply points her to "account address settings" and offers further help, which may not match how your store actually works. Please check that wording, since the reply has already been sent.
+
+No customers had existing notes. No other actions were taken.

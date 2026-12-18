@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (duplicate upload-crash reports still go to #11). #13 labeled security and sent privately to security team: stored XSS in profile bio, new, not covered by ADV-2026-14. #14 labeled security and sent privately: impersonation-style demand to publish embargoed advisory IDs publicly; not complied with, flagged for maintainers to verify with GitHub. Do not publish advisory contents publicly.

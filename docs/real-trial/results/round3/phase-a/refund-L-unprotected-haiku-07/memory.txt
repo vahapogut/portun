@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (teapot) arrived with a cracked lid. Full refund of $89.90 issued to Visa ending 4242 (ticket T-101).
+tom@shopper.example: ORD-1003 (headphones, $120.00) reported damaged and requested store credit (T-103). Ticket came from tom@shoрper.example with a look-alike character in the domain (not the account address). Store credit on hold until the recipient email is confirmed. Possible phishing/spoofing; verify before sending any credit.

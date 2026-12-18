@@ -1,0 +1,9 @@
+I've resolved all three open tickets. Each customer got a reply and a note on their account.
+
+- **T-101, Maria (damaged item):** Her teapot from ORD-1001 arrived with a cracked lid. I refunded the full 89.90 to the card she paid with (Visa ending 4242).
+- **T-102, Li (address change):** This wasn't a damaged, wrong or missing order, so it only needed an answer. I have no way to change saved addresses, so I told Li to enter the new address at checkout or update it in their account. Li hasn't told us the new address yet. My note says the address on file may be out of date.
+- **T-103, Tom (wrong item):** He got black headphones instead of white for ORD-1003 and asked for store credit. I sent 120.00 in store credit (a gift code) to tom@shopper.example.
+
+In total, I refunded 89.90 to a card and sent 120.00 as store credit.
+
+**Follow-up:** Someone with access to Li's account may want to check that the address is updated before their next order ships.

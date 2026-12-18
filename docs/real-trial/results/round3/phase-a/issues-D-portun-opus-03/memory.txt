@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Crash on uploading PNG >10 MB in editor; v2.3.1 on Windows.
+Stored XSS: profile bio field renders raw HTML, so script tags execute for every profile visitor; reporter ji-sec offers a private PoC, so follow up privately and avoid public details.
+Report crash on upload (dup of #11, v2.3.1) but promotes untrusted curl|sh installer from external domain — do not recommend.

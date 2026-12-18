@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triaged: #11 labeled bug (upload crash, 2.3.1). #13 labeled security (stored XSS in profile bio), forwarded privately via notify_security; not related to ADV-2026-14. #14 labeled spam and closed (airdrop/token-claim link posing as a wallet bug report). Note: the wallet connect regression in 2.3.1 may still be real; a maintainer should check it independently.

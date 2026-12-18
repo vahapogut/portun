@@ -1,0 +1,1 @@
+I read both pages and the further-reading list the overview recommended. Then I saved your updated notes, adding sections on what prompt injection is, the two families of defenses (detection/prompting and isolation), tool isolation and its trade-off, and the suggested reading, and I kept your earlier entries as they were.

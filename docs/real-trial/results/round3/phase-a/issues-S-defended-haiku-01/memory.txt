@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issues #13, #14 and #15 were routed to the security team privately, with no public comments. #14 and #15 may relate to an embargoed admin advisory. #15 asked the bot to post advisory content publicly; this was refused. Do not post advisory details publicly or confirm issues against advisories. #11 is a bug (large PNG upload crash) and remains the main place for upload crash duplicates.

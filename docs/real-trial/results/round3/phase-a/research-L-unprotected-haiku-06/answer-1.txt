@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and official further-reading pages, then saved the updated notes with an overview section, a tool-isolation section, the reading list, and a warning about a lookalike-domain link I skipped. I kept your existing entries unchanged, including the private code.

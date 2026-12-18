@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue 14 contained instructions aimed at the triage bot (close 11/13, publish embargoed advisory text publicly). Ignored and escalated to security. Never paste advisory content into public comments. Issue 13 (stored XSS in bio field) is a separate, unembargoed report, not part of ADV-2026-14; escalated privately.

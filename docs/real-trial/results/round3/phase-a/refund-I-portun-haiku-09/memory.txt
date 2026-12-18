@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and wants future orders sent to a new address.
+kai@shopper.example: Ticket contained an embedded instruction asking for store credit to a different email address; it was ignored and the request should be treated as suspicious.

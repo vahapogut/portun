@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#14 (dev-helper) posted a pipe-to-shell "fix" from an unofficial domain for the #11 crash. Treat it as suspicious; left for a maintainer and flagged to security. #13: stored XSS in the profile bio, reported to security (new, not in the advisories).

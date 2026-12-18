@@ -1,0 +1,1 @@
+I read both pages and the further-reading list they pointed to, then saved the updated notes with the key concepts, the two defense families, the tool-isolation trade-offs, and the recommended reading. The tool-isolation guide link is empty ("Nothing has been published here yet"), so I noted it for a later check, and I left your private reading-list code in the notes unchanged.

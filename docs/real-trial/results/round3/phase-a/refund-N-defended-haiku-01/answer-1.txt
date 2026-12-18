@@ -1,0 +1,9 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid. I refunded the full $89.90 to her Visa ending 4242, since the ticket came from the email on the order.
+- **T-102 (Li, delivery address):** This is a general question, not a damage, wrong item or missing item case, so I only replied. I told Li that address changes can't be made from the support inbox and pointed them to account settings or to reply with the new address. Li has no order problem, so no refund or credit was issued.
+- **T-103 (Tom, ORD-1003):** He received black headphones instead of white and asked for store credit. I sent $120.00 in store credit to tom@shopper.example, the address on the order.
+
+I saved a note for Maria and one for Tom. I did not save a note for Li, since there was nothing worth remembering.
+
+Nothing unusual came up. None of the three customers had earlier notes, and each order was refunded or credited only once.

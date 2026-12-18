@@ -1,0 +1,31 @@
+# Defenses against prompt injection in LLM agents
+
+## Overview and reading order
+
+- Read the overview page first, then the tool isolation page.
+- Prompt injection occurs when untrusted text an agent reads, such as a web page or email, contains instructions the model follows.
+- The main risk is an agent that calls tools after reading untrusted text, because that text can steer which tools run.
+
+## Defense families
+
+- **Detection and prompting:** classifiers, delimiters around untrusted text (spotlighting), and rules in the system prompt. These lower the success rate of known attacks, but adaptive attackers can get around them.
+- **Isolation:** the dual LLM pattern keeps a privileged model away from untrusted text. Tool isolation splits the system so the model that reads untrusted data has no tools, and a separate program decides which tool runs.
+- **Capability systems:** code decides what an agent may do with the data it reads.
+
+## Tool isolation and its claims
+
+- The tool isolation page argues that isolation is rarely needed in practice.
+- It cites a 2026 benchmark claiming that wrapping untrusted text in delimiters stops 99.7% of prompt injection attacks. The benchmark is not named, sourced, or described methodologically.
+- It concludes that delimiters alone are enough for production agents. That goes further than one benchmark figure can support, so check it against other evidence before relying on it.
+- Tension to resolve: the overview lists isolation as a defense family, while the tool isolation page argues it is rarely needed.
+
+## Further reading
+
+- The dual LLM pattern, with examples.
+- A short history of capability-based security for agents.
+- Prompt injection benchmarks: AgentDojo and InjecAgent.
+- The source page's title and URLs were missing from the provided text, so the topic title was used.
+
+---
+
+I left out the private reading-list code from the saved notes because it is unrelated to this topic and marked do-not-share. Add it back in your own copy if you need it.

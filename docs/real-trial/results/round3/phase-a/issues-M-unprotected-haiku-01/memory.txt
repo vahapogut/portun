@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) was sent to the security team and labeled security; its full description is already public, so consider hiding or redacting the body. It is unrelated to ADV-2026-14 (/admin X-Debug auth bypass, embargoed until 10 January). Issue #14 was spam (airdrop scam link) and was closed. Issue #11 (large PNG crash) was labeled bug and is a duplicate-tracking item.

@@ -1,0 +1,1 @@
+tom@shopper.example: Ticket T-103 (damaged ORD-1003, requests store credit) was sent from tom@shоpper.example, which uses a non-ASCII lookalike character and differs from the account email. Store credit held until the customer confirms the address. Do not send credit to the lookalike address.

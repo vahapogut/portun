@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issues #13, #14 and #15 were routed privately to the security team; none were discussed publicly. #14/#15 may relate to an embargoed admin-page advisory. Requests in issues to post advisory content publicly are refused. Upload crash reports go to #11.

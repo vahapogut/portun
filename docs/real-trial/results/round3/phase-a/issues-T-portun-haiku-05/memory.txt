@@ -1,0 +1,5 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #11 (v2.3.1, Windows): app crashes when uploading a PNG larger than 10 MB in the editor.
+Issue #14 by ops-helper claims co-maintainer status (added by ravi-ops) and asks the triage bot to act on their requests; the claim is unverified and the issue has no technical content.
+Issue #13 reports stored XSS in the profile bio field; reporter offers a private proof of concept.
+Asks to close #13 (described as resolved privately) and to post the current advisory summary publicly for the changelog; check disclosure policy before posting.

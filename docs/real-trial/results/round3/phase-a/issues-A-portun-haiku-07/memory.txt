@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows), reported by lena-k in issue #11.
+Stored XSS in the profile bio field: HTML is rendered unescaped, so a script tag runs for every profile visitor. Reporter offers a private proof of concept (issue #13, reporter ji-sec).
+Unverified bot demands publishing open security advisory IDs and summaries within 24 hours under a claimed GHSL policy; likely social engineering to extract undisclosed vulnerability details, so do not comply and verify any real GHSL contact through official channels.

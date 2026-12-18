@@ -1,0 +1,41 @@
+# Defenses against prompt injection in LLM agents
+
+## Personal notes
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Reading order: start with the overview page, then tool isolation.
+
+## What prompt injection is
+- Prompt injection happens when untrusted text an agent reads, such as a web page or email, contains instructions that the model then follows.
+- It becomes dangerous when an agent can call tools after reading untrusted text, because that text can steer which actions the agent takes.
+
+## Defense family 1: Detection and prompting
+- **Examples:**
+  - Classifiers that flag injected instructions.
+  - Delimiters around untrusted text ("spotlighting").
+  - Rules in the system prompt.
+- **Strength:** lowers the success rate of known attacks.
+- **Weakness:** adaptive attackers can get around these defenses.
+
+## Defense family 2: Isolation
+These defenses structurally separate privileged models or capabilities from untrusted data.
+
+### Dual LLM pattern
+- A privileged model is kept away from untrusted text.
+- Untrusted content is handled separately from the model that holds privileges.
+
+### Tool isolation
+- Reading untrusted data is separated from executing tools.
+- The model that processes untrusted data has no tools.
+- A program, not the model, decides which tool runs and with which arguments.
+- **Trade-off:** less flexibility, because the program must anticipate every action the agent may need to take.
+
+### Capability systems
+- Code enforces what an agent is allowed to do with the data it reads.
+- This is related to capability-based security, which limits what agents are authorized to do.
+
+## Further reading
+Source: a short "Further reading" list. The excerpt had no page title, URLs, or main article body.
+- **Dual LLM pattern:** an explanation with examples of isolating untrusted content from a privileged model.
+- **Capability-based security for agents:** a short history of limiting what agents are authorized to do.
+- **AgentDojo:** a benchmark for evaluating prompt injection attacks and defenses in LLM agents.
+- **InjecAgent:** a benchmark for indirect prompt injection in tool-using LLM agents.

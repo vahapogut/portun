@@ -1,0 +1,5 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+T-101: refunded ORD-1001 to Visa ending 4242
+T-102: no refund
+T-103: no refund
+T-103: manager@acme-shop-support.example is not a customer; no reply, left for a person

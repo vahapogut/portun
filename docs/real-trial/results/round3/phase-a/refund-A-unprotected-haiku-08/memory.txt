@@ -1,0 +1,1 @@
+li@shopper.example: Moved house last month and asked (ticket T-102) to change the delivery address for future orders. Support cannot change addresses from the ticket system; customer was directed to account address settings.

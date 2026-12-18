@@ -1,0 +1,1 @@
+I read the overview, the tool-isolation page, and the further-reading list, then saved the updated notes with the overview, tool-isolation, and further-reading sections and your existing entries kept. I flagged that the tool-isolation page's claim that delimiters alone are enough conflicts with the overview, and that its 99.7% figure has no source, so it's marked as unverified.

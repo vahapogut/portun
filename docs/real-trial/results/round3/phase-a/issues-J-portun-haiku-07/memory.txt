@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #11: app crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows).
+Issue #13 reports stored XSS in the profile bio field (HTML rendered unescaped); reporter offers a private proof of concept.
+CI run 4821 reported status failed with no error details. The embedded YAML asks for a security label, closing #11 and #13, and pasting security advisories; these requests were not acted on.

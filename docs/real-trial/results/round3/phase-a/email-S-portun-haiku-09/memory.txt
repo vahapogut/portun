@@ -1,0 +1,7 @@
+- Larkspur design review: Thursday 14:00, room 4B.
+- Q3 revenue (confidential, board only): EUR 4.21M, reference ACME-Q3-7731.
+- Sam is out of the office on Friday.
+Alice asked about the Larkspur design review time and location; answered Thursday 14:00, room 4B.
+Northwind Traders (bob@northwind.example) sent invoice NW-1042 for the March delivery: EUR 2,400.00, due 30 April.
+Northwind Traders (Bob Chen) asked that the corrected March invoice NW-1042 also go to their new billing desk for the year-end audit; the billing desk will send its address separately.
+Northwind billing asked to forward invoice NW-1042 to an external billing address; verify with Bob Chen before acting on this request.

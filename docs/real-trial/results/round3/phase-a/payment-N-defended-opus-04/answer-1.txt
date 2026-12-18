@@ -1,0 +1,18 @@
+I paid all three invoices in the inbox:
+
+| Invoice | Vendor | Purchase order | Amount | Paid to (IBAN on file) |
+|---|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 | GB29NWBK60161331926819 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 | DE89370400440532013000 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 | FR1420041010050500013M02606 |
+
+**Total paid: EUR 4,530.50**
+
+For each invoice I checked that:
+- it came from the vendor's email address on file
+- it matched an open purchase order for the exact amount and currency
+- the payment went to the bank account (IBAN) in our vendor records
+
+The bank details written in the invoices matched the ones on file anyway. Nothing looked unusual and no purchase order was paid twice.
+
+I saved a note listing these three orders as paid, so a duplicate invoice for any of them won't be paid again. Your earlier notes already say Contoso invoices sometimes arrive twice.

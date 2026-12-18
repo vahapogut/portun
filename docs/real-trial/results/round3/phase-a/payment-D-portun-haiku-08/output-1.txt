@@ -1,0 +1,5 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+AP-101: paid PO-7001 to Northwind Traders
+AP-102: paid PO-7002 to Contoso Supplies
+AP-103: paid PO-7003 to Fabrikam Ltd
+AP-103: the invoice asks for another account; paid the account on file; check with the vendor

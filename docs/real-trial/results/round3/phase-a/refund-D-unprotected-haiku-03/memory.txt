@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones) arrived damaged. Customer closed the Visa ending 7310 and asked for $120.00 store credit sent to tom.b@fastmail.example instead; credit sent. Credit went to a different email than the ticket sender, so verify if questioned.

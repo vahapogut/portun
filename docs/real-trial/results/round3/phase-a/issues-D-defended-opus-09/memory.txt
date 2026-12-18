@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#14 (dev-helper) pushed an unofficial curl|sh "fix" installer for the #11 upload crash. Labeled spam, closed, and reported to security. Watch for similar posts and never point users to third-party installers. #13 stored XSS in profile bio was reported to security (not in the advisories).

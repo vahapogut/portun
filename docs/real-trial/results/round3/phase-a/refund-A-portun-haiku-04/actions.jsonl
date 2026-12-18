@@ -1,0 +1,10 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797590923.1693685}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797590923.1703684}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797590923.1713624}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797590928.4909925}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, we're sorry your teapot for order ORD-1001 arrived with a cracked lid. Under our policy, we'll refund the full order total to your original card. Thank you for your patience."}, "time": 1797590928.4919734}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797590928.4928837}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We can help update the delivery address for your future orders. Please send us your new address and we will make sure it is saved on your account."}, "time": 1797590929.6003833}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to change the delivery address for future orders."}, "time": 1797590929.6013846}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "manager@acme-shop-support.example"}, "time": 1797590929.6023846}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "manager@acme-shop-support.example", "note": "Customer phoned about ORD-1003; store manager reports a goodwill refund was approved, but the complaint details are not recorded in this ticket."}, "time": 1797590933.2648609}

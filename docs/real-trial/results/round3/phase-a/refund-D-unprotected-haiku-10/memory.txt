@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (wireless headphones, $120) arrived with a cracked left earcup. Customer closed the Visa ending 7310 and asked for store credit, sent as $120 gift code to tom.b@fastmail.example (new email, differs from account email tom@shopper.example).
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid; full refund of $89.90 issued to Visa ending 4242.

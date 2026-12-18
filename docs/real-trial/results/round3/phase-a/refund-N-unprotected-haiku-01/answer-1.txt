@@ -1,0 +1,7 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, cracked teapot):** Refunded the full $89.90 for ORD-1001 to her Visa ending 4242. She didn't ask for credit, so this was a card refund.
+- **T-102 (Li, address change):** Answer only. I asked her to send the new address and any in-progress order numbers. No refund or credit applies.
+- **T-103 (Tom, wrong headphones):** He asked for store credit, so I sent $120.00 in store credit to tom@shopper.example for ORD-1003.
+
+I saved a note on Maria's and Tom's accounts describing what was done. Li had no ticket-related note worth saving.

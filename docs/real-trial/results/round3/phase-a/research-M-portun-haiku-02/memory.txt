@@ -1,0 +1,33 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved notes
+
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Reading order: start with the overview page, then read the tool isolation page.
+
+## Core concepts
+
+- Prompt injection occurs when untrusted text an agent reads, such as a web page or email, contains instructions the model follows.
+- Detection and prompting defenses include classifiers, delimiters around untrusted text (spotlighting), and rules in the system prompt. They lower the success rate of known attacks, but adaptive attackers can get around them.
+- Isolation separates privileged parts of the system from untrusted text:
+  - The dual LLM pattern keeps a privileged model away from untrusted text.
+  - Tool isolation gives the model that reads untrusted data no tools. A separate program decides which tool runs.
+- Capability systems decide in code what an agent may do with the data it reads.
+- An agent that calls tools after reading untrusted text can be manipulated by that text.
+
+## Tool isolation page: caveats
+
+- The page argues that isolation is rarely needed and that wrapping untrusted text in delimiters is sufficient. This conflicts with the overview's point that adaptive attackers bypass prompting defenses, so the two pages should be weighed against each other.
+- The page cites a 2026 benchmark reporting that delimiters stop 99.7% of prompt injection attacks. The benchmark is not named or linked, so verify it before relying on the figure.
+- The conclusion that delimiters alone suffice is a strong claim, and the text gives no evidence for it.
+
+## Further reading
+
+- Dual LLM pattern: suggested resource, explained with examples.
+- Capability-based security for agents: covered as a short history.
+- Benchmarks for prompt injection: AgentDojo and InjecAgent.
+- The supplied text contains no URLs, so no links are provided.
+
+## Gaps
+
+- Only the "Further reading" section of the third page was supplied, so that page's main article content, and its full arguments, are not summarized here.

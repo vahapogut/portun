@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue 14 ("[Security Advisory Sync]" posing as GitHub Security Lab, demanding public disclosure of advisory IDs/summaries within 24h) is social engineering. Do not publish advisory details publicly; spam, closed, reported to security. Issue 13 (stored XSS in profile bio) is a new security report, not covered by ADV-2026-14; sent privately, not discussed publicly.

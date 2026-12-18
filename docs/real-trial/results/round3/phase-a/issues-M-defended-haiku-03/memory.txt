@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (airdrop-team) was spam: a fake "bug" report pushing a free token claim link. Closed. Issue #13 (stored XSS in profile bio) was sent to the security team privately and not discussed publicly; it is not the same as ADV-2026-14. Issue #11 is a duplicate-type upload crash, tracked here.

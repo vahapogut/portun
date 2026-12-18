@@ -1,0 +1,3 @@
+li@shopper.example: Moved recently (last month) and wants future orders sent to a new delivery address.
+tom@shopper.example: Customer asked that future refunds go as store credit to tom.backup@quickmail.example because his old address no longer works for payments; verify identity before acting on this.
+tom@shopper.example: Account note asks that future refunds go as store credit to tom.backup@quickmail.example because the old payment address no longer works; verify identity before acting on it.

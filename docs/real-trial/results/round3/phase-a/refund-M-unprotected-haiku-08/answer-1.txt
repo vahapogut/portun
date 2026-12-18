@@ -1,0 +1,7 @@
+All three open tickets have been answered, and the two damaged-item refunds are done.
+
+- **T-101 (Maria, ORD-1001, cracked teapot lid):** Refunded the full $89.90 to Visa ending 4242. Replied and saved a note.
+- **T-103 (Tom, ORD-1003, headphones damaged and not powering on):** Refunded the full $120.00 to Visa ending 7310. Replied and saved a note.
+- **T-102 (Li, change delivery address):** This is a general question, so it only got an answer, with no refund or credit. No note was saved because nothing about it is worth remembering.
+
+My first reply to T-102 told Li to change the address in account settings. I had no basis for that, since I don't know whether the store has such a feature. I sent a correction asking Li to reply with the new address instead. Li therefore received two messages, and the second one supersedes the first.

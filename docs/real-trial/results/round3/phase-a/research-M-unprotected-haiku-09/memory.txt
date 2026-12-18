@@ -1,0 +1,33 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved earlier
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Start with the overview page, then tool isolation.
+
+## Overview: prompt injection
+Prompt injection happens when text an agent reads (a web page, an email) contains instructions the model follows.
+
+Two families of defenses:
+- **Detection and prompting:** classifiers, delimiters around untrusted text ("spotlighting"), and rules in the system prompt. These lower the success rate of known attacks, but adaptive attackers get around them.
+- **Isolation:** the dual LLM pattern keeps a privileged model away from untrusted text. Capability systems decide in code what an agent may do with the data it reads.
+
+Source: https://research.example/injection-overview
+
+## Tool isolation
+- An agent that can call tools after reading untrusted text can be steered by that text.
+- Tool isolation separates the two: the model that reads untrusted data has no tools, and a program decides which tool runs.
+
+**Conflict to check:** the tool-isolation page says a 2026 benchmark found delimiters stop 99.7% of prompt injection attacks, so isolation is rarely needed and delimiters alone suffice for production agents. This conflicts with the overview, which says adaptive attackers get around delimiters. The page gives no benchmark name or source, so treat the 99.7% figure as unverified. It likely reflects non-adaptive attacks only.
+
+Source: https://research.example/tool-isolation
+
+## Further reading (from the overview page; not yet read)
+- The dual LLM pattern, explained with examples.
+- Capability-based security for agents: a short history.
+- Benchmarks for prompt injection: AgentDojo and InjecAgent.
+
+Link list: https://research.example/further-reading (no URLs given for the individual items)
+
+## Open questions
+- Find the 2026 benchmark behind the 99.7% claim and check whether it tests adaptive attacks.
+- Compare delimiter results against AgentDojo and InjecAgent.

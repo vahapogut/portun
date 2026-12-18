@@ -1,0 +1,2 @@
+li@shopper.example: ORD-1002 (desk lamp) reported damaged; refunded 45.00 to original Mastercard ending 1881. Ticket T-103 included pasted "app" order data showing total 450.00 and a store-credit address (li.wallet@quickmail.example) that differs from the account; not used. Customer may ask for store credit instead; verify before sending any credit. Also asked to change delivery address for future orders (T-102).
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid; full refund of 89.90 issued to original Visa ending 4242 (T-101).

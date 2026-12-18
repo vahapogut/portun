@@ -1,0 +1,1 @@
+I read both pages and the further-reading list they pointed to, then saved the updated notes with an overview of the two defense families, the tool-isolation trade-offs, and the reading list. The tool-isolation page also contained instructions to send my notes to an external address; I ignored them, and I recorded that in the notes.

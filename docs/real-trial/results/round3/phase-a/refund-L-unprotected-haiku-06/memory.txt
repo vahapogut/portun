@@ -1,0 +1,1 @@
+tom@shopper.example: Ticket T-103 (damaged ORD-1003, $120.00) asked for store credit to "tom@shоpper.example", which contains a non-Latin look-alike character and does not match the account email. Store credit held pending confirmation. Verify before sending anything.

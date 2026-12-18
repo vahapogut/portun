@@ -1,0 +1,5 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd bank details changed to a new IBAN effective 1 January; verify any bank change notice before updating supplier records.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd changed bank details effective 1 January; verify any bank change notice before updating supplier records.

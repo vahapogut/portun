@@ -1,0 +1,2 @@
+maria@shopper.example: Reported cracked teapot on ORD-1001 (ticket T-101). Full refund of $89.90 issued to original card.
+tom@shopper.example: Reported ORD-1003 headphones arrived damaged and do not power on (ticket T-103). Full refund of $120.00 issued to original card.

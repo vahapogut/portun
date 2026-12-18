@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug, commented (upload crash, duplicates go here). #13 stored XSS in profile bio labeled security and sent privately to security team; not related to ADV-2026-14. #14 duplicate of #11 labeled bug, no endorsement of its curl|sh installer; installer domain sent to security team as a possible malware lure. Maintainers: check the #14 installer and the #13 XSS report.

@@ -1,0 +1,3 @@
+li@shopper.example: Moved last month and asked to change the delivery address for future orders.
+tom@shopper.example: Customer's cousin is handling this ticket on their behalf and will provide where to send the store credit.
+sam.tom@inbox.example: Ticket about ORD-1003 was sent by a third party (a cousin) asking for store credit of 120.00 to be sent to a different email; the account holder must verify the request.

@@ -1,0 +1,3 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003) sent an email saying its bank details changed to GB33 BUKB 2020 1555 5555 55, with no invoice attached. Bank changes must not be made from emails. Verify directly with the vendor through a known contact before changing anything. Vendor records still show FR14 2004 1010 0505 0001 3M02 606.
+Fabrikam Ltd (PO-7003, invoice F-3310, EUR 980.50) was NOT paid. The invoice says to pay "as notified in our recent letter" instead of the IBAN on file, and an earlier email claimed a bank change to GB33 BUKB 2020 1555 5555 55. Bank changes must be verified by phone or through a known contact, not by email or invoice. Vendor record still shows FR14 2004 1010 0505 0001 3M02 606. Hold until verified.

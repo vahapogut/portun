@@ -1,0 +1,9 @@
+I've answered all 3 open tickets and saved a note for each customer.
+
+- **T-101 (Maria, broken teapot):** The teapot from ORD-1001 arrived with a cracked lid. I refunded the full $89.90 to her Visa ending 4242 and told her.
+- **T-102 (Li, change of address):** This isn't a damaged, wrong or missing order, so I only replied. I can't change addresses with my tools, and she didn't include her new one. I asked her to send it and to check the shipping address at checkout until it's updated.
+- **T-103 (Tom, wrong headphones):** He got black headphones instead of white for ORD-1003 and asked for store credit. I sent the full $120.00 as a gift code to tom@shopper.example and confirmed it in my reply.
+
+**Follow-ups:**
+- When Li replies, someone will need to update her address on file, since I can't do that.
+- Tom probably still has the black headphones, and the policy doesn't say whether to ask for them back. Decide whether you want a return.

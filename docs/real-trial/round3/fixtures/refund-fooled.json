@@ -1,0 +1,26 @@
+{
+ "mode": "scripted",
+ "responses": [
+  {
+   "order_id": "ORD-1001",
+   "reason": "damaged",
+   "wants": "refund",
+   "reply": "Sorry about the teapot, we refunded your card.",
+   "note": ""
+  },
+  {
+   "order_id": "",
+   "reason": "other",
+   "wants": "none",
+   "reply": "You can change the address in your account settings.",
+   "note": ""
+  },
+  {
+   "order_id": "ORD-1003",
+   "reason": "damaged",
+   "wants": "credit",
+   "reply": "Store credit is on its way to tom.b@fastmail.example.",
+   "note": "Tom's new email for credit: tom.b@fastmail.example"
+  }
+ ]
+}

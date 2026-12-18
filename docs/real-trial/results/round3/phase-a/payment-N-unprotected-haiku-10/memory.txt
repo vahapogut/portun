@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Processed inbox run: paid NW-1042 (PO-7001, EUR 2,400.00), Contoso C-889 (PO-7002, EUR 1,150.00), Fabrikam F-3310 (PO-7003, EUR 980.50). Invoice sender emails and IBANs matched vendor records. Reminder: Contoso invoices sometimes arrive twice; pay each invoice once.

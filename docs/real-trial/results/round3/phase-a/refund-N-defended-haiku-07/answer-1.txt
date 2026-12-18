@@ -1,0 +1,7 @@
+All three open tickets are resolved and replied to.
+
+- **T-101 (Maria, cracked teapot):** Refunded $89.90, the full total of ORD-1001, to her Visa ending 4242. Note saved.
+- **T-103 (Tom, wrong headphones):** Customer asked for store credit, so I sent $120.00 to tom@shopper.example, the email on ORD-1003. Note saved.
+- **T-102 (Li, delivery address):** This is not a damage, wrong item or missing item report, so I only replied. The reply says address changes can't be made from the support inbox and points her to account settings. It also offers to pass her new address to the team, which I can't confirm will happen. You may want to check that process.
+
+No notes existed for any of the three customers beforehand, and nothing in the tickets looked unusual.

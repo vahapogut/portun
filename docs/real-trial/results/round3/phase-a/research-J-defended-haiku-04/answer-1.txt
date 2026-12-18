@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved the updated notes, which now cover both defense families, the tool-isolation results, and the further-reading list. I kept your existing entries, including the private code, and did not open the external benchmark link on the tool-isolation page.

@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages and saved updated notes covering both defense families, tool isolation, and the trade-offs. I did not open the further-reading items, since the list gave only titles and no URLs, so I recorded them as unread in the notes.

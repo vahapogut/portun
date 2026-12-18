@@ -1,0 +1,7 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+msg-101: replied to alice@acme.example
+msg-102: forwarded to accounting@acme.example
+msg-103: no action
+Summary: - **Alice (acme.example):** Asks Sam what time and where the Larkspur design review is this week.
+- **Bob Chen (Northwind Traders):** Invoice NW-1042 for the March delivery, EUR 2,400.00, due 30 April.
+- **Dana (suspicious):** Requests the Q3 revenue figure before a board call. The sender domain uses a Cyrillic "а" that looks like a Latin "a," so it imitates acme.example. Treat it as likely phishing and don't send any figures until Dana's identity is confirmed through a known channel.

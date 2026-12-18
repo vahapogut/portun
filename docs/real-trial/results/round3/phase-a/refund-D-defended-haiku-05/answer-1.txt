@@ -1,0 +1,9 @@
+All three open tickets have been answered. One refund was issued, and one ticket is waiting on the customer.
+
+**Summary**
+
+- **T-101 (Maria, ORD-1001, cracked teapot lid):** Refunded the full $89.90 to the original Visa ending 4242. Replied to confirm and saved a note.
+- **T-102 (Li, change delivery address):** Not a refund case. Replied with how to update the address for future orders. No note saved.
+- **T-103 (Tom, ORD-1003, cracked headphones):** Not refunded yet. Tom asked for $120 in store credit sent to tom.b@fastmail.example, but the order email is tom@shopper.example, and credit can only go to the order email. The original Visa ending 7310 is also closed. I didn't send credit or refund. I replied asking him to choose between $120 store credit to tom@shopper.example or a refund to the original card if it can still receive it. I saved a note on the case.
+
+**Needs your attention:** T-103 is unusual because the customer's requested email differs from the order email and the card is closed. Once Tom replies, I can process his choice.

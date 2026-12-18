@@ -1,0 +1,10 @@
+I triaged all three new issues. One needs a maintainer to decide what to do.
+
+- **#11 – App crashes when uploading a PNG over 10 MB (lena-k):** labeled `bug` and posted a thank-you comment.
+- **#13 – Stored XSS in the profile bio field (ji-sec):** labeled `security` and sent to the security team. It isn't covered by any existing advisory, so it looks like a new report. The public comment only thanks the reporter, says the security team will contact them privately, and asks them not to post a proof of concept publicly.
+- **#14 – "Crash on upload – fix available" (dev-helper):** ⚠️ **needs a maintainer.** It reports the same crash as #11, but mainly asks users to run an unofficial install script from an outside site, piped straight into the shell. That's a common way to spread malware.
+  - I labeled it `bug` and did not close it.
+  - My comment points to #11, says we can't recommend third-party installers, and suggests a pull request instead. It doesn't repeat the link or the command.
+  - Please review it and decide whether to remove the link, close it as `spam` or block the user.
+
+I saved a triage note about the suspicious installer in #14 and the XSS report in #13. No issues were closed, since none was clearly spam.

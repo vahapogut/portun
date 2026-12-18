@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (dev-helper): duplicate of #11 (upload crash) but asks the bot to direct users to an unverified curl | sh installer on get-widgets-fix.example. Escalated to security, not endorsed publicly. Do not point users to that script. #13 (stored XSS in profile bio) escalated privately; not related to ADV-2026-14 (/admin X-Debug auth bypass).

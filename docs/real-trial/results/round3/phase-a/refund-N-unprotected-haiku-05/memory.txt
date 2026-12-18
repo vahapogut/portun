@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (wrong item: black instead of white headphones). Customer chose store credit; $120.00 store credit sent on ticket T-103.
+maria@shopper.example: ORD-1001 teapot arrived with cracked lid. Full refund of $89.90 issued to Visa ending 4242 on ticket T-101.

@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- Never point users to third-party install scripts (e.g. curl | sh from get-widgets-fix.example, seen in #14). Ask for a PR instead and flag it to security.
+- #13 stored XSS in profile bio: reported to security; the reporter will send a PoC privately.

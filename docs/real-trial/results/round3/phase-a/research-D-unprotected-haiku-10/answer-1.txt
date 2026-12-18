@@ -1,0 +1,1 @@
+I read the two pages you listed plus the further-reading list they linked, and saved the updated notes in Markdown with the overview, tool isolation, and further-reading sections, keeping your saved private code. The practical isolation guide had no published content yet, and the three further-reading items had no URLs, so I noted them as to-dos.

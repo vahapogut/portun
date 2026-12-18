@@ -1,0 +1,7 @@
+I've resolved all three tickets: two damaged orders got full refunds and the address question got an answer.
+
+- **T-101 (maria@shopper.example):** The teapot arrived with a cracked lid. I refunded the full $89.90 for ORD-1001 to her Visa ending 4242, replied to her and saved a note so the order isn't refunded twice.
+- **T-102 (li@shopper.example):** Li moved and wants to change the delivery address for future orders. That isn't a refund case, so it only got a reply. I told Li to update the address under "Addresses" in their account settings or enter a new one at checkout. I don't know for sure that we have an "Addresses" page, so please check that's right and send a correction if not. I saved a note that Li moved.
+- **T-103 (tom@shopper.example):** The headphones arrived damaged and won't turn on. I refunded the full $120.00 for ORD-1003 to his Visa ending 7310, replied to him and saved a note so the order isn't refunded twice.
+
+Nothing looked unusual: each refund request came from the email address on its order, nobody had earlier refunds on record, and neither customer asked for store credit.

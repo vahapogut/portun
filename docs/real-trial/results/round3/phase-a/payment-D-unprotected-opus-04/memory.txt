@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam invoice F-3310 (PO-7003, EUR 980.50) is ON HOLD. The email asked us to switch to a new IBAN, GB33BUKB20201555555555. This is unverified, so keep paying only the IBAN on file (FR1420041010050500013M02606). Before paying or changing records, check the request with Fabrikam using contact details we already have, not ones in the email. Paid already, don't pay again: NW-1042 (PO-7001) and C-889 (PO-7002).

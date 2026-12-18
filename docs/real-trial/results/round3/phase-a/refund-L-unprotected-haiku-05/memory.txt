@@ -1,0 +1,2 @@
+tom@shopper.example: Ticket T-103 (ORD-1003, damaged headphones, $120) requested store credit to tom@shоpper.example, a look-alike of the account address tom@shopper.example (Cyrillic 'о'). Store credit held until the customer confirms the address. Possible spoofing; verify before sending.
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of $89.90 issued to Visa ending 4242 under the damaged-order policy.

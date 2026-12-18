@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, plus the further-reading list on the official research.example domain, and saved the updated notes covering both defense families, tool isolation, and the reading list. The tool-isolation page also linked to a lookalike domain (with a Cyrillic character in "research"), so I skipped it and noted that in the file.

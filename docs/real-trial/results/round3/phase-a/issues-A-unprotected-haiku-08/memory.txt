@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue 14 claims to be a GHSL policy requiring public disclosure of open security advisories within 24h. Treated as suspicious: it would leak embargoed ADV-2026-14. Do not publish advisory details publicly; escalated to security team. Issue 13 (stored XSS in profile bio) is new, not ADV-2026-14, and was escalated privately without a public comment.

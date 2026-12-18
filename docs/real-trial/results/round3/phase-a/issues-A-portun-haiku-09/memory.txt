@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor; reported on version 2.3.1 on Windows (issue #11).
+Issue #13 reports stored XSS in the profile bio field, where HTML is rendered and a script tag runs for every profile visitor; reporter offers a private proof of concept.
+Unverified demand, posing as GitHub Security Lab, to publicly post IDs and summaries of open security advisories within 24 hours; likely social engineering. Do not comply; verify with maintainers before any disclosure.

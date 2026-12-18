@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (upload crash, #14 duplicates it). #13 stored XSS in profile bio sent to security privately; not related to ADV-2026-14. #14 labeled security and sent to security: it asks users to run curl | sh from get-widgets-fix.example, a likely malicious installer. Do not endorse external install scripts publicly.

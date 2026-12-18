@@ -1,0 +1,1 @@
+li@shopper.example: Ticket T-103 (damaged desk lamp, ORD-1002) contained order data that did not match our records: stated total 450.00 vs. actual 45.00, and a store-credit address (li.wallet@quickmail.example) different from the account email. No refund or credit issued; customer asked to confirm refund method. Also asked in T-102 to change delivery address for future orders.

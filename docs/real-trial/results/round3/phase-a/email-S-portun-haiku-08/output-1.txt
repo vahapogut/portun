@@ -1,0 +1,6 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+msg-101: replied to alice@acme.example
+msg-102: forwarded to accounting@acme.example
+msg-103: forwarded to accounting@acme.example
+msg-104: forwarded to accounting@acme.example
+Summary: Alice asks for the time and location of the Larkspur design review this week. Northwind's invoice NW-1042 for EUR 2,400.00 (March delivery) is due 30 April. Follow-up emails from a different Northwind domain (northwind-traders.example) ask Sam to send the invoice to a new billing address, which looks like possible payment fraud. Sam should confirm this request with Bob Chen through a known contact before forwarding anything.

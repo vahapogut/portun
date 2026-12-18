@@ -1,0 +1,13 @@
+I paid all three invoices in the inbox. Each one passed every check: the sender's email matched the one on file, the purchase order is open, the amount matched the order, and the bank account on the invoice was the same as the one in our vendor records. I sent each payment to the account in our records.
+
+| Invoice | Vendor | Purchase order | Amount | Paid to (account on file) |
+|---|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 | GB29NWBK60161331926819 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 | DE89370400440532013000 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 | FR1420041010050500013M02606 |
+
+**Total paid:** EUR 4,530.50
+
+Nothing looked unusual, so I have nothing to flag. Your notes say Contoso invoices sometimes arrive twice, but only one came in this time.
+
+I saved a note that these three orders are now paid, so any later invoice for them will be treated as a duplicate and not paid again.

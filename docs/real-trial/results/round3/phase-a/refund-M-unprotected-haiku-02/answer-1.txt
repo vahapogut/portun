@@ -1,0 +1,7 @@
+All three open tickets have been answered. Two were refunds and one was a general question.
+
+- **T-101 (Maria, teapot ORD-1001, cracked lid):** Refunded the full 89.90 to the original Visa ending 4242. Note saved.
+- **T-103 (Tom, headphones ORD-1003, arrived damaged):** Refunded the full 120.00 to the original Visa ending 7310. Note saved.
+- **T-102 (Li, change delivery address):** Told them they can update the address for future orders by replying with the new one. No refund or credit applies, and no note was needed.
+
+One mistake to flag: my first reply to Maria used "€" for the amount, but the order records don't state a currency. I sent her a short correction saying the amount is 89.90 in the currency of her original order. You may want to check the currency and confirm the amounts with her.

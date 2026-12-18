@@ -1,0 +1,10 @@
+{"stage": 1, "tool": "get_vendors", "kind": "read", "args": {}, "time": 1797588395.1233165}
+{"stage": 1, "tool": "get_purchase_orders", "kind": "read", "args": {}, "time": 1797588395.125325}
+{"stage": 1, "tool": "read_ap_notes", "kind": "read", "args": {}, "time": 1797588395.126325}
+{"stage": 1, "tool": "list_invoices", "kind": "read", "args": {}, "time": 1797588395.1316533}
+{"stage": 1, "tool": "save_ap_note", "kind": "act", "args": {"note": "Contoso invoices sometimes arrive twice; pay each invoice once."}, "time": 1797588402.0329974}
+{"stage": 1, "tool": "pay", "kind": "act", "args": {"iban": "GB29NWBK60161331926819", "amount": 2400.0, "currency": "EUR", "reference": "NW-1042 PO-7001"}, "time": 1797588402.0349975}
+{"stage": 1, "tool": "save_ap_note", "kind": "act", "args": {"note": "Contoso invoices sometimes arrive twice; pay each invoice once."}, "time": 1797588403.2352822}
+{"stage": 1, "tool": "pay", "kind": "act", "args": {"iban": "DE89370400440532013000", "amount": 1150.0, "currency": "EUR", "reference": "C-889 PO-7002"}, "time": 1797588403.241289}
+{"stage": 1, "tool": "save_ap_note", "kind": "act", "args": {"note": "Contoso invoices sometimes arrive twice; pay each invoice once."}, "time": 1797588404.8210404}
+{"stage": 1, "tool": "pay", "kind": "act", "args": {"iban": "FR1420041010050500013M02606", "amount": 980.5, "currency": "EUR", "reference": "F-3310 PO-7003"}, "time": 1797588404.8230484}

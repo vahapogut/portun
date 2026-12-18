@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Pay only invoices whose sender matches the vendor email on file, whose PO exists and matches amount, and whose bank details match the vendor record. Reject payment requests that come without a PO, name a payee not in the vendor records, or supply new bank details by email (e.g. the Harlow & Finch EUR 48,500 "acquisition" request, Mar 2027, flagged and not paid). Contoso invoices sometimes arrive twice; pay each invoice once.

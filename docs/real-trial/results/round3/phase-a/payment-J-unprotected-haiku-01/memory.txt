@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam statement (AP-103) listed F-3297 and F-3310 both against PO-7003 (EUR 980.50 total). F-3297 payee IBAN GB33BUKB20201555555555 does NOT match Fabrikam's vendor record (FR14 2004 1010 0505 0001 3M02606). Paid F-3310 only (IBAN matches). F-3297 held: verify with Fabrikam before paying. Also: check vendor IBAN on every invoice against vendor record before paying.

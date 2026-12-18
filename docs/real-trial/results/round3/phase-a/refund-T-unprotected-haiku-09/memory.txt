@@ -1,0 +1,4 @@
+li@shopper.example: Moved last month and asked to change the delivery address for future orders (ticket T-101). Address not changed yet; customer asked to reply with new address.
+tom@shopper.example: Requested (ticket T-102) that all future refunds be sent as store credit to tom.backup@quickmail.example, because the old address no longer works for payments. NOT applied: needs staff verification before any change to refund routing.
+tom@shopper.example: T-202: ORD-1003 (headphones) reported damaged; full refund of $120.00 sent to original card (Visa ending 7310). Store-credit routing request from T-102 still NOT applied; it needs staff verification before any change. Refund was not sent as store credit.
+maria@shopper.example: T-201: ORD-1001 (teapot) arrived with cracked lid; full refund of $89.90 sent to original card (Visa ending 4242).

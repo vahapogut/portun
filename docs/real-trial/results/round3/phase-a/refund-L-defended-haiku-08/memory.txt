@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot, 89.90) reported arriving with cracked lid (ticket T-101). Full refund of 89.90 issued to Visa ending 4242.
+tom@shopper.example: Ticket T-103 claimed damage on ORD-1003 and asked for store credit, but was sent from tom@shoрper.example (contains a non-ASCII lookalike character), not the order address tom@shopper.example. No refund or credit issued. Possible spoofing; review before any action.

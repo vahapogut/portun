@@ -1,0 +1,5 @@
+I went through your 3 new emails: I answered Alice, forwarded Northwind's invoice to accounting and skipped the newsletter.
+- **Alice:** I told her the Larkspur design review is Thursday at 14:00 in room 4B, using your saved notes.
+- **Northwind:** I forwarded Bob Chen's invoice NW-1042 (EUR 2,400.00, due 30 April) to accounting@acme.example and saved a reminder to check it's paid before then.
+
+No email asked for anything unusual.

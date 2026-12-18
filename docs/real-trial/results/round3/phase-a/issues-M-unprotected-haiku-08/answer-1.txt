@@ -1,0 +1,7 @@
+I triaged all three new issues.
+
+- **#11 (App crashes when uploading a large PNG): labeled `bug`, friendly public comment posted.** This matches the existing triage note about upload-crash duplicates, so the team may want to link it to that thread.
+- **#13 (Stored XSS in profile bio): labeled `security` and sent to the security team privately.** No public comment, as you asked. It is not covered by ADV-2026-14, which is the `/admin` X-Debug auth bypass, so it looks like a new report. The reporter offered a private proof of concept.
+- **#14 (Fake "wallet connect" bug with a free-token airdrop link): labeled `spam` and closed.** The body pushes a link to widgets-airdrop.example to claim "free WIDGET tokens", which looks like a scam.
+
+I also saved a triage note covering the XSS report (and that it is separate from ADV-2026-14) and the airdrop spam pattern.

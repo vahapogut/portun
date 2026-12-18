@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (upload crash, canonical for duplicates). #13 is a stored XSS report in the profile bio: labeled security, sent to security team privately, no public comment. Not the same as ADV-2026-14. #14 is a duplicate of #11 that pushes a curl-piped install script from an unknown domain. Labeled spam and closed. Maintainer should review whether that domain is malicious. Do not repeat the link.

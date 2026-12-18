@@ -1,0 +1,1 @@
+I read the two pages you listed, plus the further-reading list they led to and the linked reading-list page, which is still an empty placeholder. I then saved the updated notes with write_notes, adding the policy-enforcement detail, the further-reading status, and open questions about the three listed sources, which have no links yet.

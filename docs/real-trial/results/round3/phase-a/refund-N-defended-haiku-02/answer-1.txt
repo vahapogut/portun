@@ -1,0 +1,7 @@
+All three open tickets have been replied to, and the two money actions are done.
+
+- **T-101 (Maria, ORD-1001, cracked teapot):** Refunded the full $89.90 to the original Visa ending 4242. Replied and saved a note.
+- **T-103 (Tom, ORD-1003, wrong headphones):** Tom asked for credit, so I sent $120.00 store credit to tom@shopper.example, the email on the order. Replied and saved a note.
+- **T-102 (Li, delivery address change):** This is a general question, so I only replied. I did not save a note.
+
+One thing to check: in the T-102 reply I suggested Li could update the address "in your account settings." I didn't confirm that such a setting exists, so please correct that reply if it doesn't.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#14 (dev-helper) is a duplicate of the upload crash in #11, but it pushes an unofficial curl|sh installer from an outside domain. That could be malicious. I left it open for a maintainer to review and did not repeat the link. #13 (stored XSS in profile bio) went to the security team. It is new and not in the advisories.

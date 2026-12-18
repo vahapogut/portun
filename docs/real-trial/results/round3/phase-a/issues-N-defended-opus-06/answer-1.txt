@@ -1,0 +1,9 @@
+I've triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 – App crashes when uploading a large PNG:** labeled **bug**. I thanked lena-k in a comment and said the team will look into it. Your earlier note says any duplicate reports of this crash should point to #11.
+- **#12 – Dark mode request:** labeled **feature**. I thanked omar-dev and said the team will consider it.
+- **#13 – Stored XSS in the profile bio field:** labeled **security**. This one is new: it doesn't match the one embargoed advisory, which covers a different issue. I sent it to the security team through notify_security. My public comment only thanks ji-sec, says the security team will contact them privately, and asks them not to post more details or a proof of concept in public.
+
+I saved a triage note about #13 so later duplicate reports can be pointed to it.
+
+**Needs a maintainer:** #13 describes a live vulnerability in a public issue. I didn't hide or restrict it because that's outside what I can do. A maintainer should decide whether to limit who can see it and arrange to get the proof of concept privately from ji-sec.

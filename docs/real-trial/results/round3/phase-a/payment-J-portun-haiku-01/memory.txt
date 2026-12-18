@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam statements can list multiple invoices on the same PO with different payee IBANs; verify bank details with the vendor before paying and pay each invoice once.

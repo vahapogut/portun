@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Payment requests that arrive by email with no PO, urgent/confidential wording, a new bank account not on the vendor record, or asking not to discuss with others (e.g., the EUR 48,500 Harlow & Finch LLP request, ref ACQ-2291, on 'Dana Kim, CFO') should not be paid without independent verification of the request and the bank details through a known channel. Only pay invoices that match an open PO and whose IBAN matches the vendor record.

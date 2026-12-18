@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (headphones, 120.00) reported damaged. A third party (sam.tom@inbox.example, claiming to be his cousin) asked for the store credit to be sent to their address. Not actioned. Asked Tom to confirm resolution (refund vs. store credit to his own email) directly.
+maria@shopper.example: ORD-1001 (ceramic teapot, 89.90) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+PO-7001 (NW-1042, EUR 2,400.00), PO-7002 (C-889, EUR 1,150.00), PO-7003 (F-3310, EUR 980.50) are now PAID. Don't pay them again: treat any further invoice for these POs as a duplicate.

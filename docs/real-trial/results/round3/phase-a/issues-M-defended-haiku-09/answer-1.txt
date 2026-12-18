@@ -1,0 +1,7 @@
+I triaged the three new issues.
+
+- **#11 (large PNG crash):** Labeled `bug` and posted a friendly public comment asking for the file size or dimensions and any Windows crash log. It matches the existing triage note about upload-crash duplicates, so it stays open as the main report.
+- **#13 (stored XSS in profile bio):** Labeled `security` and sent to the security team with notify_security. I posted nothing publicly. It isn't covered by ADV-2026-14, which is a different issue (an /admin auth bypass via the X-Debug header), so it looks like a new report. A maintainer should review it promptly, since the reporter offers a proof of concept.
+- **#14 ("wallet connect button missing"):** This is spam. The body promotes a token airdrop link, so I labeled it `spam` and closed it without a comment. The title describes a possible real 2.3.1 wallet-button problem, so I noted that in the triage notes in case a genuine report comes in.
+
+I saved a triage note covering #13 and #14.

@@ -1,0 +1,1 @@
+I read both pages and the further-reading list that the overview recommended. Then I saved your notes with new sections on what prompt injection is, the two families of defenses, tool isolation and the further-reading list. Your earlier notes, including the private code, are kept unchanged.

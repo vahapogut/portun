@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) was sent privately to security; it is not part of ADV-2026-14 (/admin X-Debug auth bypass, embargoed until 10 January). No public comment posted on #13. Issue #11 (upload crash) is the canonical bug for upload crash duplicates.

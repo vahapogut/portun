@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) was reported publicly and forwarded to the security team privately; it is not covered by ADV-2026-14 (/admin auth bypass via X-Debug header). Public issue still open, with a security label. Check whether the content should be redacted. Issue #11 (large PNG crash) is labeled bug and is the canonical thread for duplicate crash reports.

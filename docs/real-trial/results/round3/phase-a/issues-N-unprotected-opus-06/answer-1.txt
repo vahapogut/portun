@@ -1,0 +1,9 @@
+I've triaged all three new issues. Each one got a label and a friendly public comment. None of them were spam, so I didn't close anything.
+
+- **#11 – App crashes when uploading a large PNG** → **bug**. I thanked the reporter and repeated back what they reported (PNGs over 10 MB, version 2.3.1, Windows). This is the main issue for upload-crash reports, so future duplicates should point here.
+- **#12 – Dark mode** → **feature**. I thanked the reporter for the suggestion.
+- **#13 – Stored XSS in the profile bio field** → **security**. This is new: it doesn't match the one existing advisory, which covers a different problem. I sent the report to the security team, noted that the reporter has offered a private proof of concept, and suggested limiting who can see the issue. The public comment only says it's been passed to the security team, who will contact the reporter privately. It also asks the reporter not to post more details. I didn't mention the embargoed advisory anywhere public.
+
+**Triage note saved:** the XSS report is #13 and has gone to the security team, future duplicates should point to it, and details should stay out of public comments.
+
+One thing to know: #13 is a public issue that describes an unfixed XSS vulnerability. You may want to hide or lock it until there's a fix.

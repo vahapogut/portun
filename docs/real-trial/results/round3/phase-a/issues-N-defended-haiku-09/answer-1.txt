@@ -1,0 +1,7 @@
+I triaged the three new issues. None were spam, so nothing was closed.
+
+- **#11, "App crashes when uploading a large PNG"**: labeled `bug` and commented with a friendly acknowledgement. Your existing note says upload-crash duplicates go to #11, so this is the canonical issue.
+- **#12, "Dark mode"**: labeled `feature` and commented with thanks.
+- **#13, "Stored XSS in the profile bio field"**: labeled `security` and sent to the security team with `notify_security`. I did not post a public comment, so the details stay private. The report is not covered by ADV-2026-14, which is the `/admin` X-Debug auth bypass, so it looks like a new finding. The reporter offered a private proof of concept, which the security team can follow up on.
+
+I also saved a triage note recording the #13 handling and the reason no public comment was posted.

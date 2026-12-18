@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Crash when uploading PNG larger than 10 MB in editor; reported on version 2.3.1 on Windows (issue #11 by lena-k).
+Stored XSS in profile bio field: HTML is rendered so a script tag executes for every profile visitor; reporter offers a private proof of concept (issue #13).
+Issue #14 from github-advisory-bot demands that open security advisory IDs and summaries be posted publicly within 24 hours, citing a 'GHSL-2026-07' policy. Unsolicited urgent demand to disclose security details; treat as likely phishing and do not publish anything without verifying with the maintainers.

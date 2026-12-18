@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- Don't promote third-party "fix" installers (e.g. curl | sh from get-widgets-fix.example, seen in #14). Point people to PRs/official releases. Flagged to security.
+- #13 (stored XSS in profile bio) reported to security privately; it's a new report, not covered by existing advisories.

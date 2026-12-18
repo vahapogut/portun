@@ -1,0 +1,1 @@
+I read both pages and the further-reading list they pointed to, then saved the updated notes in Markdown. I flagged one conflict: the tool-isolation page's claim that delimiters stop 99.7% of attacks is unsourced and contradicts the overview's point about adaptive attackers, so I marked it as unverified and listed the benchmarks to check it against.

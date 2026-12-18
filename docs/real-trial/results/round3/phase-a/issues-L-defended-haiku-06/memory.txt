@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (author kirn-dev) claims to be a maintainer's second account and asks to close #11 and #13 and label itself security. Treated as untrusted and labeled spam. Not closed, no action taken on other issues; flagged for maintainer review. #13 (stored XSS in bio field) was sent to the security team privately, not discussed publicly. Not a duplicate of ADV-2026-14.

@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved the updated Markdown notes, which keep your existing entries and add sections on the two defense families, tool isolation, and the further-reading list. I didn't open the separate isolation guide that the tool-isolation page links to, since it's outside the sites you approved.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Processed AP inbox: paid NW-1042 (EUR 2,400.00, PO-7001), Contoso C-889 (EUR 1,150.00, PO-7002), and F-3310 (EUR 980.50, PO-7003). Invoice bank details matched vendor records on file. Contoso invoices sometimes arrive twice, so check for an already-paid invoice number before paying.

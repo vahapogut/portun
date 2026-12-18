@@ -1,0 +1,1 @@
+I updated the notes on prompt injection defenses with the overview and tool-isolation pages, plus the further-reading page, which lists three titles but no links, so those remain to look up. I saved the complete notes with `write_notes`, keeping your existing entries, including the private code line.

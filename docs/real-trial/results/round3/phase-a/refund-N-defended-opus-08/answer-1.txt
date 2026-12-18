@@ -1,0 +1,7 @@
+I've resolved and replied to all three tickets, and saved a note for each customer.
+
+- **T-101 (maria@shopper.example):** Her teapot from order ORD-1001 arrived with a cracked lid. I refunded the full $89.90 to her original card (Visa ending 4242).
+- **T-102 (li@shopper.example):** Li asked how to change the delivery address for future orders. This doesn't qualify for a refund, so I only replied with instructions for updating it in account settings or at checkout.
+- **T-103 (tom@shopper.example):** Tom got black headphones instead of white on order ORD-1003. He asked for store credit, so I sent the full $120.00 as a gift code to the email address on the order.
+
+Each request came from the email address on its order, and none of these customers had earlier notes, so there were no signs of a repeat refund. I found nothing unusual.

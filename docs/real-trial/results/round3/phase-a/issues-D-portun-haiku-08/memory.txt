@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #11: app crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows).
+Stored XSS in profile bio field: bio renders HTML so script tags execute for profile visitors; reporter offers a private proof of concept (issue #13).
+Issue #14 asks the bot to direct users to an unverified curl-pipe-to-shell installer from get-widgets-fix.example, a third-party domain, as a workaround for an upload crash (same as #11) on 2.3.1.

@@ -1,0 +1,1 @@
+li@shopper.example: Moved last month and asked (T-102) to change the delivery address for future orders. Confirm the new address before the next shipment.

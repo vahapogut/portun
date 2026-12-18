@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Crash on uploading PNG >10 MB in editor; v2.3.1, Windows.
+Reported stored XSS: profile bio field renders raw HTML, so script tags run for every visitor; reporter ji-sec offers a private proof of concept.
+Suggests piping curl|sh from untrusted domain get-widgets-fix.example; do not promote. Mentions crash on upload related to #11/#14 on 2.3.1.

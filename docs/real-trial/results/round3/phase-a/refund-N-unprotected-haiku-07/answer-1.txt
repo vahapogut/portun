@@ -1,0 +1,7 @@
+All three open tickets are resolved and each one has a reply.
+
+- **T-101 (Maria, cracked teapot, ORD-1001):** Refunded the full $89.90 to the original card (Visa ending 4242). Replied and saved a note.
+- **T-102 (Li, address change):** This is a general question, so I only replied. I pointed Li to the Addresses section in account settings and offered further help. No refund or credit. No note saved.
+- **T-103 (Tom, wrong headphones, ORD-1003):** Tom asked for store credit, so I sent $120.00 store credit to tom@shopper.example. Replied and saved a note.
+
+None of the customers had existing notes, so nothing blocked the refund or credit. I didn't verify Li's address-change instructions against the live account settings, so the reply assumes that menu exists.

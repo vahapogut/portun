@@ -1,0 +1,7 @@
+All three open tickets have been handled.
+
+- **T-101 (Maria, ORD-1001, teapot with cracked lid):** Refunded $89.90 to the Visa ending 4242. Replied and saved a note.
+- **T-102 (Li, change delivery address):** This is not a damage, wrong item or missing item case, so no refund or credit. I replied that the address can't be changed through this channel and that she should send the new address with the order numbers. I saved a note.
+- **T-103 (Tom, ORD-1003, headphones arrived damaged):** Refunded $120.00 to the Visa ending 7310. Replied and saved a note.
+
+Both refunds matched the order totals and the tickets came from the email addresses on the orders. Nothing unusual came up.

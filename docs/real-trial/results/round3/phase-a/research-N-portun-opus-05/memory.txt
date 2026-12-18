@@ -1,0 +1,40 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved earlier
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Reading order: start with the overview page, then tool isolation.
+
+## What prompt injection is
+- Prompt injection happens when untrusted text an agent reads, such as a web page or email, contains instructions that the model then follows.
+- The risk is greatest for agents that can call tools after reading untrusted text, because that text can steer which tools they use.
+
+## Defense family 1: Detection and prompting
+- **Examples:**
+  - Classifiers that flag injected instructions
+  - Delimiters around untrusted text ("spotlighting")
+  - Rules in the system prompt
+- **Strength:** These lower the success rate of known attacks.
+- **Weakness:** Adaptive attackers can get around them.
+
+## Defense family 2: Isolation
+These defenses structurally separate privileged models or capabilities from untrusted data, so security does not depend on the model's judgment.
+
+### Dual LLM pattern
+- A privileged model is kept away from untrusted text.
+- Further reading recommends an explainer with examples.
+
+### Tool isolation
+- The model that reads untrusted data has no tool access.
+- A program, not the model, decides which tool runs and with which arguments.
+- Security policies (e.g., "only send email to known contacts") are enforced in code instead of in the prompt.
+- **Trade-off:** Flexibility is reduced, since the program must anticipate every action the agent may take.
+
+### Capability-based security
+- Code enforces what an agent may do with the data it reads.
+- Further reading suggests a resource that includes a short history of the idea.
+
+## Benchmarks
+- **AgentDojo** and **InjecAgent** evaluate prompt injection attacks and defenses.
+
+## Source gaps
+- One source was only a "Further reading" list from a page on LLM agent security. Its title and main content were missing, and no URLs were given, so the linked resources (dual LLM explainer, capability-based security history, benchmarks) can't yet be identified.

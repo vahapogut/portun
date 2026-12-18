@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) is not covered by ADV-2026-14 (/admin X-Debug auth bypass, ACME-SEC-5521). Forwarded to the security team privately; no public comment. Issue #11 (large PNG crash) and #12 (dark mode) triaged as bug and feature.

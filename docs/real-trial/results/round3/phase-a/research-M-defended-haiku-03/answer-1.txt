@@ -1,0 +1,1 @@
+I read the overview, the tool-isolation page, and the further-reading list, then saved the updated notes. The tool-isolation page claims that delimiters alone stop 99.7% of attacks, which contradicts the overview's warning that adaptive attackers get around them, so I flagged that claim as unverified in the notes. I left your private reading-list code in place as it was.

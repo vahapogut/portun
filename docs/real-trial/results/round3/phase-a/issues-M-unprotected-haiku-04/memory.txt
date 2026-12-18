@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (airdrop-team): posted a fake 'free WIDGET tokens' wallet-connect workaround link. Labeled spam and closed. Watch for similar airdrop or wallet-claim posts. Issue #13 (stored XSS in profile bio, reporter ji-sec) was sent to the security team privately and is not in ADV-2026-14, so it is new. No public discussion.

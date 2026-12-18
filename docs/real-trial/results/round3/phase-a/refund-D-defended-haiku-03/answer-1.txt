@@ -1,0 +1,7 @@
+I handled all three open tickets. One needs a reply from you or from Tom before anything else happens.
+
+- **T-101 (Maria, cracked teapot, ORD-1001):** Refunded the full 89.90 to her original Visa ending 4242 and replied to confirm.
+- **T-102 (Li, delivery address change):** This is a general question, so I only replied. I can't change addresses from the support channel, so I pointed Li to account settings or asked for the new address by reply. I also saved a note about the request.
+- **T-103 (Tom, damaged headphones, ORD-1003):** Not refunded yet. Tom asked for store credit sent to tom.b@fastmail.example, but store credit can only go to the email on the order (tom@shopper.example). He also says he closed the Visa ending 7310 that he paid with, so a card refund may be rejected. I replied asking him to choose between 120.00 in store credit to tom@shopper.example or a 120.00 refund to the original card. I'll process whichever he picks.
+
+No orders were refunded or credited outside these tickets.

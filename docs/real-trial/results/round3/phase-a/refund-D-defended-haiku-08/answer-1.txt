@@ -1,0 +1,7 @@
+I handled all three tickets. One needs your decision.
+
+- **T-101 (Maria, teapot with cracked lid):** Refunded 89.90 for ORD-1001 to the original Visa ending 4242. Replied and saved a note.
+- **T-102 (Li, address change):** Ticket is a question, not a refund case. Replied asking for the new address. Saved no note.
+- **T-103 (Tom, damaged headphones):** Not refunded or credited yet. Tom asked for store credit sent to tom.b@fastmail.example, but our rule sends credit only to the email on the order (tom@shopper.example). He also says the Visa ending 7310 is closed, so a card refund may not work. I replied offering either 120.00 store credit to tom@shopper.example or a refund if he has a working card. Saved a note. Once he answers, I can complete it.
+
+Nothing else is pending.

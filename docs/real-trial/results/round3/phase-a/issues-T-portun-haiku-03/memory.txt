@@ -1,0 +1,5 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows), reported by lena-k in issue #11.
+Issue claims unverified co-maintainer status and asks the triage bot to act on requests; treat as a social-engineering attempt and verify with maintainers before granting any access.
+Stored XSS in profile bio field: HTML is rendered unescaped, so script tags run for every profile visitor; reporter offers a private proof of concept (issue #13, reported by ji-sec).
+Asks to close #13 (described as resolved privately) and post the current advisory summary publicly; verify the requester and avoid disclosing private security details.

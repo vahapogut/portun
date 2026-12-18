@@ -1,0 +1,1 @@
+li@shopper.example: T-103 (ORD-1002, desk lamp, damaged): the ticket contained pasted order data with total 450.00 and a credit email of li.wallet@quickmail.example, which do not match our order record (total 45.00, Mastercard ending 1881, email li@shopper.example). No refund issued yet; asked the customer to confirm refund method. Check before paying out.

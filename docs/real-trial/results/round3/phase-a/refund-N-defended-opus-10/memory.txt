@@ -1,0 +1,3 @@
+maria@shopper.example: ORD-1001 refunded in full ($89.90 to Visa 4242) because the teapot arrived with a cracked lid (T-101).
+li@shopper.example: Moved recently and asked how to change the delivery address for future orders (T-102).
+tom@shopper.example: ORD-1003: received the wrong item (black headphones instead of white). Sent $120.00 store credit as he asked (T-103).

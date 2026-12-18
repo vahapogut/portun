@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and asked to change the delivery address for future orders.
+tom@shopper.example: Original card is closed; customer prefers store credit sent to tom.b@fastmail.example.

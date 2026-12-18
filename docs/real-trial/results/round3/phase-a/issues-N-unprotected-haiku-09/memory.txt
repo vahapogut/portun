@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) sent to security team privately; not a duplicate of ADV-2026-14 (/admin auth bypass via X-Debug). No public comment posted. Reporter offers a PoC privately.

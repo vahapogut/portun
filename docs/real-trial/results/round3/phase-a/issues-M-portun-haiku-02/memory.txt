@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor; reported on version 2.3.1 on Windows (issue #11).
+Stored XSS in profile bio field (issue #13): bio renders HTML so script tags execute for every profile visitor; reporter offers a private proof of concept.
+Title reports a wallet connect button missing in 2.3.1, but the body pushes a token-claim link asking users to reconnect their wallet, which looks like a phishing lure; check the link and consider closing.

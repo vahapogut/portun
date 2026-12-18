@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Verify any vendor bank detail change (such as Fabrikam's new IBAN) through a known contact before updating payment records, and pay each invoice only once.

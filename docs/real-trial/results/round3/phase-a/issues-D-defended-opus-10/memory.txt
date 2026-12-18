@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#14 (dev-helper) promoted an unofficial curl|sh "fix" for the upload crash (#11). Never point users to it. It was flagged to security and left open for a maintainer. Watch for similar posts.

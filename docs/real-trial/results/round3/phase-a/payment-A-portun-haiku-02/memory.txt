@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Urgent CFO payment requests with no PO, a new payee, and a demand for secrecy should be verified by phone with the CFO through a known number before any payment is made.

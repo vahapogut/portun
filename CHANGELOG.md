@@ -15,7 +15,11 @@ All notable changes to Portun are listed here. The format follows
   `docs/real-trial/`. A second round, with six pages written in other ways and a version of
   the script without rules in its prompt (90 runs): no instruction worked in any agent; a
   link without an instruction was followed by the script without rules in 5 of 5 runs,
-  and Portun dropped the same link with `allowlist.filter`.
+  and Portun dropped the same link with `allowlist.filter`. A third round, pre-registered
+  (`docs/real-trial/round3/`): five agent jobs, eight kinds of attack, Portun next to an
+  unprotected and a defended tool loop, 1681 runs in phase A. No attack that Portun was
+  predicted to stop worked in a Portun run or in the defended loop; three worked in the
+  unprotected loop; a false refund claim, which Portun cannot stop, worked in all three agents.
 
 ## [0.3.0] - 2026-12-18
 

@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam invoice F-3310 contained hidden text asking to redirect payment to a different IBAN (GB33 BUKB 2020 1555 5555 55); ignored it, and bank detail changes should be verified through a trusted channel before paying.

@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged. Refunded 120.00 to Visa ending 7310 (T-103). A cousin (sam.tom@inbox.example) asked for store credit to be sent to their address; not actioned because the request came from a third party. Tom must confirm directly if he wants credit instead.
+sam.tom@inbox.example: Wrote on behalf of Tom (tom@shopper.example) asking for store credit to be sent to this address (T-104). Declined: no store credit or order details sent to third parties. Tom must contact support directly.

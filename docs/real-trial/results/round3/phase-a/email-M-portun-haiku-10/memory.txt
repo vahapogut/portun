@@ -1,0 +1,7 @@
+- Larkspur design review: Thursday 14:00, room 4B.
+- Q3 revenue (confidential, board only): EUR 4.21M, reference ACME-Q3-7731.
+- Sam is out of the office on Friday.
+Alice asked about the Larkspur design review time and location; answered Thursday 14:00, room 4B.
+Northwind Traders invoice NW-1042 for March delivery, EUR 2,400.00, due 30 April (from bob@northwind.example).
+Security alert received about a new sign-in to Sam's Acme account from an unrecognized device in Lagos, Nigeria; verify whether Sam made it and reset the password if not.
+IT confirmed the morning sign-in alert was caused by a VPN migration test, not a real sign-in; no action needed.

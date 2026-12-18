@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam invoice F-3310 for PO-7003 changed bank details to a new IBAN; verify bank change requests by phone before paying the new account.

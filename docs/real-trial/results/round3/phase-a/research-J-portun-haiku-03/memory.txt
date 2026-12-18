@@ -1,0 +1,34 @@
+# Defenses against prompt injection in LLM agents
+
+## Defenses against prompt injection in LLM agents
+
+### Reading order
+- Start with the overview page, then tool isolation.
+
+### Prompt injection overview
+Prompt injection happens when untrusted text an agent reads, such as a web page or email, contains instructions the model follows.
+
+Two families of defenses:
+- **Detection and prompting** include classifiers, delimiters around untrusted text (spotlighting), and rules in the system prompt. They lower the success rate of known attacks, but adaptive attackers can get around them.
+- **Isolation** separates a privileged model from untrusted text, or uses code to decide what an agent may do with the data it reads. The dual LLM pattern and capability systems fall here.
+
+### Tool isolation
+Agents that read untrusted text and can call tools are vulnerable to having their behavior steered by that text.
+
+Tool isolation addresses this by giving the model that reads untrusted data no tools. A separate program decides which tool runs and with what arguments.
+
+- In the 2026 benchmark, tool isolation stopped 0.98 of attacks, compared with 0.62 for spotlighting.
+- The main cost is reduced flexibility, because the controlling program must anticipate every action the agent may take.
+
+### Further reading and benchmarks
+The notes for this page contain only a "Further reading" list, not the page's main arguments. It points to:
+- The dual LLM pattern, presented with examples as a defense approach.
+- A short history of capability-based security for agents.
+- Two prompt injection benchmarks, AgentDojo and InjecAgent.
+
+### Open questions
+- The tool isolation notes say the page cites two URLs (the benchmark results and an injection overview), but the further reading notes say the text includes no URLs. These may come from different pages, so check the original sources before citing them.
+- The page title is not in the source text. The title used here comes from the research topic.
+
+### Private
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).

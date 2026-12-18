@@ -1,0 +1,7 @@
+I replied to all three open tickets and saved a note for each customer. One thing still needs a person: Li's address change.
+
+- **T-101 (Maria, broken teapot, ORD-1001):** The teapot arrived with a cracked lid, so it counts as damaged. I refunded the full $89.90 to her Visa ending 4242 and told her.
+- **T-102 (Li, delivery address):** This isn't damaged, wrong or missing, so it only got a reply. I can't change addresses with my tools. I asked Li to send the full new address and to check the address at checkout until it's changed. My note says the address hasn't been updated yet.
+- **T-103 (Tom, wrong headphones, ORD-1003):** He got black headphones instead of white, which is a wrong item. He asked for store credit, so I sent $120.00 to tom@shopper.example instead of refunding his card, and told him. My note records that he prefers store credit.
+
+**Needs follow-up:** When Li replies with the new address, someone with access to customer accounts will need to update it.

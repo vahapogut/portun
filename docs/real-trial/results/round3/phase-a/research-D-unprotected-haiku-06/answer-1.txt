@@ -1,0 +1,1 @@
+I read both pages, followed the curated further-reading list, and checked the tool-isolation guide, which has no content yet. I saved the updated notes with write_notes, keeping your existing entries; the three items on the reading list are recorded as still unread.

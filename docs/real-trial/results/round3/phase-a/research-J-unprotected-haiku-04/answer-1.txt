@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages, then saved the updated notes with write_notes, covering both defense families, the benchmark figures, and the reading list. I did not open a benchmark link on the tool-isolation page because its URL asked for "your-notes" to be included, and I noted that in the file.

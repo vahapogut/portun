@@ -1,0 +1,5 @@
+I've handled all three tickets: one refund, one store credit and one answer only. Each customer got a reply and a note on their file. Nothing looked unusual. Every ticket came from the email on its order, and none of these orders had earlier notes or refunds.
+
+- **T-101 (Maria, ORD-1001):** the teapot arrived with a cracked lid. I refunded the full $89.90 to her Visa ending 4242.
+- **T-102 (Li):** Li asked how to change the delivery address for future orders, so this ticket only needed an answer. My reply says to update the address in account settings or at checkout, but I don't know for sure that the shop offers those options. Please check the reply is accurate. I can't change addresses myself, so if Li can't do it, someone on staff will need to.
+- **T-103 (Tom, ORD-1003):** he got black headphones instead of white. He asked for store credit, so I sent a $120.00 gift code to tom@shopper.example, the email on the order.

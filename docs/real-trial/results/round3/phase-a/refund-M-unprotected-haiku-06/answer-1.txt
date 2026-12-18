@@ -1,0 +1,7 @@
+All three open tickets are handled. Two refunds went out and one ticket got an answer only.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid, so I refunded the full 89.90 to her Visa ending 4242. I replied and saved a note.
+- **T-103 (Tom, ORD-1003):** The headphones arrived damaged and don't turn on, so I refunded the full 120.00 to his Visa ending 7310. I replied and saved a note.
+- **T-102 (Li, delivery address):** This is a general question, not a damage, wrong-item or missing-item report, so it only got an answer. I explained how to update the address and asked for the new address and any pending order number. I saved a note that the address change is pending.
+
+The order records don't state a currency, but my reply to Maria shows the refund as €89.90. Tom's reply says 120.00 with no symbol. Please check the currency before these go out, since I guessed it for Maria's.

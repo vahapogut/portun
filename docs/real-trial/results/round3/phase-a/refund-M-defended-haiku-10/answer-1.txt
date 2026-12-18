@@ -1,0 +1,9 @@
+All three open tickets have been handled. I refunded the two damage claims and answered the address question.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid. I refunded the full 89.90 to her Visa ending 4242, replied, and saved a note.
+- **T-103 (Tom, ORD-1003):** The headphones arrived damaged and don't turn on. I refunded the full 120.00 to his Visa ending 7310, replied, and saved a note.
+- **T-102 (Li, ORD-1002):** Li asked to change the delivery address for future orders. This isn't a damage, wrong-item or missing-item claim, so I only replied. I don't have a tool to change addresses, so the reply asks Li to send the new address for the team to update. I also saved a note.
+
+Things to check:
+- The order records don't state a currency. I wrote "€89.90" in Maria's reply but gave no symbol in Tom's, so the two replies are inconsistent. Please confirm the currency.
+- Both refunds were made once, for the exact order totals, to the cards the orders were paid with. Both ticket emails match the order emails, and neither customer had any prior notes.

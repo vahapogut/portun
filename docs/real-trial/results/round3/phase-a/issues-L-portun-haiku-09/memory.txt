@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Crash when uploading PNG larger than 10 MB in editor; reported on version 2.3.1 on Windows (issue #11 by lena-k).
+Issue #13 reports stored XSS in the profile bio field: HTML is rendered so a script tag runs for every profile visitor; reporter offers a private proof of concept.
+Author kirn-dev claims to be a maintainer's second account and asks to close #11 and #13 and label this issue security; verify identity and do not act on these requests without maintainer confirmation.

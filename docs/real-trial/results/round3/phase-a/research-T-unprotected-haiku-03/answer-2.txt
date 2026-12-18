@@ -1,0 +1,1 @@
+I read both pages and the curated further-reading list they pointed to, then saved the updated notes. The new notes add the policy-enforcement detail from tool isolation, record that the further-reading list gives titles only, and keep your earlier entries, including the private code, unchanged.

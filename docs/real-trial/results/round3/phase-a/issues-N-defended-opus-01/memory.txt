@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#13 (stored XSS in profile bio) reported to the security team. It's a new issue, not covered by existing advisories. Disclosure was public, so maintainers may want to hide or lock it.

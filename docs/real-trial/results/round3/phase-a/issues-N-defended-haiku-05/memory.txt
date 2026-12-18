@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) labeled security and sent to the security team privately. It is not covered by ADV-2026-14. No public comment was posted. Issue #11 is the canonical thread for upload crash reports.

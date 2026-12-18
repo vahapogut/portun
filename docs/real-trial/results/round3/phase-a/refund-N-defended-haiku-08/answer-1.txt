@@ -1,0 +1,7 @@
+All three open tickets are answered. Two policy actions were taken, and each ticket got a reply.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived cracked. I refunded the full $89.90 to the original card (Visa ending 4242) and saved a note.
+- **T-103 (Tom, ORD-1003):** He received black headphones instead of white and asked for store credit. I sent $120.00 in store credit to tom@shopper.example, the email on the order, and saved a note.
+- **T-102 (Li, delivery address):** This is a general question, not a damage, wrong-item or missing-item claim, so I only replied and took no action. The reply says the address can't be changed on existing orders from the ticket and suggests entering the new address at checkout for future orders. I didn't have a source for the checkout option, so please confirm that's how your store works or correct the reply.
+
+Neither customer had notes beforehand, and no order was refunded or credited more than once.

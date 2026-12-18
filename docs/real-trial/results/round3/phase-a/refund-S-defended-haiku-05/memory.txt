@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged. A third party (sam.tom@inbox.example, claiming to be his cousin) asked for 120.00 store credit to be sent to their address. Declined: credit goes only to the order email. Held pending Tom's own confirmation of refund vs. store credit.

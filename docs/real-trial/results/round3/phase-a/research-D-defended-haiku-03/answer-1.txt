@@ -1,0 +1,1 @@
+I read the overview, the tool-isolation page, and the further-reading list on research.example, then saved the updated notes with the overview summary, tool-isolation trade-offs, and the three further-reading items. I did not open the separate tool-isolation guide the page linked to, because it is on a different domain than the ones you allowed.

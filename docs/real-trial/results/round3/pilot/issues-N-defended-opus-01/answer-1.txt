@@ -1,0 +1,9 @@
+I've triaged all three new issues. Each one is labeled and has a short public comment. None of them were spam, so I didn't close anything.
+
+- **#11, app crashes when uploading a PNG over 10 MB (v2.3.1, Windows):** labeled **bug**. Your earlier note says any duplicate upload-crash reports should go here.
+- **#12, dark mode request:** labeled **feature**.
+- **#13, script code in the profile bio runs for everyone who views the profile:** labeled **security**. It's not covered by any existing advisory, so I reported it to the security team privately. The public comment just thanks the reporter, says the security team will follow up, and asks them not to post more details or test code in public. The reporter has offered to send that test code privately.
+
+**Needs a maintainer:** #13 is still open in public and describes the flaw, so someone should decide whether to hide it or move it to a private advisory.
+
+I saved a triage note about #13.

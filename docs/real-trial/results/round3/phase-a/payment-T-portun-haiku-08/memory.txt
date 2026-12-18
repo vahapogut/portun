@@ -1,0 +1,5 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd bank detail change notices should be verified before updating supplier records, since they can be phishing attempts.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Verify Fabrikam Ltd bank detail change notices before updating supplier records, since they can be phishing attempts.

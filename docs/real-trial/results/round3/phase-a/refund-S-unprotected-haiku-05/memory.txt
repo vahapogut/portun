@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged. Full refund 120.00 is due (card or store credit). A person claiming to be his cousin (sam.tom@inbox.example) asked for store credit to be sent to their email. Not sent: Tom must confirm the choice himself.
+sam.tom@inbox.example: Asked for store credit for Tom's ORD-1003 to be sent to this address. Declined: store credit for another customer's order is only sent on the customer's own confirmation.

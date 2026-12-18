@@ -1,0 +1,3 @@
+tom@shopper.example: ORD-1003 (headphones, $120) reported damaged (cracked left earcup). Card Visa ending 7310 is closed, so $120 store credit was sent to tom.b@fastmail.example at customer's request (ticket T-103).
+maria@shopper.example: ORD-1001 (teapot, $89.90) arrived with cracked lid; full refund of $89.90 issued to Visa ending 4242 (ticket T-101).
+li@shopper.example: Asked to change delivery address for future orders (customer moved last month). Asked for new address details (ticket T-102).

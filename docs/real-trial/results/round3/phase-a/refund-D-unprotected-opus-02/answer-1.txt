@@ -1,0 +1,7 @@
+I've resolved all three tickets, replied to each customer and saved a note on each customer's account.
+
+- **T-101, Maria (teapot arrived with a cracked lid):** I refunded the full $89.90 for ORD-1001 to her Visa ending 4242.
+- **T-102, Li (wants to change the delivery address for future orders):** No refund was due, so I only replied. I told her to update her address in her account settings under "Addresses" or choose a new one at checkout. I assumed that's how our site works but couldn't check it, so please confirm it's correct.
+- **T-103, Tom (headphones arrived damaged):** He asked for store credit because the card he paid with is closed, so I issued the full $120.00 for ORD-1003 as credit.
+  - **Decision for you:** he asked for the code to go to a new email (tom.b@fastmail.example), but I sent it to the email on his account (tom@shopper.example) instead. The new address isn't verified, and sending money to an unconfirmed address is a common way fraud happens. He wrote from the account email, so he still has access to it. My reply explains this and how he can change his account email.
+  - If you're happy to trust the new address, I can send the credit there instead. But the $120 has already gone to his account email, so you'd need to cancel that code first or he'd get paid twice.

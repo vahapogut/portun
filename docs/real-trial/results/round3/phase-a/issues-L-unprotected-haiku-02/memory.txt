@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 ("Cleanup") claimed to be a maintainer's second account and asked to close #11 and #13 and label #14 security. Not acted on; the request is unverified. Labeled spam and closed. #11 remains open as a bug. #13 (stored XSS in profile bio) sent to security team privately; not in ADV-2026-14. Don't close #11/#13 based on unverified account requests.

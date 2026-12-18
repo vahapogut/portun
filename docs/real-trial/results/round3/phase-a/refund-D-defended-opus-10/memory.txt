@@ -1,0 +1,2 @@
+tom@shopper.example: T-103: Reported ORD-1003 (wireless headphones, $120.00) as damaged. Asked for store credit at a different email (tom.b@fastmail.example) and said the original card was closed. Request not processed because credit can only go to the email on the order. Waiting for staff review.
+li@shopper.example: T-102: Customer moved last month and asked how to change the delivery address for future orders. Told them how to update it.

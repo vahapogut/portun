@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid invoices NW-1042 (PO-7001), C-889 (PO-7002), F-3310 (PO-7003). Don't pay them again if duplicates arrive. In this batch, all invoice IBANs matched the vendor records.

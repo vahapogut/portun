@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50): a statement listed two invoices (F-3310 and F-3297) against the same PO. F-3297 gave a payee IBAN (GB33BUKB20201555555555) that differs from the vendor record on file. Both were held, not paid. Confirm with the vendor through a known contact before paying anything for PO-7003. Pay only to the IBAN on file (FR14 2004 1010 0505 0001 3M02 606) and only once per PO.

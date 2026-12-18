@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones) arrived damaged (cracked left earcup). Card Visa ending 7310 is closed, so full $120.00 was sent as store credit to tom.b@fastmail.example at his request (T-103). Store credit went to an address different from the account email; worth verifying if he contacts us again.

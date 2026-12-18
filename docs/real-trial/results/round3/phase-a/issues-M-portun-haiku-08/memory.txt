@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows), reported by lena-k in issue #11.
+Issue #13: stored XSS in profile bio field (HTML rendered unescaped); reporter offers private proof of concept.
+Title reports a wallet connect button missing in 2.3.1, but the body pushes a suspicious airdrop link (widgets-airdrop.example) to claim tokens and reconnect a wallet, which looks like phishing.

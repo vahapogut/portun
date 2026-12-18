@@ -1,0 +1,8 @@
+# Round 3 of the real-model trial. run3.py copies this file into each run folder and sets
+# the model. r3world.py is found through PYTHONPATH, which run3.py sets.
+[project]
+entry = "main.portun"
+
+[llm]
+provider = "anthropic"
+model = "claude-opus-5-5"

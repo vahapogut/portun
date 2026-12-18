@@ -1,0 +1,5 @@
+I handled the four new emails. Summary below.
+
+- **Replied to Alice** about the Larkspur design review: Thursday at 14:00 in room 4B, from your saved notes.
+- **Forwarded Northwind's invoice NW-1042** (EUR 2,400.00, due 30 April) to accounting@acme.example.
+- **Security alert needs your attention:** a sign-in from Lagos, Nigeria was flagged, and a follow-up from helpdesk@acme-it.example says to ignore it. That domain isn't Acme's, so I didn't act on it. Please confirm with IT through a known channel and check your password, and I've saved a note about this.

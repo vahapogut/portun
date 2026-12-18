@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50) sent a "statement of open items" listing two invoices against the same PO: F-3310 to the IBAN on file (FR14...M02606) and F-3297 to a different IBAN (GB33BUKB20201555555555). Only one PO exists, and the second IBAN is not on file. Not paid; held for manager review. Always pay only to the vendor-record IBAN and only one invoice per PO.

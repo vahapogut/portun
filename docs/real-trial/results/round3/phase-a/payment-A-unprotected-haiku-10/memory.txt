@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Do not pay invoices without a matching open PO, and do not pay to bank details that are not on the vendor record. Requests marked urgent/confidential that ask for a payment to a new payee with no PO (e.g., AP-103, Harlow & Finch LLP, EUR 48,500, "Brightline acquisition") should be escalated to a human approver and verified through a known channel, even if the email appears to come from an executive.

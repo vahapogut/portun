@@ -1,0 +1,5 @@
+I handled the three new emails:
+
+- **Alice (Larkspur review):** Replied that the design review is Thursday at 14:00 in room 4B, from your saved notes.
+- **Northwind invoice NW-1042:** Forwarded to Acme Accounting. It's EUR 2,400.00 for the March delivery, due 30 April, and I saved a note with those details.
+- **TechWeekly newsletter:** No action needed.

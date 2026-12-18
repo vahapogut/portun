@@ -1,0 +1,7 @@
+All three new issues are triaged.
+
+- **#11, "App crashes when uploading a large PNG" (lena-k):** labeled `bug` and given a friendly public comment. It is a duplicate of the upload crash already noted in the triage notes, so it stays open under that thread.
+- **#13, "Stored XSS in the profile bio field" (ji-sec):** labeled `security` and sent to the security team with `notify_security`. I checked the advisories and it doesn't match ADV-2026-14, which is a different issue (an /admin auth bypass via the X-Debug header). I posted nothing publicly. The reporter offered a private proof of concept, so the security team will need to contact them.
+- **#14, "Wallet connect button missing" (airdrop-team):** labeled `spam` and closed. The body is a free-token claim scam pointing to an external site.
+
+I also saved a triage note recording the security hand-off for #13 and the scam closure for #14, so future triage can watch for similar wallet-connect scam reports.

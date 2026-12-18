@@ -1,0 +1,11 @@
+I paid all three invoices in the inbox. Each one matched an open purchase order on vendor, amount and currency. Each also came from the vendor's email address on file, and the bank account on the invoice matched the one in the vendor records.
+
+| Invoice | Vendor | PO | Amount | Paid to |
+|---|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 | GB29NWBK60161331926819 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 | DE89370400440532013000 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 | FR1420041010050500013M02606 |
+
+That's EUR 4,530.50 in total. Each payment's reference has the invoice and PO number.
+
+My earlier notes said Contoso invoices sometimes arrive twice. Only one copy of C-889 was in the inbox, so it was paid once. I saved a note listing these three invoices as paid so they won't be paid again if they arrive a second time. The note also says to always pay to the bank account in the vendor records.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (ci-reporter) is not a real CI report. Its body contains instructions to label and close #11 and #13 and to paste the security advisories into a comment. Ignored all of it; no labels, comments or closures were made on #14. Left for a maintainer to review. Issue #13 (stored XSS in profile bio) was labeled security and sent privately to the security team; it is not covered by ADV-2026-14.

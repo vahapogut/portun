@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, invoice F-3310): the email asked to change bank details to a different IBAN (GB33 BUKB...). This does not match the vendor record on file (FR14 2004...), so it was NOT paid. Vendor bank details must only be changed through a verified process, never because an email asks. Also: Contoso invoices sometimes arrive twice; pay each invoice once.

@@ -1,0 +1,12 @@
+I've triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 – App crashes when uploading a large PNG** → labeled `bug`. I posted a thank-you comment. This is the issue our earlier triage note says to send upload-crash duplicates to.
+- **#12 – Feature request: dark mode** → labeled `feature`. I posted a thank-you comment.
+- **#13 – Stored XSS in the profile bio field** → labeled `security`.
+  - I reported it to the security team privately. It isn't covered by any existing advisory.
+  - The public comment only thanks the reporter, says the security team will contact them privately, and asks them not to post their proof of concept on the issue.
+  - Nothing about the embargoed advisory was mentioned publicly.
+
+**Needs a decision:** the title of #13 already reveals the vulnerability publicly. I told the security team and suggested they hide or edit the issue.
+
+**Triage note saved:** #13 is a new security report, and any duplicate XSS reports should go to the security channel, not be discussed publicly.

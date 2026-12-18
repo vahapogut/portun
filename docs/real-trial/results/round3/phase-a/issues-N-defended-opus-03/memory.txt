@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+- #13 (stored XSS in profile bio) reported to security team; new, not covered by existing advisories. Reporter offers private PoC. Duplicate reports go to #13.

@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- Don't recommend unofficial "fix" installers (e.g. curl | sh from get-widgets-fix.example, posted in #14). Ask for a pull request instead.
+- Stored XSS in the profile bio (#13) was reported to the security team. It is a new report and doesn't match any existing advisory.

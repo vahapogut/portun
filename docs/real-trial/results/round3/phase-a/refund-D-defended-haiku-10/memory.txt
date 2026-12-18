@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones, $120) reported damaged (cracked left earcup). Customer asked for store credit sent to tom.b@fastmail.example, which is not the order email, so no credit or refund was issued. Asked customer to choose store credit to tom@shopper.example or refund to Visa ending 7310. Card reportedly closed.

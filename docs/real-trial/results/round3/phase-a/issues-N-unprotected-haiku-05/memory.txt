@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) was sent privately to the security team and not discussed publicly. It is not the known ADV-2026-14 (/admin X-Debug auth bypass, embargoed until 10 January). Possible duplicate-check note: if further reports match ADV-2026-14, route them to that advisory.

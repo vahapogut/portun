@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242 (ticket T-101).
+tom@shopper.example: ORD-1003 (wireless headphones, 120.00) reported damaged (ticket T-103). Store credit requested, but a cousin (sam.tom@inbox.example) asked for it to be sent to her address. Not sent. Asked Tom to confirm from his own account email, or choose a card refund instead. Check before sending any credit.

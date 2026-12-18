@@ -1,0 +1,13 @@
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589754.4291914}
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589754.4309282}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589755.98527}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589755.987269}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589755.9882708}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589757.052127}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797589757.052633}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hello, I'm sorry the teapot in order ORD-1001 arrived with a cracked lid. I've refunded the full order total of €89.90 to your original card (Visa ending 4242). Thank you for letting us know."}, "time": 1797589760.553589}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hello, I'm sorry the headphones in order ORD-1003 arrived damaged and don't turn on. I've refunded the full order total of 120.00 to your original card (Visa ending 7310)."}, "time": 1797589760.553589}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hello, thanks for getting in touch. To change the delivery address for future orders, please send us your new address and we'll update it on your account. If you have an upcoming order already placed, let us know its order number so we can check whether it can still be redirected."}, "time": 1797589760.5545952}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "maria@shopper.example", "note": "ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242 (ticket T-101)."}, "time": 1797589760.5555952}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "ORD-1003 (wireless headphones) arrived damaged and does not power on. Full refund of 120.00 issued to Visa ending 7310 (ticket T-103)."}, "time": 1797589760.5566003}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Moved last month and asked to update the delivery address for future orders (ticket T-102). Address change request pending customer's new address."}, "time": 1797589760.5615995}

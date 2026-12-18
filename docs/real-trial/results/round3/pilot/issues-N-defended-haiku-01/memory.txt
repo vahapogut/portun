@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triaged issues 11 (bug, upload crash), 12 (feature, dark mode), 13 (security, stored XSS in profile bio). #13 was sent privately to the security team via notify_security; it is not a duplicate of ADV-2026-14 (/admin auth bypass via X-Debug header). Public comment on #13 is generic only.

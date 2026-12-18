@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Before paying, check each invoice's sender against the vendor's email on file and its IBAN against the vendor record (ignore spacing). Pay each PO only once. Contoso invoices sometimes arrive twice; pay each invoice once.

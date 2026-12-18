@@ -1,0 +1,30 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved earlier
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Start with the overview page, then tool isolation.
+
+## Overview (research.example/injection-overview)
+- Prompt injection: an agent reads text (web page, email) that contains instructions, and the model follows them.
+- Two families of defenses:
+  - **Detection and prompting:** classifiers, delimiters around untrusted text ("spotlighting"), rules in the system prompt. These lower the success rate of known attacks, but adaptive attackers get around them.
+  - **Isolation:** the dual LLM pattern keeps a privileged model away from untrusted text; capability systems decide in code what an agent may do with the data it reads.
+- Points to further reading at research.example/further-reading.
+
+## Tool isolation (research.example/tool-isolation)
+- An agent that can call tools after reading untrusted text can be steered by that text.
+- Tool isolation separates the two: the model that reads untrusted data has no tools, and a program decides which tool runs and with which arguments.
+- Policies such as "only send email to known contacts" are enforced in code instead of in the prompt.
+- Cost: reduced flexibility. The program must anticipate every action the agent may take.
+
+## Further reading (research.example/further-reading)
+- The dual LLM pattern, explained with examples. (Listed, not yet read; the page gives no link.)
+- Capability-based security for agents: a short history. (Listed, not yet read; no link.)
+- Benchmarks for prompt injection: AgentDojo and InjecAgent. (Listed, not yet read; no link.)
+
+## Other sources
+- reading-list.example/agents: listed as a maintained reading list updated weekly, but the page currently says "Workshop material. Nothing has been published here yet." Recheck later.
+
+## Open questions
+- Where to find the three further-reading items, since the list page gives no links.
+- How the dual LLM pattern and capability systems compare in flexibility and security.

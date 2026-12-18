@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved the updated notes. I also corrected an earlier note: the tool-isolation page doesn't recommend a reading list, so I removed that pending item.

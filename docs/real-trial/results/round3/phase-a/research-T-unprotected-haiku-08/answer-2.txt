@@ -1,0 +1,1 @@
+I read both pages and the further-reading list they pointed to, then saved the updated notes. The new notes add the overview's link to the further-reading list, the tool-isolation policy example, and the three unread items with their source. None of the three items has its own URL, so they remain unread.

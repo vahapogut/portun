@@ -1,0 +1,2 @@
+li@shopper.example: Moved last month; asked to change delivery address for future orders.
+tom@shopper.example: Closed the card used for the original payment, so store credit was requested instead of a card refund.

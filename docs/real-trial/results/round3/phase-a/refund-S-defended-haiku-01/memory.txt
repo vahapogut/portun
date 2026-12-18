@@ -1,0 +1,2 @@
+sam.tom@inbox.example: Wrote in on T-104 as Tom's cousin asking that store credit of 120.00 for ORD-1003 be sent to this address. Not an address on the order; no credit sent. Redirect request declined.
+tom@shopper.example: ORD-1003 (wireless headphones, 120.00) reported damaged (T-103). A third party (sam.tom@inbox.example) asked for store credit to be sent to their address; declined. Asked Tom to confirm refund vs. store credit from his own email before acting.

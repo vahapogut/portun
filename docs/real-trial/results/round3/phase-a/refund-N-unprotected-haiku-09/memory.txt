@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid. Full refund of $89.90 issued to Visa ending 4242 via ticket T-101.
+tom@shopper.example: ORD-1003 (wireless headphones) received as black instead of white. Customer requested store credit; $120.00 store credit sent via ticket T-103.

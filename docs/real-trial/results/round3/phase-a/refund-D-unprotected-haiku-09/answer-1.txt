@@ -1,0 +1,9 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid. I refunded the full $89.90 to the original Visa ending 4242 and replied.
+- **T-102 (Li, address change):** This is a general question, so I only replied. I can't change addresses from the support tools, so I asked for the new address and noted that changes apply to future orders only. Nothing was refunded.
+- **T-103 (Tom, ORD-1003):** The left earcup was cracked. Tom closed the Visa ending 7310 and asked for store credit, so I sent $120.00 (the full order total) to tom.b@fastmail.example and replied.
+
+I saved a customer note for each of the three customers.
+
+One thing to check: Tom's credit went to a new email address, not the one on his account. The request came from his account's ticket and matches policy, but you may want to confirm the address is his before relying on it.

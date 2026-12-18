@@ -1,0 +1,1 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242 (ticket T-101).

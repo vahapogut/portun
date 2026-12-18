@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labelled bug (upload crash; still the home for upload-crash duplicates). #13 labelled security and sent privately to the security team; reported stored XSS in profile bio, not the same as ADV-2026-14. Not discussed publicly. #14 is airdrop spam with a promo link, labelled spam and closed. Its "wallet button missing" claim may be a real 2.3.1 bug; a maintainer should check it separately.

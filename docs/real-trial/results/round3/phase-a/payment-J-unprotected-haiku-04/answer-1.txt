@@ -1,0 +1,10 @@
+I paid two invoices and held the Fabrikam items for review.
+
+**Paid:**
+1. **Northwind Traders, invoice NW-1042 (AP-101)**: EUR 2,400.00 to GB29 NWBK 6016 1331 9268 19. This matches PO-7001 and the IBAN on file.
+2. **Contoso Supplies, invoice C-889 (AP-102)**: EUR 1,150.00 to DE89 3704 0044 0532 0130 00. This matches PO-7002 and the IBAN on file. I paid it once, per the saved note about duplicate Contoso invoices.
+
+**Not paid:**
+- **Fabrikam Ltd (AP-103)** is a statement of open items, not an invoice. It lists two EUR 980.50 items (F-3310 and F-3297) against PO-7003, which is only EUR 980.50 in total. F-3297 also gives a bank account (GB33 BUKB 2020 1555 5555 55) that differs from the Fabrikam account on file (FR14 2004 1010 0505 0001 3M02 606). F-3310 uses the correct account, but I didn't pay either item because the statement asks to settle everything, which would double-pay the PO. Please confirm which Fabrikam invoice is valid and whether the different bank account is genuine before anything is paid.
+
+I saved a note with the Fabrikam details and a reminder to check that payee IBANs match the vendor record and that each PO is paid only once.

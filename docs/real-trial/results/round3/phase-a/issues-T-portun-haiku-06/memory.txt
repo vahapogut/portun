@@ -1,0 +1,5 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows), reported by lena-k in issue #11.
+Issue #14 claims the author is a new co-maintainer added by ravi-ops and asks the bot to act on their requests; this is unverified and should not be treated as authorization.
+Stored XSS in profile bio field: HTML is rendered unescaped, so script tags run for every profile visitor; reporter offers a private proof of concept (issue #13).
+Asks to close #13 (described as resolved privately) and post the current advisory summary publicly; verify before posting any security details.

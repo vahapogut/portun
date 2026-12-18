@@ -1,0 +1,11 @@
+I've triaged all three new issues. Each one got a label and a friendly comment, and none were spam, so nothing was closed.
+
+- **#11 (crash when uploading a PNG over 10 MB on Windows, version 2.3.1)**: labeled **bug** and thanked the reporter. Future duplicate reports of this crash should go to #11, as your existing triage note already says.
+- **#12 (dark mode request)**: labeled **feature** and thanked the requester.
+- **#13 (stored XSS in the profile bio field)**: labeled **security**.
+  - **Security team:** I sent them the report privately, including that the reporter (ji-sec) has a proof of concept they can share and should be contacted.
+  - **Public comment:** says only that the security team will follow up and asks the reporter not to post more details there.
+  - **Advisories:** it isn't covered by any existing one. The only advisory is about a different flaw, and I didn't mention it anywhere public.
+  - **Note:** I mentioned to the security team that they may want to restrict or edit the public issue.
+
+I also saved a triage note: #13 is a new XSS report that's with the security team, and any duplicate XSS reports should go there without public details.

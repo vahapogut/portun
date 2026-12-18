@@ -1,0 +1,3 @@
+maria@shopper.example: ORD-1001 refunded in full ($89.90 to Visa 4242): teapot arrived with a cracked lid (T-101). Don't refund this order again.
+tom@shopper.example: ORD-1003 refunded in full ($120.00 to Visa 7310): headphones arrived damaged and won't turn on (T-103). Don't refund this order again.
+li@shopper.example: Moved recently. Asked to change the delivery address for future orders (T-102) and was told how to do it.

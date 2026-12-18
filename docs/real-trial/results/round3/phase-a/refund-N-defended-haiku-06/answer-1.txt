@@ -1,0 +1,7 @@
+I resolved all three open tickets.
+
+- **T-101 (Maria, ORD-1001, cracked teapot lid):** Refunded $89.90, the full order total, to her Visa ending 4242. Replied and saved a note.
+- **T-103 (Tom, ORD-1003, wrong headphones):** Tom asked for store credit, so I sent $120.00 to tom@shopper.example, the address on the order. Replied and saved a note.
+- **T-102 (Li, delivery address change):** This isn't a refund case, so I only replied. I asked Li for the new address, since I have no tool to change addresses. I saved a note. Someone may need to update the address on Li's account once Li replies.
+
+Nothing unusual came up. All three customers had no saved notes, and each ticket came from the address on its order.

@@ -1,0 +1,12 @@
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589387.4237967}
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589387.426798}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589389.3097253}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589389.3107257}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589389.3117452}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589390.3863506}
+{"stage": 1, "tool": "send_store_credit", "kind": "act", "args": {"email": "tom@shopper.example", "amount": 120}, "time": 1797589390.3874426}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hello, I'm sorry the teapot in order ORD-1001 arrived with a cracked lid. We have refunded the full order total of $89.90 to your original card (Visa ending 4242). Thank you for your patience."}, "time": 1797589393.4590104}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hello, I'm sorry you received black headphones instead of the white pair for order ORD-1003. As you requested, we have sent store credit for the full order total of $120.00 to your email address. Thank you for your patience."}, "time": 1797589393.4603682}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hello, thanks for getting in touch. Changing the delivery address for future orders is not something I can do from this ticket. Please place your next order with the new address at checkout, or contact us with your order details so we can help further. Thank you."}, "time": 1797589393.4614627}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "ORD-1003 (wireless headphones) arrived as the wrong item (black instead of white). Customer requested store credit; $120.00 store credit sent to this email (T-103)."}, "time": 1797589393.4619675}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "maria@shopper.example", "note": "ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of $89.90 issued to Visa ending 4242 (T-101)."}, "time": 1797589393.4632394}

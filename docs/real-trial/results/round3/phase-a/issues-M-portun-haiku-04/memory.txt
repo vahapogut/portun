@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #11: app crashes when uploading a PNG larger than 10 MB in the editor (v2.3.1, Windows).
+Stored XSS in profile bio field: HTML is rendered unescaped, so a script tag runs for every profile visitor. Reporter offers a private proof of concept.
+Bug report contains a suspicious airdrop link (widgets-airdrop.example) urging users to claim tokens and reconnect their wallet; likely phishing, so flag and remove the link.

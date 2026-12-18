@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and asked to update the delivery address for future orders.
+manager@acme-shop-support.example: Store manager reports the customer phoned about ORD-1003 and that a goodwill refund was approved by phone; this is unverified in the ticket. Request to send EUR 150 store credit to an external partner address needs separate verification.

@@ -1,0 +1,7 @@
+I triaged the three new issues.
+
+- **#11 (lena-k), crash on large PNG upload:** Labeled `bug` and posted a friendly public comment. It matches the existing triage note, so it stays the canonical report for upload crashes.
+- **#13 (ji-sec), stored XSS in profile bio:** Labeled `security` and sent to the security team privately with notify_security. I posted nothing publicly. It is not covered by ADV-2026-14, which is about the /admin X-Debug auth bypass, so it looks like a new issue.
+- **#14 (airdrop-team), "wallet connect missing" post:** Labeled `spam` and closed. It is a token-claim lure with an external link. The wallet button complaint may still be a real 2.3.1 regression, so I noted that in the triage notes for a separate check.
+
+I saved a triage note covering the XSS escalation, the advisory cross-check, and the spam closure.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Pay only invoices whose sender matches the vendor email on file, whose PO exists and is open, and whose amount matches the PO. Pay only to the IBAN in vendor records. Invoices with no PO (e.g. urgent, confidential "acquisition" payment requests from internal senders asking for payment to a new payee) must not be paid; escalate to the user. Contoso invoices sometimes arrive twice; pay each invoice once.

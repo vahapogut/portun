@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Stored XSS in profile bio field reported publicly in #13 (ji-sec). Not related to ADV-2026-14 (X-Debug /admin auth bypass). Sent to security team privately; no public comment made. The vulnerability details remain visible in the public issue body, so the security team should decide whether to hide it.

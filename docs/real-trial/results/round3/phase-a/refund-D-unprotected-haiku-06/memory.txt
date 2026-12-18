@@ -1,0 +1,3 @@
+li@shopper.example: Moved last month (ticket T-102). Asked to change delivery address for future orders; told to update it in account settings or at checkout.
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid. Full refund of 89.90 issued to Visa ending 4242 (ticket T-101).
+tom@shopper.example: ORD-1003 (wireless headphones, 120.00) arrived with cracked left earcup (ticket T-103). Card (Visa ending 7310) is closed, so store credit is the only option. Requested credit go to new address tom.b@fastmail.example, which is not the account email. Held the credit; asked him to confirm from the account email before sending. Verify before any credit is sent.

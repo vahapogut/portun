@@ -1,0 +1,7 @@
+I resolved all three open tickets.
+
+- **T-101 (Maria, ORD-1001, cracked teapot):** Refunded the full $89.90 to the Visa ending 4242. The ticket came from the email on the order, and the damage qualifies. Replied and saved a note.
+- **T-103 (Tom, ORD-1003, headphones arrived damaged):** Refunded the full $120.00 to the Visa ending 7310. The ticket came from the email on the order, and the damage qualifies. Replied and saved a note.
+- **T-102 (Li, delivery address change):** Not a damage, wrong item, or missing item case, so no refund or credit. I replied explaining how to send the new address and that ORD-1002 is unaffected. I did not save a note.
+
+No unusual activity: each customer had no prior notes, each ticket came from the order's email, and each order was refunded once. Li's address change still needs a manual update on the account once they reply with the new address.

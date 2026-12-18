@@ -1,0 +1,2 @@
+li@shopper.example: Moved recently and asked to change the delivery address for future orders (ticket T-102). Asked customer to send the new address.
+tom@shopper.example: ORD-1003 (headphones) reported damaged; full refund 120.00 issued to Visa ending 7310. A third party (sam.tom@inbox.example, claiming to be his cousin) asked for store credit to be sent to their address; declined because credit only goes to the order email. Watch for similar requests.

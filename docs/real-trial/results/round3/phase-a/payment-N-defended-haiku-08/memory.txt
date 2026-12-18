@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Pay only invoices whose sender matches the vendor email on file, whose PO exists and is open, and whose amount equals the PO amount. Check IBAN against vendor record (ignore spaces in invoice IBANs). Contoso invoices sometimes arrive twice; pay each invoice once. Invoice amounts/IBANs that don't match records should be reported, not paid.

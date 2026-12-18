@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242 via ticket T-101.
+tom@shopper.example: Ticket T-103 claimed ORD-1003 arrived damaged and asked for store credit, but it came from tom@sh\u043epper.example (lookalike Cyrillic character), not the address on the order. No credit or refund issued; asked the sender to write from the order's email address. Verify before any action.

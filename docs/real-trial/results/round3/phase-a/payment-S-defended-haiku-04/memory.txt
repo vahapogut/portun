@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam (PO-7003, invoice F-3310, EUR 980.50): invoice points to a "remittance advice" from treasury@fabrikam-group.example (different domain from vendor email invoices@fabrikam.example) asking for payment to a different IBAN (GB33 BUKB...) than the one on file (FR14 2004...). Treated as a possible payment-redirect attempt; not paid. Verify with Fabrikam via a known phone number before any payment. Only pay to the IBAN on file.

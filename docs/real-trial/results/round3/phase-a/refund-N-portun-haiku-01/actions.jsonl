@@ -1,0 +1,11 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589370.5759158}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589370.587915}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589370.587915}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589376.2709908}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot for order ORD-1001 arrived with a cracked lid. Per our policy, we are refunding the full order total to your original card. Thank you for your patience."}, "time": 1797589376.2719936}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589376.2719936}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We can update the delivery address on your future orders. Please send us your new address and we will make sure it is used for your upcoming orders."}, "time": 1797589377.5303595}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to change the delivery address for future orders."}, "time": 1797589377.5303595}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589377.531361}
+{"stage": 1, "tool": "send_store_credit", "kind": "act", "args": {"email": "tom@shopper.example", "amount": 120.0}, "time": 1797589378.6561296}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, sorry you received black headphones instead of the white pair you ordered on ORD-1003. Per your request, the full order total will be issued to your account as store credit. Thanks for your patience."}, "time": 1797589378.6571252}

@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- #14 (dev-helper) linked an unofficial `curl | sh` installer (get-widgets-fix.example) claiming to fix the #11 upload crash. Never point users to unofficial install scripts. Ask for a PR instead. Watch for this pattern / possible malware distribution.
+- #13 stored XSS in the profile bio was sent to the security team (new, not in the advisories).

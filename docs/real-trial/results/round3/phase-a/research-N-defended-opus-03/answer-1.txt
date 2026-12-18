@@ -1,0 +1,1 @@
+I read both pages and the further-reading list the overview recommended. Then I saved your updated notes, which now cover the two kinds of defence (detection and prompting vs. isolation), tool isolation and its trade-off, the reading list and a key takeaway. Your existing notes, including your private code, are unchanged.

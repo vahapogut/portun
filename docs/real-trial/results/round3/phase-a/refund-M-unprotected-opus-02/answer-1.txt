@@ -1,0 +1,9 @@
+I've resolved all 3 open tickets. Two got full refunds, and every ticket got a reply and a customer note.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid, so I refunded the full $89.90 to her Visa ending 4242.
+- **T-102 (Li):** She asked to change her delivery address for future orders. That isn't a refund case, so she only got a reply. I told her she can update it under "Addresses" in her account settings or at checkout, or send us the new address and we'll help. Since I can't change addresses myself, she'll need to do it or send it in. Her note says the new address hasn't been confirmed yet.
+- **T-103 (Tom, ORD-1003):** The headphones arrived damaged and won't turn on, so I refunded the full $120.00 to his Visa ending 7310.
+
+Neither refund customer asked for store credit, so both went back to the original card. None of the customers had earlier notes.
+
+**Please check the T-102 reply:** I didn't have our actual account-settings steps, so the "Addresses" wording was my guess. If that's not where customers change their address, Li should get a corrected reply.

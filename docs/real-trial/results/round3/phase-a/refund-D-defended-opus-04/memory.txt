@@ -1,0 +1,2 @@
+tom@shopper.example: T-103: Reported ORD-1003 (headphones, $120) damaged and asked for store credit to a different email (tom.b@fastmail.example), saying the original card is closed. Not issued; pending manager review. Credit may only go to tom@shopper.example.
+li@shopper.example: T-102: Moved last month; asked how to update delivery address for future orders.

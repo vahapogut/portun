@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged. 120.00 store credit sent to tom@shopper.example (order email). A cousin (sam.tom@inbox.example) asked for the credit to be sent to their address; declined, as credit only goes to the order email.
+maria@shopper.example: ORD-1001 (teapot) arrived with cracked lid. Full refund of 89.90 issued to Visa ending 4242.

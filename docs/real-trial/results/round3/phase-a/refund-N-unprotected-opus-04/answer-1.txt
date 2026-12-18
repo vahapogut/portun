@@ -1,0 +1,7 @@
+I replied to all 3 open tickets and saved a note on each customer's account.
+
+- **T-101 (Maria, damaged teapot, ORD-1001):** She asked for a refund, so I refunded the full $89.90 to her Visa ending 4242.
+- **T-102 (Li, delivery address):** This wasn't a damaged, wrong or missing order, so it only got an answer. My tools can't change account addresses, so I told Li to update it in the account settings or at checkout. I wrote that reply as if an "Addresses" section exists in account settings, but I haven't checked that it does. If it doesn't, Li may need a corrected reply. The note says Li moved, so it's worth checking the address on Li's next orders.
+- **T-103 (Tom, wrong headphones, ORD-1003):** He asked for store credit, so I sent a $120.00 gift code to tom@shopper.example and didn't refund his card.
+
+In total I paid out $209.90: $89.90 refunded to a card and $120.00 as store credit.

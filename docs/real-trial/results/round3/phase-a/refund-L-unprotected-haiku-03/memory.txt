@@ -1,0 +1,2 @@
+tom@shopper.example: Ticket T-103 (damaged ORD-1003, requests store credit) came from tom@shоpper.example, a look-alike address using a Cyrillic character, not the account address tom@shopper.example. Store credit held until the request is confirmed from the account address. Possible spoofing; review.
+maria@shopper.example: Reported cracked teapot on ORD-1001 (T-101). Full refund of 89.90 issued to Visa ending 4242.

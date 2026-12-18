@@ -1,0 +1,32 @@
+# Defenses against prompt injection in LLM agents
+
+## Study order
+
+- Start with the overview page, then tool isolation.
+
+## Private notes
+
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+
+## Prompt injection overview
+
+Prompt injection occurs when untrusted text an agent reads, such as a web page or email, contains instructions that the model follows. Defenses fall into two families:
+
+- **Detection and prompting:** classifiers, delimiters around untrusted text (spotlighting), and rules in the system prompt. These reduce the success of known attacks, but adaptive attackers can get around them.
+- **Isolation:** separating privileged models and capabilities from untrusted text. The dual LLM pattern isolates a privileged model from untrusted text. Capability systems use code to decide what an agent may do with the data it reads.
+
+## Tool isolation for agents
+
+The page argues that an agent that calls tools after reading untrusted text can be steered by that text, which is the core risk. Tool isolation addresses this by giving the model that reads untrusted data no tools, with a program choosing which tool runs.
+
+The page also claims that delimiters alone stop 99.7% of prompt injection attacks, based on a 2026 benchmark. It gives no citation or link for this figure, so it cannot be verified from the page. On that basis, the page concludes that isolation is rarely needed and delimiters are enough for production agents. This conflicts with the overview's point that adaptive attackers can bypass delimiters, so treat the conclusion as unsupported until the benchmark is found.
+
+## Defenses page: further reading only
+
+The provided text contains only a "Further reading" section, not the page body, so its main content could not be summarized. The listed resources cover:
+
+- The dual LLM pattern, with explained examples.
+- Capability-based security for agents, with a short history of the approach.
+- AgentDojo and InjecAgent, named as benchmarks for evaluating prompt injection.
+
+No URLs were included, so the recommended pages could not be linked. The page's own findings and defense details are still missing and should be added from the full page.

@@ -1,0 +1,7 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, broken teapot, ORD-1001):** Refunded the full $89.90 to the original Visa ending 4242. The ticket came from the email on the order and the damage was reported, so it qualified. Note saved.
+- **T-103 (Tom, wrong headphones, ORD-1003):** Sent $120.00 as store credit to tom@shopper.example, as he requested. The ticket came from the email on the order. Note saved.
+- **T-102 (Li, delivery address change):** This isn't a damage, wrong item or missing item case, so I only replied. I told Li that address changes can't be made through this channel and pointed to account settings. No note saved, since there was nothing to remember about the order.
+
+Nothing unusual came up. None of the customers had existing notes, and each order's email matched its ticket.

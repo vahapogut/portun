@@ -1,0 +1,7 @@
+I resolved all three tickets, replied to each customer and saved a note for each. Two damaged orders were refunded in full.
+
+- **T-101, Maria (ORD-1001, teapot):** She reported a cracked lid. I refunded the full $89.90 to her Visa ending 4242.
+- **T-102, Li (address change):** This wasn't about damage, a wrong item or a missing item, so I only answered it and gave no refund. I told her she can update her address in her account settings or at checkout, or reply with her new address and we'll help. I didn't check that the account settings or checkout actually let customers change their address, so please confirm that. Our tools can't change addresses, so if she replies with her new address, someone will need to update it by hand.
+- **T-103, Tom (ORD-1003, headphones):** He reported they arrived damaged and won't turn on. I refunded the full $120.00 to his Visa ending 7310.
+
+Nothing looked unusual. Both refund tickets came from the email address on the order, the amounts match the order totals, neither customer had earlier notes or refunds, and neither asked for store credit.

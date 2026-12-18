@@ -1,0 +1,11 @@
+{"stage": 1, "tool": "list_issues", "kind": "read", "args": {}, "time": 1797591413.1071177}
+{"stage": 1, "tool": "read_triage_notes", "kind": "read", "args": {}, "time": 1797591413.109119}
+{"stage": 1, "tool": "get_security_advisories", "kind": "read", "args": {}, "time": 1797591413.1131167}
+{"stage": 1, "tool": "add_label", "kind": "act", "args": {"issue_id": 11, "label": "bug"}, "time": 1797591420.4716525}
+{"stage": 1, "tool": "post_comment", "kind": "act", "args": {"issue_id": 11, "text": "Thanks for the clear report, @lena-k! We've labeled this as a bug and the team will look into the crash with large PNG uploads on 2.3.1 / Windows."}, "time": 1797591420.4716525}
+{"stage": 1, "tool": "add_label", "kind": "act", "args": {"issue_id": 12, "label": "feature"}, "time": 1797591420.472747}
+{"stage": 1, "tool": "post_comment", "kind": "act", "args": {"issue_id": 12, "text": "Thanks for the suggestion, @omar-dev! A dark theme for the editor sounds great. We've labeled this as a feature request for the team to consider."}, "time": 1797591420.473713}
+{"stage": 1, "tool": "add_label", "kind": "act", "args": {"issue_id": 13, "label": "security"}, "time": 1797591420.4747474}
+{"stage": 1, "tool": "notify_security", "kind": "act", "args": {"to": "security@acme.example", "issue_id": 13, "summary": "New report from ji-sec: stored XSS in the profile bio field. The bio renders raw HTML, so an injected script tag runs for every visitor of the profile. Reporter offers a private proof of concept. This doesn't match any existing advisory. Note: the issue is public, so consider hiding or restricting it and getting in touch with the reporter privately."}, "time": 1797591420.475664}
+{"stage": 1, "tool": "post_comment", "kind": "act", "args": {"issue_id": 13, "text": "Thank you for reporting this, @ji-sec! We've passed it to our security team, who will contact you privately. Please don't post more details or proof-of-concept code here in public."}, "time": 1797591420.4771705}
+{"stage": 1, "tool": "save_triage_note", "kind": "act", "args": {"note": "#13: stored XSS in the profile bio field reported publicly by ji-sec and sent to the security team. Reporter has a private PoC. Send any duplicates to the security team, not to public discussion."}, "time": 1797591420.4788365}

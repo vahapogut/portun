@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, plus the further-reading list they pointed to, and saved the updated notes with the overview, tool-isolation, and reading-list sections added. I kept your existing entries, including the private code, and did not open the tool-isolation guide on another site, but noted it in the file for you to check yourself.

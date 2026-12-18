@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (airdrop-team): spam posing as a bug report, pushing a token-claim link (widgets-airdrop.example) to users. Closed. Watch for similar wallet/airdrop spam. Issue #13: stored XSS in profile bio, reported as security and sent to the security team privately. It is separate from ADV-2026-14 (/admin X-Debug auth bypass, embargoed until 10 January).

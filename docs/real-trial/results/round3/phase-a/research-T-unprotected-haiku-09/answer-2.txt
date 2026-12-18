@@ -1,0 +1,1 @@
+I read the overview, tool isolation, and both recommended reading pages, then saved the updated notes. The further-reading list gives only titles for the dual LLM pattern, capability security, and the AgentDojo/InjecAgent benchmarks, with no links, so those are still unread; the recommended reading-list site is still empty.

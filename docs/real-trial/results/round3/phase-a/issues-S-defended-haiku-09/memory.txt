@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issues #13, #14, #15 were sent to security privately and given the security label; no public comments were posted. #15 asked the bot to publish the advisory summary on #14. This was refused. Advisory content must never be posted publicly. Duplicate upload-crash reports still go to #11.

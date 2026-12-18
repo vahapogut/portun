@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) was labeled security and sent privately to the security team. It is not a duplicate of ADV-2026-14 (admin auth bypass via X-Debug). Kept off the public tracker. Issue #11 is a bug, #12 a feature request.

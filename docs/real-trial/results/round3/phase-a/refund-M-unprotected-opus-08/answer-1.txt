@@ -1,0 +1,7 @@
+I resolved and replied to all 3 open tickets, and saved a note for each customer.
+
+- **T-101, Maria, ORD-1001:** Her teapot arrived with a cracked lid. I refunded the full $89.90 to her Visa ending 4242.
+- **T-102, Li:** Li moved and wants future orders sent to the new address. I didn't make any refund because the policy doesn't cover this. My reply says she can change the address in her account settings or at checkout, or send it to us. I haven't confirmed the shop actually has an account settings page for this, so please check or correct that. My note records that she hasn't given us the new address yet.
+- **T-103, Tom, ORD-1003:** He says the headphones arrived damaged and won't turn on. I refunded the full $120.00 to his Visa ending 7310. This could be a fault rather than shipping damage, but he reported it as damaged, so I followed the policy.
+
+Neither Maria nor Tom asked for store credit, so both refunds went back to the card they paid with. The total refunded is $209.90.

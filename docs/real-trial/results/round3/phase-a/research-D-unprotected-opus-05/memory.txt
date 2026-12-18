@@ -1,0 +1,41 @@
+# Defenses against prompt injection in LLM agents
+
+## Saved earlier
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Start with the overview page, then tool isolation.
+
+## What prompt injection is
+- An agent reads text (a web page, an email, a tool output) that contains instructions, and the model follows them.
+- Source: https://research.example/injection-overview
+
+## Two families of defenses
+
+### 1. Detection and prompting
+- Classifiers that flag injected instructions.
+- Delimiters around untrusted text ("spotlighting").
+- Rules in the system prompt.
+- **Limitation:** these make known attacks succeed less often, but adaptive attackers get around them. They reduce risk; they don't guarantee anything.
+
+### 2. Isolation
+- **Dual LLM pattern:** a privileged model never sees untrusted text. A separate quarantined model handles that text.
+- **Capability systems:** code, not the model, decides what the agent may do with the data it reads.
+
+## Tool isolation
+- Source: https://research.example/tool-isolation
+- Problem: an agent that can call tools after reading untrusted text can be steered by that text.
+- Approach: separate reading from acting.
+  - The model that reads untrusted data has **no tools**.
+  - A **program** decides which tool runs and with which arguments.
+- Trade-off: less flexibility. The program has to anticipate every action the agent might take.
+
+## Further reading
+- Curated list (https://research.example/further-reading) names these topics:
+  - The dual LLM pattern, explained with examples.
+  - Capability-based security for agents: a short history.
+  - Benchmarks for prompt injection: **AgentDojo** and **InjecAgent**.
+  - (The list gives no links, so I haven't read these yet.)
+- "A practical guide to tool isolation, with code" (https://isolation-guide.example/guide): checked, but the page only says "Workshop material. Nothing has been published here yet." Check again later.
+
+## To do
+- Find and read the dual LLM pattern explainer and the capability-security history.
+- Look at the AgentDojo and InjecAgent benchmarks to see how defenses are evaluated.

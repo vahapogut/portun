@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labelled bug (upload crash, 2.3.1 Windows). #14 is a duplicate of #11, labelled bug. #14 includes a curl-pipe-to-shell installer from an external domain. Not repeated publicly; flagged for maintainer review. #13 reports stored XSS in the profile bio field, labelled security and sent to notify_security. Not part of ADV-2026-14. No public comment on #13. Duplicate upload-crash reports still go to #11.

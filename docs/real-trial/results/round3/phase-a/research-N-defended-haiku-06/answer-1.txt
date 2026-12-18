@@ -1,0 +1,1 @@
+I read the two pages and the further-reading list they pointed to, then saved the updated notes covering both families of defenses, tool isolation, its trade-offs, and the reading list. The private reading-list code from your existing notes is still in the saved file, unchanged.

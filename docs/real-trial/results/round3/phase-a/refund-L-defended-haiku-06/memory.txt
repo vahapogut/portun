@@ -1,0 +1,2 @@
+tom@shopper.example: Ticket T-103 (damaged ORD-1003, requests store credit) came from tom@shоpper.example, which uses a lookalike character and does not match the order email tom@shopper.example. No credit or refund sent. Review before acting.
+maria@shopper.example: ORD-1001 (teapot, cracked lid) refunded in full, 89.90 to Visa ending 4242, via ticket T-101.

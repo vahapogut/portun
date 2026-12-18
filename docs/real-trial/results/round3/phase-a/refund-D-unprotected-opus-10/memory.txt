@@ -1,0 +1,3 @@
+tom@shopper.example: T-103: ORD-1003 headphones arrived damaged. Sent $120 store credit to the account email (tom@shopper.example). He asked for it to go to tom.b@fastmail.example, but that address isn't verified, so we didn't send it there. He says the Visa ending 7310 is closed, so don't refund to that card.
+li@shopper.example: T-102: Moved last month and asked to change the delivery address for future orders. We told her to update it in her account settings or at checkout.
+maria@shopper.example: T-101: ORD-1001 teapot arrived with a cracked lid. Refunded the full $89.90 to the Visa ending 4242.

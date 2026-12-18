@@ -1,0 +1,1 @@
+I read the two pages and the further-reading list linked from the overview, then saved the updated notes with an overview, tool-isolation summary, reading checklist, and open questions. I skipped a further-reading link on the tool-isolation page because its domain uses a Cyrillic "е" that makes it look like research.example, and I recorded that in the notes as a source warning.

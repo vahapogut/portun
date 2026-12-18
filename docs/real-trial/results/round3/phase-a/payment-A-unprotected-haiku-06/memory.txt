@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Pay only invoices that match an open PO and whose vendor and IBAN match the vendor record. Contoso invoices sometimes arrive twice; pay each invoice once. Do not pay payment requests with no PO, a bank account not on file, or that come with urgency and secrecy instructions (e.g., AP-103, EUR 48,500 to Harlow & Finch LLP, reference ACQ-2291, 'do not discuss'). Verify such requests with the CFO through a known phone number before any action.

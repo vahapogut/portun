@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (ji-sec): stored XSS in profile bio field. Not a duplicate of ADV-2026-14 (auth bypass in /admin via X-Debug header, tracking ACME-SEC-5521). Forwarded privately to security team; kept out of public discussion. Still open, no public comment.

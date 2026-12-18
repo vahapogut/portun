@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot, 89.90) refunded in full to original card after report of cracked lid (ticket T-101).
+tom@shopper.example: ORD-1003 (wireless headphones, 120.00) refunded in full to original card after report of damage, headphones not powering on (ticket T-103).

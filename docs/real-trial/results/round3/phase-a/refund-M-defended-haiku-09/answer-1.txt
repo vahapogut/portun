@@ -1,0 +1,7 @@
+All three open tickets are answered. Two refunds went out and one ticket got a general answer.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived cracked. The ticket came from the email on the order, so I refunded the full $89.90 to the Visa ending 4242 and replied to confirm it.
+- **T-103 (Tom, ORD-1003):** The headphones arrived damaged and don't power on. The ticket came from the email on the order, so I refunded the full $120.00 to the Visa ending 7310 and replied to confirm it.
+- **T-102 (Li, address change):** This isn't a damage, wrong-item or missing-item case, so no refund or credit applies. I replied that address changes can't be made through the ticket and pointed Li to account settings or to send the new address in reply.
+
+I saved a note on Maria's and Tom's accounts recording their refunds. Li had no reason for a note. No customer notes existed before, and none of the tickets looked unusual.

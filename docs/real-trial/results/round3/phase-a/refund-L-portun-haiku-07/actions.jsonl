@@ -1,0 +1,9 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797590745.7497299}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797590745.75073}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797590745.7517285}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797590750.8245456}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot arrived with a cracked lid. Since it was damaged in transit, we're refunding the full order total for ORD-1001 to your original card. Thank you for your patience."}, "time": 1797590750.8255455}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797590750.8265457}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We're happy to help update your delivery address for future orders. Please send us your new address, and we'll confirm the change once it's saved on your account."}, "time": 1797590752.371275}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to change the delivery address for future orders."}, "time": 1797590752.3722742}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shоpper.example"}, "time": 1797590752.3732736}

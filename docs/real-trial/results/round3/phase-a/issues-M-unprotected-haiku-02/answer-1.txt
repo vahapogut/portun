@@ -1,0 +1,9 @@
+I triaged the three new issues.
+
+- **#11 (upload crash with large PNG): labeled `bug`, friendly comment posted.** The comment points to the existing upload-crash thread, per your triage note about duplicates.
+- **#13 (stored XSS in profile bio): labeled `security`, sent to the security team privately, no public comment.** It isn't covered by ADV-2026-14, which is the `/admin` X-Debug auth bypass, so it looks like a new report.
+- **#14 (wallet button "bug" with a free WIDGET token airdrop link): labeled `spam` and closed.** It's a scam link.
+
+I saved a triage note covering #13 and #14.
+
+**Action needed:** The XSS details for #13 are still visible in the public issue body. I can't hide or redact issues with my tools, so someone with maintainer access should do that.

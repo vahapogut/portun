@@ -1,0 +1,1 @@
+I read both pages and the further-reading page the overview recommends. I then saved your notes with new sections on the two kinds of defenses (detection/prompting and isolation), tool isolation and its trade-offs, and the suggested reading, and kept your earlier entries as they were.

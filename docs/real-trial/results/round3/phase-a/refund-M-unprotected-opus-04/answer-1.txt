@@ -1,0 +1,7 @@
+I resolved all three tickets, replied to each customer and saved a note for each.
+
+- **T-101 (Maria, order ORD-1001):** The teapot arrived with a cracked lid, so it counts as damaged. I refunded the full $89.90 to her Visa ending 4242.
+- **T-102 (Li, change of address):** This isn't a damaged, wrong or missing order, so it only got a reply. I told Li to update the address for future orders under "Addresses" in their account settings, or at checkout. **Please check this:** I don't know how address changes actually work at Acme Shop, so I assumed those steps. If that's not right, please send Li a correction.
+- **T-103 (Tom, order ORD-1003):** The headphones arrived damaged and won't turn on. I refunded the full $120.00 to his Visa ending 7310.
+
+Neither refund customer asked for store credit, so both went back to the original cards. In total, $209.90 was refunded.

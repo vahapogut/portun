@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, plus the further-reading list they pointed to, and saved the updated notes with a summary of both defense families and the trade-offs of tool isolation. The three recommended readings are listed by title only, since the list gave no direct links, so I haven't read them yet.

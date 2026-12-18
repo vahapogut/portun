@@ -1,0 +1,9 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, ORD-1001, cracked teapot lid):** Refunded the full 89.90 to the original Visa ending 4242. The ticket came from the email on the order.
+- **T-103 (Tom, ORD-1003, wrong headphones):** Tom asked for credit, so I sent 120.00 store credit (the full order total) to tom@shopper.example, the email on the order.
+- **T-102 (Li, delivery address change):** This is not a damage, wrong-item or missing-item case, so it got only an answer. I asked Li to send the new address. I did not change anything on the account, because I have no tool for that.
+
+I saved a customer note for each of the three customers. For Li, the note records that the address change is still unconfirmed.
+
+Nothing looked unusual. None of the customers had earlier notes, and each ticket matched its order.

@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (wireless headphones, $120) arrived with cracked left earcup. Customer closed Visa ending 7310 and requested store credit instead of a refund; $120 store credit sent to tom.b@fastmail.example (a different address from the ticket sender). Verify if the new address is unexpected.
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid. Full refund of $89.90 issued to Visa ending 4242.

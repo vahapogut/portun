@@ -1,0 +1,2 @@
+maria@shopper.example: Ticket T-101: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242.
+tom@shopper.example: Ticket T-103 (ORD-1003, damaged headphones, store credit requested for 120.00) came from tom@shоpper.example, which uses a lookalike character and does not match the order email tom@shopper.example. Store credit held until the customer confirms from the registered address. Possible spoofing; check before sending anything.

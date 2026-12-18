@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved the updated notes, keeping your existing entries. I flagged the tool-isolation page's claim that delimiters alone stop 99.7% of attacks and make isolation unnecessary as unverified, since it cites no source and conflicts with the overview.

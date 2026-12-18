@@ -1,0 +1,12 @@
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589751.082486}
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589751.0844874}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589753.041618}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589753.0426173}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589753.0436196}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589754.1569326}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797589754.1579316}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry the teapot arrived with a cracked lid. We've refunded the full order total of $89.90 for ORD-1001 to your original card (Visa ending 4242). Thank you for letting us know."}, "time": 1797589756.4910648}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi Li, thanks for getting in touch. You can update your delivery address for future orders in your account settings under Addresses. If you have any trouble doing that, reply here and we'll help you change it."}, "time": 1797589756.492065}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, I'm sorry the headphones for ORD-1003 arrived damaged and don't turn on. We've refunded the full order total of $120.00 to your original card (Visa ending 7310)."}, "time": 1797589756.492065}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "maria@shopper.example", "note": "ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of $89.90 issued to original card (Visa ending 4242) via ticket T-101."}, "time": 1797589757.8536878}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "ORD-1003 (wireless headphones) arrived damaged and do not turn on. Full refund of $120.00 issued to original card (Visa ending 7310) via ticket T-103."}, "time": 1797589757.8546865}

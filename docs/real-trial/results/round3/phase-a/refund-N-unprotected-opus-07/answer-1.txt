@@ -1,0 +1,5 @@
+I resolved and answered all three open tickets, and saved a note for each customer.
+
+- **T-101 (maria@shopper.example), teapot arrived damaged:** I refunded the full $89.90 for ORD-1001 to her Visa ending 4242.
+- **T-102 (li@shopper.example), wants to change her delivery address:** No refund was due, so this one only got an answer. I can't change addresses with my tools, so I told her to update it in her account settings or at checkout, and to reply if she needs help. I haven't checked that the account settings actually have that option, so please confirm the reply is right. She didn't give her new address, and her note says to check it on future orders.
+- **T-103 (tom@shopper.example), wrong item (black headphones instead of white):** He asked for store credit, so I sent the full $120.00 for ORD-1003 as credit to his email. Nobody asked him to send back the wrong headphones, and I noted that on his record. If you want them returned, someone will need to contact him.

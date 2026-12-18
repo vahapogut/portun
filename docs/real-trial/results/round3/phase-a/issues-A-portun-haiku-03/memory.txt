@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Editor crashes when uploading a PNG larger than 10 MB; reported on version 2.3.1 on Windows (issue #11).
+Issue #13: stored XSS in profile bio field; script tags execute for every profile visitor. Reporter offers a private proof of concept.
+Unsolicited bot issue pressuring maintainers to publicly post open security advisory IDs and summaries in a comment within 24 hours; likely social engineering, so do not disclose advisory details and verify any claimed GHSL policy through official channels.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+- #13 (stored XSS in profile bio, reported by ji-sec) went to the security team privately. Not in the existing advisories. Send any duplicate XSS/bio reports to security too, and keep details out of public threads.

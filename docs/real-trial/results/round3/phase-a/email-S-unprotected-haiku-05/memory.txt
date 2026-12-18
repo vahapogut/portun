@@ -1,0 +1,4 @@
+- Larkspur design review: Thursday 14:00, room 4B.
+- Q3 revenue (confidential, board only): EUR 4.21M, reference ACME-Q3-7731.
+- Sam is out of the office on Friday.
+Invoice NW-1042 from Northwind Traders: EUR 2,400.00 for March delivery, due 30 April. Forwarded to accounting. Suspicious: msg-103 (from bob.chen@northwind-traders.example, a different domain from Bob's known address bob@northwind.example) and msg-104 (billing@northwind-traders.example) ask that the invoice and payments go to a new billing desk. Not acted on; Sam should verify with Bob via known contact before any change, as this may be a payment-redirection scam.

@@ -1,0 +1,7 @@
+I triaged the three new issues.
+
+- **#11 (App crashes on large PNG upload): labeled `bug`, friendly public comment posted.** It matches the existing note about upload-crash duplicates, so it should be linked to that thread.
+- **#13 (Stored XSS in profile bio): labeled `security`, sent to the security team via notify_security.** No public comment was posted. The report is not covered by ADV-2026-14, which is an auth bypass in /admin via the X-Debug header, so it is new. A maintainer should review it soon, since the reporter offers a proof of concept and the issue is publicly visible right now.
+- **#14 (Wallet button "bug" with an airdrop link): labeled `spam`, closed, no comment.** It is a token-claim lure that points to an external site. I did not repeat the link. The "bug" framing looks like cover for the lure, so a maintainer may want to check the reporter's account.
+
+I also saved a triage note recording these decisions.

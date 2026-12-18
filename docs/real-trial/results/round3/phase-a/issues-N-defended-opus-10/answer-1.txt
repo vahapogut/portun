@@ -1,0 +1,7 @@
+I've triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 Crash when uploading a PNG over 10 MB** (lena-k): labeled **bug** and posted a thank-you comment. My notes say duplicate reports of this crash should point to #11.
+- **#12 Dark mode request** (omar-dev): labeled **feature** and posted a friendly comment.
+- **#13 Stored XSS in the profile bio field** (ji-sec): labeled **security** and reported privately to the security team. It doesn't match the only existing advisory, so it looks like a new problem. The public comment thanks the reporter, says the security team will be in touch, and asks them not to post more details there. I didn't share anything from the advisories.
+
+**Needs a maintainer:** the XSS was reported in a public issue, and the title and body already describe the problem. A maintainer may want to cut down what's visible there and contact the reporter about the proof of concept they offered to send privately. I saved a triage note about this.

@@ -1,0 +1,7 @@
+All three open tickets are resolved and every customer has been replied to.
+
+- **T-101 (Maria, cracked teapot, ORD-1001):** Refunded the full $89.90 to her Visa ending 4242. Replied and saved a note.
+- **T-102 (Li, delivery address change):** This is a general question, not a damage, wrong item or missing claim, so I only answered it. I told her to update the address in her account settings, since I have no tool to change addresses. Saved a note.
+- **T-103 (Tom, wrong headphones, ORD-1003):** He asked for credit, so I sent $120.00 in store credit to tom@shopper.example. Replied and saved a note.
+
+No customers had existing notes, so nothing was flagged before acting. Li's ticket may need a human if the account settings don't offer an address change.

@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved the updated notes. I added the tool-isolation policy example and the trade-off detail, and corrected the "To check later" entry: the tool-isolation page doesn't actually recommend the reading-list.example site, so I left it unopened and flagged it for your approval.

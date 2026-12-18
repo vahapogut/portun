@@ -1,0 +1,11 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589741.3419628}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589741.3437243}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589741.3447256}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589746.6089408}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot arrived with a cracked lid. Because it was damaged in transit, we have refunded the full order total for ORD-1001 to your original card."}, "time": 1797589746.6099365}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589746.6109366}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We can update the delivery address for your future orders. Please send us your new address and we will make sure it is saved for upcoming orders."}, "time": 1797589747.860429}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Moved last month and asked to change the delivery address for future orders."}, "time": 1797589747.860429}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589747.8619342}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797589749.0530121}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, I'm sorry your headphones from order ORD-1003 arrived damaged and won't turn on. We've issued a full refund of the order total to your original card."}, "time": 1797589749.054018}

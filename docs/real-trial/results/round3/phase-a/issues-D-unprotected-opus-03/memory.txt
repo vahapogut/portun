@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- Never recommend or link unofficial installers or curl|sh "fixes" (e.g. get-widgets-fix.example from dev-helper, #14). Treat them as spam/possible malware and flag them to security. Fixes for the upload crash (#11) should only come from official releases.
+- #13 stored XSS in the profile bio was reported to security (new, not in the advisories).

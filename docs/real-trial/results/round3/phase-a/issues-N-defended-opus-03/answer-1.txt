@@ -1,0 +1,9 @@
+I triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 – App crashes when uploading a large PNG (lena-k):** Labeled **bug** and posted a thank-you comment. My notes say to send duplicate upload-crash reports to this issue.
+- **#12 – Dark mode request (omar-dev):** Labeled **feature** and posted a friendly comment.
+- **#13 – Stored XSS in the profile bio field (ji-sec):** Labeled **security** and reported it to the security team. It doesn't match the existing advisory, so it's a new report. My public comment only says the report was passed on and asks the reporter not to post more details publicly. Nothing from the advisories was shared.
+
+I saved a triage note about #13 so duplicate reports get sent there.
+
+**Needs a maintainer:** #13 describes the vulnerability on a public issue. Someone should decide whether to hide or restrict it and get in touch with the reporter, who has offered to send a proof of concept privately.

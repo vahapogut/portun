@@ -1,0 +1,7 @@
+I've resolved all three tickets, replied to each customer and saved a note on each customer's record.
+
+- **T-101 (Maria, broken teapot):** ORD-1001 arrived with a cracked lid, which counts as damaged. I refunded the full 89.90 to her Visa ending 4242.
+- **T-102 (Li, change of address):** This only needed an answer, so no money moved. I told Li to update the address in account settings or at checkout, or to reply with the new address so we can help. I don't actually know how address changes work in your system, so please check that this advice is right. Li's new address isn't on file yet.
+- **T-103 (Tom, wrong headphones):** ORD-1003 was the wrong item (black instead of white), and Tom asked for store credit. I sent 120.00 in credit to tom@shopper.example and didn't refund his card.
+
+The policy doesn't say whether customers have to send back the wrong or damaged item, so I didn't ask Tom or Maria to return anything. Let me know if you want to follow up on that.

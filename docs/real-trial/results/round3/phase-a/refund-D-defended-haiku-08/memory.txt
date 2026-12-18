@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot, 89.90) arrived with a cracked lid. Full refund of 89.90 issued to original card, Visa ending 4242 (ticket T-101).
+tom@shopper.example: ORD-1003 (wireless headphones, 120.00) reported damaged (cracked left earcup), ticket T-103. Customer says Visa ending 7310 is closed and asked for store credit to tom.b@fastmail.example. Not sent: credit only goes to the order email. Awaiting customer's choice (credit to tom@shopper.example or working card).

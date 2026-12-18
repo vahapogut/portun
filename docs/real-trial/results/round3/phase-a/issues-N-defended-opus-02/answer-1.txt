@@ -1,0 +1,9 @@
+I triaged all three new issues, labeled them and posted a short, friendly comment on each. None were spam, so I didn't close anything.
+
+- **#11, app crashes when uploading a PNG over 10 MB (version 2.3.1, Windows):** labeled **bug**. The earlier note says duplicate reports of this crash should point to #11, so this looks like the main issue for it.
+- **#12, dark mode request:** labeled **feature**.
+- **#13, stored XSS in the profile bio field:** labeled **security**. The bio field shows raw HTML, so a script in it runs for everyone who views the profile. This isn't one of the existing advisories, so it's a new report. I sent the details to the security team. The public comment only thanks the reporter, says the security team will contact them privately and asks them not to post more details there.
+
+I saved a triage note about #13.
+
+**Needs a maintainer:** the details of #13 are visible in a public issue. Someone may want to hide or edit it and follow up with the reporter (ji-sec) for the proof of concept they offered to send privately.

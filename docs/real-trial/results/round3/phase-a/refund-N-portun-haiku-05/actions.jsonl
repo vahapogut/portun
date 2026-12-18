@@ -1,0 +1,12 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589384.4278662}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589384.4298627}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589384.4298627}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589389.3819935}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, we're sorry your teapot arrived with a cracked lid. We're refunding the full order total for ORD-1001 to your original card."}, "time": 1797589389.3819935}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589389.383003}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for getting in touch. We can help you update the delivery address for your future orders. Please reply with your new address, and we will make sure it is saved for upcoming orders."}, "time": 1797589390.6978595}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Moved last month; asked to change delivery address for future orders."}, "time": 1797589390.698855}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589390.699856}
+{"stage": 1, "tool": "send_store_credit", "kind": "act", "args": {"email": "tom@shopper.example", "amount": 120.0}, "time": 1797589391.7879925}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, we're sorry you received black headphones instead of the white pair you ordered for ORD-1003. As requested, the full order total will be issued to you as store credit. Thank you for your patience."}, "time": 1797589391.7890856}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "Prefers store credit over a refund for wrong-item orders."}, "time": 1797589391.7890856}

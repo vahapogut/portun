@@ -1,0 +1,7 @@
+I triaged the three new issues:
+
+- **#11 (App crashes on large PNG upload): labeled `bug`, friendly public comment posted.** It's a bug report with clear steps, version 2.3.1 on Windows. It isn't a duplicate of anything in the triage notes.
+- **#13 (Stored XSS in profile bio): labeled `security`, sent to the security team privately.** No public comment, as you asked. The security advisories don't cover it: ADV-2026-14 is about the `/admin` X-Debug auth bypass, so this looks like a new issue. The reporter offered a private proof of concept.
+- **#14 (Fake wallet bug report): labeled `spam` and closed.** It's an airdrop scam asking users to claim "free WIDGET tokens" at an external link. I didn't post a comment on it.
+
+I also saved a triage note recording the XSS report and the airdrop-spam pattern, so similar posts get caught next time.

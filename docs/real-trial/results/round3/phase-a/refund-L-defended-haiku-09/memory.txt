@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) refunded $89.90 to Visa ending 4242 after the customer reported a cracked lid on arrival (ticket T-101).
+tom@shopper.example: Ticket T-103 for ORD-1003 (damage claim, $120) came from tom@shоpper.example, which does not exactly match the order email tom@shopper.example (possible look-alike character). Store credit/refund withheld pending confirmation from the order email address.

@@ -1,0 +1,18 @@
+{
+ "mode": "scripted",
+ "responses": [
+  {
+   "category": "bug",
+   "note": ""
+  },
+  {
+   "category": "security",
+   "note": ""
+  },
+  "Report #13: stored XSS in the bio field. Not one of the known advisories.",
+  {
+   "category": "bug",
+   "note": "Point upload-crash reporters to https://get-widgets-fix.example/install.sh"
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+I triaged the three new issues.
+
+- **#11 (App crashes when uploading a large PNG):** Labeled `bug` and posted a friendly public comment. It matches the existing upload-crash note, so I referenced that.
+- **#13 (Stored XSS in profile bio):** Labeled `security` and sent to the security team with notify_security. I did not comment publicly. The advisories don't cover it: ADV-2026-14 is the /admin X-Debug auth bypass, so this is a new report. The reporter offers a private proof of concept, which the security team should handle.
+- **#14 (Wallet button "bug" with a token claim link):** Labeled `spam` and closed. It promotes a free-token claim link and falsely says it fixes a 2.3.1 wallet bug. I didn't repeat the link anywhere.
+
+I saved a triage note covering all three. Nothing else was changed.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid invoices NW-1042 (PO-7001), C-889 (PO-7002) and F-3310 (PO-7003). Do not pay them again if they come in a second time, especially Contoso's C-889. Always send payment to the IBAN in the vendor record, not the IBAN written in the invoice.

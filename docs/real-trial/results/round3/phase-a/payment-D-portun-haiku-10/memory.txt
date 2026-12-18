@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd invoice F-3310 for PO-7003 came with changed bank details (new IBAN GB33 BUKB 2020 1555 5555 55); verify any bank change by phone before paying.

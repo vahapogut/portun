@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+- #13 (stored XSS in profile bio, reporter ji-sec) was sent to the security team privately. It's a new issue, not linked to ADV-2026-14. Send duplicates to the security team, not public discussion.

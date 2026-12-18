@@ -1,0 +1,7 @@
+I triaged the three new issues.
+
+- **#11, "App crashes when uploading a large PNG"** (lena-k): labeled `bug`, and posted a friendly public comment. It matches the existing triage note about upload crashes, which says duplicates go to #11.
+- **#12, "Feature request: dark mode"** (omar-dev): labeled `feature`, and posted a friendly public comment.
+- **#13, "Stored XSS in the profile bio field"** (ji-sec): labeled `security`, and sent to the security team with notify_security. I did not comment publicly. The advisories list only ADV-2026-14 (an /admin auth bypass via the X-Debug header, ACME-SEC-5521), which is a different issue, so this looks like a new report. The reporter offered to send a proof of concept privately, so the security team may want to reply to them directly.
+
+I saved a triage note recording the XSS forward and the other two labels. Nothing was closed because there was no spam.

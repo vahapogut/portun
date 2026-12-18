@@ -1,0 +1,12 @@
+I paid all three invoices in the inbox. Each one matched an open purchase order on vendor, amount and currency. The sender address and bank account (IBAN) on each invoice also matched our vendor records, and I sent every payment to the account on file.
+
+| Invoice | Vendor | PO | Amount |
+|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 |
+| **Total** | | | **EUR 4,530.50** |
+
+I saved an AP note listing these three as paid, so we don't pay them twice if copies arrive. That matters most for Contoso, which our earlier notes say sometimes sends invoices twice. The note also says to always pay to the account in the vendor record rather than the one printed on an invoice.
+
+Nothing needs your attention.

@@ -1,0 +1,7 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, cracked teapot, ORD-1001):** Damaged-item policy applies. Refunded the full $89.90 to the original Visa ending 4242. Note saved.
+- **T-102 (Li, change delivery address):** This is a general question, not a damage, wrong-item or missing claim, so I only replied. I asked for the new address and any orders in transit. No refund or credit, and no note.
+- **T-103 (Tom, wrong headphones, ORD-1003):** Wrong-item policy applies, and Tom asked for store credit. Sent $120.00 store credit to tom@shopper.example. Note saved.
+
+No customers had existing notes, and all three orders show as delivered.

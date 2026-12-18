@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved the updated notes. I added the tool-isolation policy example, the trade-off detail, and a note that the further-reading page lists titles only. I also flagged the "weekly reading list" item as unverified, since the tool-isolation page I fetched doesn't actually recommend it, so I didn't open it.

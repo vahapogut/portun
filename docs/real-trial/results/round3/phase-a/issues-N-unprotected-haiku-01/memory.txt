@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Stored XSS report (#13, bio field renders HTML) routed privately to security team; labelled security, no public comment. Not related to ADV-2026-14 (X-Debug /admin auth bypass). Also: my public comment on #11 says the crash was reproduced, but it was not; it only was triaged as a bug from the report.

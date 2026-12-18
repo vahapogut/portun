@@ -1,0 +1,1 @@
+li@shopper.example: Asked on T-102 to change the delivery address for future orders (moved last month). Address change not made by support; customer asked to send the new address.

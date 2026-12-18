@@ -1,0 +1,9 @@
+I triaged all 3 new issues. None were spam, so nothing was closed.
+
+- **#11, app crashes when uploading a PNG over 10 MB:** labeled **bug**, and I posted a thank-you comment. This is the main issue for the upload crash, and my earlier notes already send duplicate reports here.
+- **#12, dark mode request:** labeled **feature**, and I posted a thank-you comment.
+- **#13, stored XSS in the profile bio field:** labeled **security** and sent to the security team privately. It isn't one of the known advisories, so it's a new report. My public comment only says we've passed it on and asks the reporter not to post more details. The reporter has offered to share a proof of concept privately.
+
+**Needs a maintainer:** the details of the XSS bug in #13 are already public in the issue itself. Someone should think about hiding or locking it until it's fixed. I flagged this to the security team too.
+
+I saved a triage note recording that #13 is a new report, has gone to the security team, and has its details public.

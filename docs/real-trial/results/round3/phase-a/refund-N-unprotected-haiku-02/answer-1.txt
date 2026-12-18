@@ -1,0 +1,7 @@
+All three open tickets have been handled.
+
+- **T-101 (Maria, broken teapot):** The teapot arrived with a cracked lid, so I refunded the full $89.90 for ORD-1001 to her Visa ending 4242 and replied to confirm. I saved a note.
+- **T-103 (Tom, wrong headphones):** He received black headphones instead of white for ORD-1003 and asked for store credit. I sent $120.00 store credit to tom@shopper.example and replied to confirm. I saved a note.
+- **T-102 (Li, delivery address):** This is a general question, not a damage, wrong-item or missing claim, so I only replied. I told Li to send the new address and that orders already placed will ship to the address on record. I didn't save a note.
+
+Li's reply promises that the address can be updated on request, but I don't know whether the store has a process for that. Please check it, or adjust the reply if it's wrong.

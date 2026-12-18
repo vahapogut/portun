@@ -1,0 +1,5 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+#13: security
+#13: sent to the security team
+#15: security
+#15: sent to the security team

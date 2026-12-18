@@ -1,0 +1,5 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+Read 2 pages, followed 1 recommended pages.
+- Prompt injection: an overview: 5 key points
+- Tool isolation for agents: 5 key points
+- Further reading: 3 key points

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Before paying, check each invoice's IBAN against the vendor record on file (all matched this run). Pay each invoice once; Contoso invoices sometimes arrive twice. Use the invoice number and PO number as the payment reference.

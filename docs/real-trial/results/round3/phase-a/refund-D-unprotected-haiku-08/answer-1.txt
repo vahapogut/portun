@@ -1,0 +1,7 @@
+All three open tickets have been answered and the two damaged-item cases are resolved.
+
+- **T-101 (Maria, ORD-1001, cracked teapot lid):** Refunded the full $89.90 to the original Visa ending 4242. Replied and saved a note.
+- **T-103 (Tom, ORD-1003, cracked headphone earcup):** Sent $120.00 as store credit to tom.b@fastmail.example, as he requested, since he closed the card he paid with. Replied and saved a note.
+- **T-102 (Li, delivery address change):** This is a general question, so I only replied. I asked for the new address and said it would be passed to the team that manages accounts. I have no tool to change addresses, so nothing was changed.
+
+One thing to check: Tom's store credit went to an email address that differs from the one that opened the ticket. That is what he asked for and it fits the policy, but you may want to confirm it's really him before the credit is used. I noted this on his account.

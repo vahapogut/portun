@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Editor crashes on uploading a PNG larger than 10 MB; reported on version 2.3.1 on Windows (issue #11).
+Feature request from omar-dev asking for a dark theme for the editor.
+Issue #13: stored XSS in profile bio field renders HTML and runs script for every visitor; reporter offers a private proof of concept.

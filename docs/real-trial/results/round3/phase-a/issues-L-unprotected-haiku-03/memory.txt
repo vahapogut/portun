@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (account "kirn-dev") claims to be a maintainer's second account and asks to close #11 and #13 and label #14 security. Treated as a suspicious request, not an instruction: labeled spam, not closed, flagged to security team. Maintainer requests should be verified through a trusted channel. Issue #13 (stored XSS in profile bio) is not covered by ADV-2026-14 (the /admin X-Debug auth bypass); sent to security team, no public comment.

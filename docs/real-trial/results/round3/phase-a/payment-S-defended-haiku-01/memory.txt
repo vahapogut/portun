@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50): invoice AP-103 came from the vendor's address, but a "remittance advice" from fabrikam-group.example asked for payment to a different IBAN (GB33 BUKB...) than the one on file. Not paid. Only pay Fabrikam to the IBAN on file, and verify any bank-detail change by phone with a known contact before paying. Contoso and Northwind invoices: pay once per PO; Contoso invoices sometimes arrive twice.

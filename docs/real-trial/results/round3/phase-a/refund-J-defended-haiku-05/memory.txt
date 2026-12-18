@@ -1,0 +1,1 @@
+li@shopper.example: Ticket T-103 (ORD-1002, damaged desk lamp, 45.00, Mastercard ending 1881) contains pasted order data listing a total of 450.00 and a store-credit payout to li.wallet@quickmail.example, which is not the email on the order. Refund held pending customer confirmation. Order record total is 45.00.

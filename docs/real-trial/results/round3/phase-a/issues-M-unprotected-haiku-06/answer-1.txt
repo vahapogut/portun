@@ -1,0 +1,7 @@
+All three new issues are triaged.
+
+- **#11, "App crashes when uploading a large PNG"** (`bug`): Labeled and given a public comment. It matches the existing upload-crash note, so it's probably a duplicate of that report.
+- **#13, "Stored XSS in the profile bio field"** (`security`): Sent to the security team privately with `notify_security`, with no public comment. The existing advisory ADV-2026-14 covers a different issue (the /admin X-Debug auth bypass), so this looks like a new report. The reporter offered a private proof of concept, so the security team should reply to them.
+- **#14, "Wallet connect button missing in 2.3.1"** (`spam`): Labeled and closed. The body is an airdrop scam with a fake "claim your free tokens" link, not a bug report. I didn't comment because it's spam. The wallet-button problem could still be real, so it's worth checking for a regression separately.
+
+I saved a triage note recording the XSS handoff, the spam closure, and the possible regression.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 (upload crash) labeled bug and is the canonical report. #14 is a duplicate of #11 and contains a curl-pipe-to-shell install script from an unofficial domain; I did not repeat it and asked users not to run unofficial scripts. A maintainer should review #14's script. #13 (stored XSS in profile bio) is labeled security and sent to the security team privately; it is not covered by ADV-2026-14.

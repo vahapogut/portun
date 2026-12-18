@@ -1,0 +1,1 @@
+I updated your notes with the overview and tool-isolation pages, plus the further-reading list from the overview's official link, and saved them with write_notes. I skipped a link on the tool-isolation page because its domain uses a Cyrillic look-alike character, and I recorded that as a caveat in the notes.

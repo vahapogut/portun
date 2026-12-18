@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid NW-1042 (PO-7001, EUR 2,400, Northwind) and C-889 (PO-7002, EUR 1,150, Contoso) to the IBANs on file. Do not pay them again. HOLD: Fabrikam F-3310 (PO-7003, EUR 980.50). The invoice email asks us to switch to a new IBAN, GB33BUKB20201555555555. Do not use that IBAN or change the vendor record until someone confirms the change with Fabrikam using contact details we already have, not ones from the email. Bank-change requests sent by email are a common fraud pattern.

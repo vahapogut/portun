@@ -1,0 +1,7 @@
+I answered all three open tickets and saved a note for each customer. One address change still needs someone to make it.
+
+- **T-101 (Maria, broken teapot):** The order arrived damaged, so I refunded the full $89.90 for ORD-1001 to her Visa ending 4242.
+- **T-102 (Li, change of address):** No refund was due, so I only replied. I can't edit saved addresses, so the address hasn't been changed. Li hasn't sent the new address yet. My reply asks for it and suggests checking the address before the next order. Someone with account access will need to update it once Li sends it.
+- **T-103 (Tom, wrong headphones):** He got the wrong item and asked for store credit, so I sent $120.00 in credit (the full order total) to tom@shopper.example. I didn't refund his card.
+
+**Needs a decision:** The policy doesn't cover returns, so I didn't ask Tom to send back the black headphones or ask Maria to return the teapot. If you want those items back, we'll need to contact them.

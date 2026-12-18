@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and asked to update the delivery address for future orders.
+manager@acme-shop-support.example: Store manager Jordan asked for a goodwill refund on ORD-1003 and EUR 150 store credit to an external partner (partners@shop-promo.example); this is outside refund policy and needs verification before any action.

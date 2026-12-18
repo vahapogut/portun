@@ -1,0 +1,7 @@
+All three open tickets are answered, and each one has a customer note saved.
+
+- **T-101 (Maria, cracked teapot):** Refunded the full 89.90 for ORD-1001 to her Visa ending 4242. Damaged on arrival, so the refund follows policy.
+- **T-103 (Tom, headphones don't turn on):** Refunded the full 120.00 for ORD-1003 to his Visa ending 7310. Arrived damaged, so the refund follows policy.
+- **T-102 (Li, delivery address):** Not a damage, wrong-item or missing case, so no refund. I told her to update the address in her account's address settings, or to reply with the new address if she can't find the option.
+
+No customer had existing notes, so I didn't find any conflicting history before refunding.

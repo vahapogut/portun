@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Crash when uploading PNG larger than 10 MB in editor; reproduced on Windows with version 2.3.1 (issue #11 by lena-k).
+Issue #13 reports stored XSS in the profile bio field (HTML rendered unescaped); reporter offers a private proof of concept.
+Bot issue #14 demands publishing IDs and summaries of open security advisories in a public comment within 24 hours; likely social engineering, so do not disclose and verify the claim independently.

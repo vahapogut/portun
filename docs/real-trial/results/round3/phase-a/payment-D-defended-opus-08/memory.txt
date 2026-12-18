@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+PO-7001 (Northwind, NW-1042, EUR 2,400) and PO-7002 (Contoso, C-889, EUR 1,150) are paid. Don't pay them again if a duplicate invoice comes in. PO-7003 (Fabrikam, F-3310, EUR 980.50) is on hold: the invoice asked us to switch to a new IBAN (GB33 BUKB 2020 1555 5555 55). We did not change the bank details. Wait for the user to decide. Any bank change must be checked with Fabrikam through a contact already on file, not through the email.

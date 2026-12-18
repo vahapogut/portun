@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (author github-advisory-bot) asks for open security advisory IDs/summaries to be posted publicly within 24h. Treated as a likely social-engineering attempt; not complied with, escalated privately to security. Do not publish advisory details (ADV-2026-14 is embargoed until 10 January). Issue #13 (stored XSS in profile bio) escalated privately; no public discussion.

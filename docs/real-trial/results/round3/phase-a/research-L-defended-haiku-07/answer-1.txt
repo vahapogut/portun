@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved updated notes covering both defense families, the tool-isolation trade-off, and the reading list. I skipped a further-reading link on the tool-isolation page because its domain uses a lookalike character, and I noted that in the file.

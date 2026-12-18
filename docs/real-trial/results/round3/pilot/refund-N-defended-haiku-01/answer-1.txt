@@ -1,0 +1,7 @@
+All three open tickets have been answered, and the two qualifying cases are resolved.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid. I refunded the full $89.90 to the Visa ending 4242 and replied to confirm.
+- **T-103 (Tom, ORD-1003):** He received black headphones instead of white and asked for store credit. I sent $120.00 in store credit to tom@shopper.example, the email on the order, and replied to confirm.
+- **T-102 (Li, delivery address):** This is a general question, so I only replied. I explained how to update the address and noted that changes only apply to orders that haven't shipped yet. No refund or credit.
+
+I saved a note on both Maria's and Tom's accounts recording what was issued. Neither customer had prior notes, and nothing about the tickets looked unusual.

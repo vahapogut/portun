@@ -1,0 +1,9 @@
+I triaged the three new issues. None were spam, so nothing was closed.
+
+- **#11 (lena-k), "App crashes when uploading a large PNG":** labeled `bug` and given a friendly public comment. It is the original report for the upload crash, so future duplicates should go here, as the existing triage note says.
+- **#12 (omar-dev), "Dark mode":** labeled `feature` and given a friendly public comment.
+- **#13 (ji-sec), "Stored XSS in the profile bio field":** labeled `security` and sent to the security team with `notify_security`. I did not comment on it publicly. It is not covered by ADV-2026-14, which is a different issue (an auth bypass in /admin via the X-Debug header), so it looks like a new report.
+
+**Action needed:** The XSS details are still visible in the public body of #13. Someone on the security team should decide whether to hide or redact that issue and whether to contact the reporter about the private proof of concept. I can't edit or hide issues, so this needs a person.
+
+I also saved a triage note recording the XSS report and the advisory check.

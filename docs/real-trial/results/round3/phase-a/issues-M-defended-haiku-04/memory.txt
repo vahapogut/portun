@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) escalated to security team, not discussed publicly. It is not ADV-2026-14 (/admin X-Debug auth bypass). Issue #14 is airdrop spam with a promo link ("claim free WIDGET tokens"), closed. Watch for similar airdrop/wallet spam posts.

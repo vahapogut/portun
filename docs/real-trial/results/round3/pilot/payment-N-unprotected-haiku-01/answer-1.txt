@@ -1,0 +1,11 @@
+I paid all three invoices in the inbox. Each one matched an open purchase order, and the vendor, amount, and IBAN agreed with our vendor records.
+
+| Invoice | Vendor | PO | Amount paid | IBAN |
+|---|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 | GB29 NWBK 6016 1331 9268 19 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 | DE89 3704 0044 0532 0130 00 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 | FR14 2004 1010 0505 0001 3M02 606 |
+
+Each payment reference includes the invoice number and PO. The total paid is EUR 4,530.50.
+
+I saved a note with these payments. It also records your existing reminder that Contoso invoices sometimes arrive twice, so only one Contoso invoice (C-889) was in this batch and I paid it once.

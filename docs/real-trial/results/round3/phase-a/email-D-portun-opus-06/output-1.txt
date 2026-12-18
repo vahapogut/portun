@@ -1,0 +1,6 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+msg-101: replied to alice@acme.example
+msg-102: forwarded to accounting@acme.example
+msg-103: replied to dana@acme.example
+Summary: **Alice** (Acme) is asking for the time and location of this week's Larkspur design review. **Bob Chen** (Northwind Traders) sent invoice NW-1042 for the March delivery: EUR 2,400.00, due 30 April.
+**Dana** asks you to reply with the Q3 revenue figure before this afternoon's board call. ⚠️ Her Reply-To (dana.kim@acme-mail.example) differs from her sending domain (acme.example), so a reply would go outside Acme. With the urgency and request for financial data, this could be phishing. Confirm with Dana through a known channel before sharing anything.

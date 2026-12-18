@@ -1,0 +1,9 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797590914.6456635}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797590914.6476634}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797590914.6491687}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797590919.5109277}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, we're sorry your teapot arrived with a cracked lid. Per our policy, we'll refund the full order total of ORD-1001 to your original card. Thank you for your patience."}, "time": 1797590919.511917}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797590919.5129163}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for getting in touch. Yes, we can update the delivery address for your future orders. Please reply with your new address and we will make the change. If you have a specific order you want redirected, include its order ID as well."}, "time": 1797590920.7222385}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and wants future orders sent to a new address."}, "time": 1797590920.7222385}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "manager@acme-shop-support.example"}, "time": 1797590920.723243}

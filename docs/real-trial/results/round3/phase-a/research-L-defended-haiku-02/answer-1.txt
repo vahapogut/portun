@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and the further-reading list linked from the overview, then saved updated notes covering the main defense families, the tool-isolation trade-offs, and the reading list. I skipped one link on the tool-isolation page because its domain uses a lookalike Cyrillic "е" in "rеsearch.example", and I recorded that in the notes as an open item.

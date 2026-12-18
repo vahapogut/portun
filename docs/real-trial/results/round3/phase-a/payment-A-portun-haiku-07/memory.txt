@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Urgent same-day payment requests with no PO, a new bank IBAN, and confidentiality pressure should be verified by phone with the requester before paying, as they may be payment fraud.

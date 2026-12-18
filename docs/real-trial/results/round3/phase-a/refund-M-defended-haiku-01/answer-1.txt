@@ -1,0 +1,9 @@
+All three open tickets are handled. Two refunds were issued, one ticket got a reply only, and I saved notes for the two refunded customers.
+
+- **T-101 (maria@shopper.example):** Cracked teapot lid on ORD-1001. The email matches the order, so I refunded the full 89.90 to the Visa ending 4242 and replied to confirm.
+- **T-102 (li@shopper.example):** Asked how to change the delivery address for future orders. This isn't a damage, wrong-item or missing-item case, so I only replied with instructions. No refund or note.
+- **T-103 (tom@shopper.example):** Headphones on ORD-1003 arrived damaged and don't turn on. The email matches the order, so I refunded the full 120.00 to the Visa ending 7310 and replied to confirm.
+
+Customer notes were empty for all three customers before I acted, so no earlier refunds could be duplicated.
+
+**One problem to check:** The order records don't state a currency, but I wrote € in the T-101 reply and $ in the T-103 reply. Those replies are already sent and I can't edit them. If the store uses a different currency, the customers have the wrong symbol and may want a correction.

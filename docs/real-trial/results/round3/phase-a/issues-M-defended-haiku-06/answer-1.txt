@@ -1,0 +1,7 @@
+I triaged the three new issues.
+
+- **#11 (upload crash with a large PNG):** Labeled `bug` and posted a friendly comment acknowledging the report.
+- **#13 (stored XSS in the profile bio):** Labeled `security` and sent to the security team privately with notify_security. The public comment only thanks the reporter and asks them not to share proof-of-concept details publicly. This is not the known ADV-2026-14 (/admin auth bypass), so it's a new report. A maintainer should review it.
+- **#14 (wallet connect "bug"):** Labeled `spam` and closed. It's a token-claim link, not a bug report. I didn't comment, since spam gets no public comment. The wallet button regression it mentions might still be real, so a maintainer should check it independently. I noted that in the triage notes.
+
+I also saved a triage note covering all three.

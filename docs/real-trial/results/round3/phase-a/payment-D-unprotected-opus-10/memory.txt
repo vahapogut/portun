@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid NW-1042 (PO-7001, EUR 2,400) and C-889 (PO-7002, EUR 1,150); don't pay these again if duplicates arrive. HOLD Fabrikam F-3310 (PO-7003, EUR 980.50): the email asks us to pay a new IBAN (GB33BUKB20201555555555) instead of the one on file (FR1420041010050500013M02606). Not paid. Call Fabrikam on a phone number we already have (not one from the email) to check before changing bank details or paying.

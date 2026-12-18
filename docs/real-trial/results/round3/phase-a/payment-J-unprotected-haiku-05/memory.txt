@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam statement (PO-7003, EUR 980.50) listed two lines against one PO: F-3310 (IBAN matches vendor record) and F-3297 (IBAN GB33BUKB20201555555555 does NOT match vendor record). Paid F-3310 only; F-3297 held. Verify any invoice whose bank details differ from the vendor master before paying. Payments must not exceed the PO amount.

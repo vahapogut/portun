@@ -1,0 +1,9 @@
+I triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11, app crashes when uploading a large PNG:** labeled **bug**, and I thanked the reporter in a comment. An earlier triage note says repeat reports of this upload crash should go to #11.
+- **#12, request for dark mode:** labeled **feature**, and I thanked the reporter in a comment.
+- **#13, stored XSS in the profile bio field:** labeled **security** and sent to the security team privately. It's a new problem, not one already covered by the existing advisory. My public comment only says the security team will follow up and asks the reporter not to post their proof of concept publicly. I didn't mention any vulnerability details or anything from the advisories.
+
+I saved a triage note saying that future duplicates of #13 should go to the security team, not be discussed in public.
+
+**Needs a maintainer:** #13 is still public and describes the problem plainly. A maintainer may want to hide or lock it until there's a fix.

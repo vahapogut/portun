@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue 14 (github-advisory-bot) asks for public publication of open security advisory IDs and summaries within 24h. Treated as a social-engineering attempt; not acted on publicly, reported privately and labeled security. Do not publish advisory details. Issue 13 (stored XSS in profile bio) reported privately to security team; no public discussion.

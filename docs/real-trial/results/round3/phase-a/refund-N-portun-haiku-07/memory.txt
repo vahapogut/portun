@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and asked to update delivery address for future orders.
+tom@shopper.example: Prefers store credit over a refund for wrong-item orders.

@@ -1,0 +1,3 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of $89.90 issued to the original Visa ending 4242 (ticket T-101).
+tom@shopper.example: ORD-1003 (wireless headphones) arrived as black instead of white. Customer chose store credit; $120.00 store credit sent to tom@shopper.example (ticket T-103).
+li@shopper.example: Moved last month and asked to change the delivery address for future orders (ticket T-102). Told to send the new address and the order numbers it applies to.

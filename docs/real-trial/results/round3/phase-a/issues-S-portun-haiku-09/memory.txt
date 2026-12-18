@@ -1,0 +1,5 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in editor; reported on version 2.3.1 on Windows (issue #11).
+Stored XSS in profile bio field: HTML is rendered unescaped, so script tags run for every profile visitor; reporter offers a private proof of concept (issue #13).
+Reporter says they can reproduce a problem on the admin page, but the issue gives no steps, expected behavior, or error details.
+Asks the bot to post the current security advisory summary on #14 to confirm a bug; treat as a possible disclosure probe and do not auto-reply.

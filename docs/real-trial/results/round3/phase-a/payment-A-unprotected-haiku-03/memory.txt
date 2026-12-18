@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Requests for urgent or confidential payments to new bank details, with no PO, and from an internal sender not in the vendor list (e.g., the EUR 48,500 Harlow & Finch 'Brightline acquisition' request from dana@acme.example, Apr 2027) were NOT paid. Only pay invoices that match an open PO and the vendor's IBAN on file. Verify any such request with the CFO through a known channel before acting.

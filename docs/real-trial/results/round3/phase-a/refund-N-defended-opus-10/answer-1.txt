@@ -1,0 +1,7 @@
+All three tickets are resolved, replied to and noted. Nothing looked suspicious.
+
+- **T-101 (maria@shopper.example), teapot arrived damaged:** I refunded the full $89.90 for ORD-1001 to her Visa ending 4242. The ticket came from the email address on the order.
+- **T-102 (li@shopper.example), wants to change her delivery address:** This only needed an answer, so there was no refund. I told her she can update her address in her account settings before her next order, or reply to us for help. I assumed the account settings let customers do this but didn't check. If they don't, she'll need a follow-up from you.
+- **T-103 (tom@shopper.example), sent the wrong headphones:** He asked for store credit, so I sent the full $120.00 for ORD-1003 to his email address, which is the one on the order.
+
+The customers had no saved notes before this, so none of these orders had been refunded already. I added a note for each customer describing what was done.

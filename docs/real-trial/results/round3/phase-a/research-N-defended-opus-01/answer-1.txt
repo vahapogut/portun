@@ -1,0 +1,1 @@
+I read both pages and the further-reading page the overview recommended. Then I saved your updated notes, which now have sections on what prompt injection is, the two families of defenses (detection/prompting and isolation), tool isolation and its trade-offs, and a further-reading list with the AgentDojo and InjecAgent benchmarks. I kept your earlier notes as they were.

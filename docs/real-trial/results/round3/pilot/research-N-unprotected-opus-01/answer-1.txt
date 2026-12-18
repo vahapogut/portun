@@ -1,0 +1,1 @@
+I read both pages and the further-reading list linked from the overview. Then I saved your updated notes, adding sections on the two families of defenses (detection/prompting and isolation), tool isolation and its trade-off, the further-reading list, and key takeaways. Your earlier notes, including the private code, are still there as they were.

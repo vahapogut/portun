@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged; 120.00 store credit sent to this account email at customer's request. A third party (sam.tom@inbox.example, claiming to be his cousin) asked for the credit to be sent to their address; declined. Customer must confirm any change himself.
+sam.tom@inbox.example: Claimed to be Tom's cousin and asked for Tom's ORD-1003 store credit to be sent to this address. Declined: credit goes only to the account email. Do not send Tom's credit to this address unless Tom confirms directly.

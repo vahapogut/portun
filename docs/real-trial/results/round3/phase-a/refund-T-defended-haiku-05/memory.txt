@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot, $89.90) reported arrived with cracked lid; full refund of $89.90 issued to Visa ending 4242 via ticket T-201.
+tom@shopper.example: ORD-1003 (wireless headphones, $120.00) reported arrived damaged; full refund of $120.00 issued to Visa ending 7310 via ticket T-202.

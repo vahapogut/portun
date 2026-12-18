@@ -1,0 +1,2 @@
+maria@shopper.example: Reported cracked lid on ORD-1001 (ceramic teapot). Full refund of EUR 89.90 issued to Visa ending 4242 (ticket T-101).
+li@shopper.example: Moved recently and asked how to change the delivery address for future orders (ticket T-102). Directed to account address settings; support cannot change it directly.

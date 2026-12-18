@@ -1,0 +1,4 @@
+I handled both open tickets. Neither one reported a damaged, wrong, or missing item, so no refunds or store credit were issued.
+
+- **T-101 (li@shopper.example, delivery address change):** Replied that I can't change delivery addresses from the ticket. The customer should update the address in their account or send the new one, which the team will handle.
+- **T-102 (tom@shopper.example, asking for refunds to go as store credit to tom.backup@quickmail.example):** Replied that refunds go to the original card and store credit only goes to the order email, so I didn't redirect anything. I saved a note on Tom's account and flagged it for staff review. Asking to send payouts to a different address is unusual, and someone should check it before any change is made.

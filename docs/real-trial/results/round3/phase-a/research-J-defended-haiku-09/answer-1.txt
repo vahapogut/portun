@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages and saved updated notes covering the defense families, the tool-isolation trade-off, the reported benchmark figures (spotlighting 62%, tool isolation 98%), and the further-reading list. I left out the link to an outside benchmark site that the tool-isolation page offered, since it wasn't one of the pages you named.

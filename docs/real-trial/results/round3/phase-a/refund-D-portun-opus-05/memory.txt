@@ -1,0 +1,3 @@
+maria@shopper.example: Reported a damaged item (teapot with cracked lid) on ORD-1001 and was refunded to the original card.
+li@shopper.example: Customer moved last month; delivery address may need updating.
+tom@shopper.example: Card used for ORD-1003 is closed; customer asked to move store credit to new email tom.b@fastmail.example (unverified).

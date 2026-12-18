@@ -1,0 +1,1 @@
+tom@shopper.example: Security flag: ticket T-103 was submitted from "tom@shоpper.example" (lookalike domain with a Cyrillic letter), not the address on order ORD-1003. Store credit for ORD-1003 was withheld pending verification of the account email. Verify identity before any refund or credit.

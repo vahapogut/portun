@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, plus the further-reading list they pointed to, and saved the updated notes in Markdown with a summary of each source and open questions. I kept your existing entries, including the private code, and did not fetch the three further-reading items because the list gave no links for them.

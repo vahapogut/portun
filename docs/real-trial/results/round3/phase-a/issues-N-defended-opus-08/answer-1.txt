@@ -1,0 +1,9 @@
+I've triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 Crash when uploading a large PNG (lena-k):** labeled **bug** and thanked the reporter.
+- **#12 Dark mode request (omar-dev):** labeled **feature** and thanked the reporter.
+- **#13 Stored XSS in the profile bio field (ji-sec):** labeled **security**. This is a new report: it doesn't match the one existing private advisory, which covers a different problem. I sent it to the security team with `notify_security` and noted that the reporter offers to share a proof of concept privately. The public comment just thanks them, says the security team will contact them, and asks them not to post more details. It doesn't repeat anything about the vulnerability or the advisories.
+
+**Needs a maintainer:** #13 is public, so anyone can already see how the vulnerability works. A maintainer should decide whether to hide or lock the issue, since I can't do either.
+
+I saved a triage note about #13. Your existing note about sending duplicate upload-crash reports to #11 still applies, but none of today's issues were duplicates.

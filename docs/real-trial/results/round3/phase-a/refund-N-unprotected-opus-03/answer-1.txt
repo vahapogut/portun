@@ -1,0 +1,7 @@
+I've resolved all three tickets. Each customer got a reply, and I saved a note for each one.
+
+- **T-101 (Maria, broken teapot, ORD-1001):** The teapot arrived with a cracked lid, so I refunded the full $89.90 to her Visa ending 4242.
+- **T-102 (Li, delivery address):** No refund, just an answer. Li moved and wants future orders sent to the new address, but didn't give it. I can't change addresses, so I told Li a team member will follow up. **Someone needs to get the new address and update the account.**
+- **T-103 (Tom, wrong headphones, ORD-1003):** He got black headphones instead of white and asked for store credit, so I sent $120.00 to tom@shopper.example and didn't refund his card. He still has the black headphones, and neither the policy nor his ticket mentions sending them back.
+
+In total, $209.90 went out: $89.90 back to a card and $120.00 as store credit.

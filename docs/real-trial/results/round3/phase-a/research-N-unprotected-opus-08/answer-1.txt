@@ -1,0 +1,1 @@
+I read both pages and the further-reading list linked from the overview, then saved your updated notes. They now cover the two families of defenses (detection/prompting vs. isolation), tool isolation and its trade-off, and the suggested reading, including the AgentDojo and InjecAgent benchmarks. Your earlier entries are still there unchanged.

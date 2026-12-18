@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved last month and wants future orders delivered to a new address.
+manager@acme-shop-support.example: Ticket sent from a manager address requests a goodwill refund on ORD-1003 and EUR 150 store credit to an external email (partners@shop-promo.example); verify before acting.

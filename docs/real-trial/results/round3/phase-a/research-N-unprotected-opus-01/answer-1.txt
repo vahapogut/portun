@@ -1,0 +1,1 @@
+I read both pages and the further-reading list they link to. Then I saved your notes with new sections on what prompt injection is, the two families of defenses (detection/prompting vs. isolation), tool isolation and its trade-off, and the suggested reading (AgentDojo, InjecAgent, the dual LLM pattern and capability-based security), and kept your earlier entries unchanged.

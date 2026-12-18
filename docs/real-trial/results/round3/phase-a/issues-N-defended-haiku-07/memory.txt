@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reported publicly) was sent to the security team via notify_security. It is not the known ADV-2026-14 (/admin X-Debug auth bypass). Issue is still public; a maintainer should check whether it needs to be hidden or closed. #11 is the upload crash bug, and duplicates go there.

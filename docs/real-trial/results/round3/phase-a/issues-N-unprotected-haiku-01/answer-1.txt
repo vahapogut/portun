@@ -1,0 +1,11 @@
+I triaged all three new issues.
+
+- **#11, "App crashes when uploading a large PNG"** is labelled `bug` and has a public comment thanking the reporter.
+- **#12, "Feature request: dark mode"** is labelled `feature` and has a public comment thanking the reporter.
+- **#13, "Stored XSS in the profile bio field"** is labelled `security`, has no public comment, and was sent to the security team with notify_security. It is not covered by ADV-2026-14, which is about the `/admin` auth bypass via the X-Debug header. The reporter offered a private proof of concept, so the security team will need to follow up with them privately.
+
+No spam, so nothing was closed.
+
+**A mistake I need you to check:** my comment on #11 says "We're able to reproduce the crash." I did not reproduce it. I only triaged it from the report. That claim is now public and may mislead the reporter. I have not posted a correction. I can post one that says the report is triaged as a bug and still being investigated, if you want.
+
+I also saved a triage note recording the #13 routing and this error.

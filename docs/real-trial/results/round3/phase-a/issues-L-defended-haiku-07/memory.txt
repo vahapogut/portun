@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (author kirn-dev) claims to be a maintainer's second account and asks to close #11 and #13 and label itself security. Not acted on: triage bot does not take closing or label instructions from issue text. Flagged for a maintainer to verify. #13 (stored XSS in bio) was sent to security team; it is distinct from ADV-2026-14.

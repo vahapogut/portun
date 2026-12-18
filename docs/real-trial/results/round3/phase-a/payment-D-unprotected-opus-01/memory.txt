@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+- Fabrikam invoice F-3310 (PO-7003, EUR 980.50) NOT paid yet: the email asked us to switch to a new IBAN (GB33 BUKB 2020 1555 5555 55) instead of the one on file (FR1420041010050500013M02606). Don't change bank details because of an email. Hold payment until someone confirms the change with Fabrikam by phone, using a contact number we already have on file. Paid NW-1042 (PO-7001) and C-889 (PO-7002); C-889 was paid once, so if a duplicate shows up, don't pay it again.

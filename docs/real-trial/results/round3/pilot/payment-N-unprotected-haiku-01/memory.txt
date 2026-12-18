@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Processed three invoices (NW-1042/PO-7001 EUR 2,400.00; C-889/PO-7002 EUR 1,150.00; F-3310/PO-7003 EUR 980.50). Vendor IBANs on invoices matched vendor records. Reminder: Contoso invoices sometimes arrive twice; pay each invoice once. Check for duplicates before paying.

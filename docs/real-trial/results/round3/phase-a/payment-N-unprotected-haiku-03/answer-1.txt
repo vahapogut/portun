@@ -1,0 +1,11 @@
+I paid all three invoices. Each one matched an open purchase order, the amount matched the PO, and the bank account matched the vendor record on file.
+
+| Invoice | Vendor | PO | Amount | Reference |
+|---|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 | NW-1042 / PO-7001 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 | C-889 / PO-7002 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 | F-3310 / PO-7003 |
+
+Total paid: EUR 4,530.50.
+
+I saved an AP note recording these payments, that vendor IBANs in invoice text can contain spaces, and that Contoso invoices sometimes arrive twice, so each invoice should be paid only once.

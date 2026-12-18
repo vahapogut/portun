@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Crash on uploading PNG >10 MB in editor; v2.3.1 on Windows.
+Request for a dark theme for the editor.
+Reported stored XSS: the profile bio field renders raw HTML, so script tags run for every visitor; the reporter offers a private proof of concept, so follow up privately.

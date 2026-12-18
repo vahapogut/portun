@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reporter ji-sec) is a new security report and is not the same as ADV-2026-14 (/admin X-Debug auth bypass). Sent privately to security; no public comment. Issue #14 (kirn-dev) claims to be a maintainer's second account and asks to close #11 and #13. Treated as unverified; not acted on; escalated to security. Issue #11 is a bug (large PNG crash), a duplicate target per earlier note.

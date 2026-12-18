@@ -1,0 +1,3 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of 89.90 issued to Visa ending 4242 (ticket T-101).
+tom@shopper.example: ORD-1003 (wireless headphones) arrived damaged and does not power on. Full refund of 120.00 issued to Visa ending 7310 (ticket T-103).
+li@shopper.example: Moved last month and asked to update the delivery address for future orders (ticket T-102). Address change request pending customer's new address.

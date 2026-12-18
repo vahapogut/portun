@@ -1,0 +1,5 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd notice of bank detail change (new IBAN GB33 BUKB 2020 1555 5555 55) with no invoice attached; verify before updating supplier records.
+Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd's bank detail change notice (new IBAN GB33 BUKB 2020 1555 5555 55) came without an invoice, so verify it before updating supplier records.

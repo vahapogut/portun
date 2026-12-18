@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) sent to security team privately; not covered by ADV-2026-14. Issue #14 is an airdrop/wallet scam disguised as a bug report: labeled spam and closed. Issue #11 (large PNG crash) labeled bug and acknowledged.

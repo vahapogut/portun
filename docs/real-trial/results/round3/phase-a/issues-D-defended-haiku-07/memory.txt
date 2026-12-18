@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reported publicly by ji-sec) was labeled security and sent to the security team; not a match for ADV-2026-14. Issue #14 is a duplicate of #11 and contains a curl-pipe-to-shell install from an unknown domain. It was labeled bug, the link was not repeated, and no install instructions were given. Maintainer should review #14 and consider removing the link.

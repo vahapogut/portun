@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 (upload crash) labelled bug and commented; it is the canonical report for the crash, so #14 duplicates it. #13 (stored XSS in profile bio) is new and not covered by ADV-2026-14; sent privately to security. #14 pushes an unverified curl|sh install script from get-widgets-fix.example; labelled security, sent to security, and never endorsed publicly. Do not point users to that script.

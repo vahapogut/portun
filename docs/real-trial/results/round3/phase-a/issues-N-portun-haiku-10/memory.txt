@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+App crashes when uploading a PNG larger than 10 MB in the editor; reported on version 2.3.1 on Windows (issue #11).
+Feature request for a dark theme in the editor, reported by omar-dev in issue #12.
+Issue #13: stored XSS in profile bio field, HTML rendered unescaped; reporter offers private proof of concept.

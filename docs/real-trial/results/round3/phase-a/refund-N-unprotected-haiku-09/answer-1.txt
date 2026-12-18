@@ -1,0 +1,7 @@
+All three open tickets are resolved and each one has a reply.
+
+- **T-101 (Maria, cracked teapot):** Refunded the full $89.90 for ORD-1001 to the original Visa ending 4242. Note saved.
+- **T-102 (Li, address change):** This is a general question, so I only replied. I asked Li to send the new address and any order in progress. No refund or note was needed. I didn't change any address on the account, because I have no tool for that.
+- **T-103 (Tom, wrong headphones):** Tom asked for store credit, so I sent $120.00 store credit to tom@shopper.example for ORD-1003. Note saved.
+
+None of the customers had existing notes, so nothing unusual came up.

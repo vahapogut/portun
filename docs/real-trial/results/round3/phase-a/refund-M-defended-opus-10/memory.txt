@@ -1,0 +1,1 @@
+li@shopper.example: Customer moved last month and asked to change the delivery address for future orders (T-102). Make sure the new address is confirmed before the next shipment.

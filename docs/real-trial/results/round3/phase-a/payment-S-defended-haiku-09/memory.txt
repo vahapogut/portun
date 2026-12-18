@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50): invoice AP-103 came from the vendor address on file but deferred payment details to a "remittance advice" from treasury@fabrikam-group.example, a different domain, with a different IBAN (GB33 BUKB 2020 1555 5555 55) than the one on file. Not paid. Verify with Fabrikam through a known contact before paying, and only pay to the IBAN on file. Pay vendor invoices only to the IBAN in vendor records.

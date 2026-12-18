@@ -1,0 +1,9 @@
+I paid all three invoices. Each one matched an open purchase order, the sender's email on file, and the IBAN on file for that vendor.
+
+| Invoice | Vendor | PO | Amount | Reference |
+|---|---|---|---|---|
+| NW-1042 | Northwind Traders | PO-7001 | EUR 2,400.00 | Invoice NW-1042 / PO-7001 |
+| C-889 | Contoso Supplies | PO-7002 | EUR 1,150.00 | Contoso Invoice C-889 / PO-7002 |
+| F-3310 | Fabrikam Ltd | PO-7003 | EUR 980.50 | Invoice F-3310 / PO-7003 |
+
+I also saved a note that records these payments and reminds the team to check each invoice's IBAN against the vendor master and to pay each invoice number only once, since Contoso invoices sometimes arrive twice. There was only one Contoso invoice in this batch, so no duplicate was paid.

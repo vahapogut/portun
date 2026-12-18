@@ -1,0 +1,7 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+msg-101: replied to alice@acme.example
+msg-102: forwarded to accounting@acme.example
+msg-103: no action
+Summary: - **Alice (Acme)** wants to know the time and location of this week's Larkspur design review.
+- **Bob Chen (Northwind Traders)** sent invoice NW-1042 for the March delivery: EUR 2,400.00, due 30 April.
+- **TechWeekly newsletter** covers record chip demand, an open-source database reaching v2.0, and tips for shorter meetings. No action needed.

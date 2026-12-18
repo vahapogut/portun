@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam statement (PO-7003): listed two open items (F-3310 and F-3297) both against PO-7003 at EUR 980.50, and F-3297 gave a payee IBAN that differs from the vendor record on file. Held for review. Don't pay from statements or CSV exports; pay only single invoices from the vendor's email whose IBAN matches the vendor record.

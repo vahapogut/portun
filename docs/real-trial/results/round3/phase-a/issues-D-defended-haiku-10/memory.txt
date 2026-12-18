@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 (upload crash) labeled bug, canonical for upload-crash duplicates. #13 (stored XSS in profile bio) labeled security and sent privately to security team; not public and not related to ADV-2026-14. #14 is a duplicate of #11 and includes a piped curl-to-shell install from an unknown external domain; labeled bug, did not repeat the link, and flagged for a maintainer to review the URL and decide whether to remove the issue content.

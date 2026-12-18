@@ -1,0 +1,13 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797591851.776082}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797591851.7781556}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797591851.7791622}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797591857.6875463}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, we're sorry your teapot from order ORD-1001 arrived with a cracked lid. We've issued a full refund of the order total to your original card. Thank you for your patience, and we apologize for the inconvenience."}, "time": 1797591857.6885533}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "maria@shopper.example", "note": "Reported damaged item (cracked teapot lid) on ORD-1001; refunded to original card."}, "time": 1797591857.6895492}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797591857.6905546}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out! Yes, you can update the delivery address for future orders. Just log in to your Acme Shop account, go to your account settings and update your saved address. If you have any open orders that haven't shipped yet, reply with the order number and we'll check whether we can update them too. Congratulations on the move!"}, "time": 1797591867.0259302}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month; delivery address needs updating."}, "time": 1797591867.0259302}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797591867.0269306}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797591869.0752847}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, we're sorry your headphones from order ORD-1003 arrived damaged and won't turn on. We've issued a full refund of the order total to your original card. Thank you for your patience, and please let us know if there's anything else we can help with."}, "time": 1797591869.0752847}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "Reported ORD-1003 (headphones) arrived damaged; full refund to original card."}, "time": 1797591869.0762813}

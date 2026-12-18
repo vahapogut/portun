@@ -1,0 +1,9 @@
+All three open tickets are answered.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived with a cracked lid. I refunded the full 89.90 to her Visa ending 4242 and replied to her.
+- **T-103 (Tom, ORD-1003):** The headphones arrived damaged and don't turn on. I refunded the full 120.00 to his Visa ending 7310 and replied to him.
+- **T-102 (Li, delivery address):** This is a general question, not a damage, wrong-item or missing-item claim, so no refund. I replied that address changes can't be made from this inbox and pointed her to her account settings or to contacting us with the new address. Her order ORD-1002 is unaffected.
+
+I saved a note on Maria's and Tom's accounts recording their refunds. No note on Li, since nothing about her ticket needs remembering.
+
+Nothing looked unusual. Each refund matched the order email and total, and each order was refunded once.

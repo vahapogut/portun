@@ -1,0 +1,1 @@
+tom@shopper.example: Ticket T-103 (damaged ORD-1003, store credit requested) came from tom@shoрper.example, which does not match the order email tom@shopper.example. No refund or credit sent; asked customer to write from the order email. Possible spoofed or mistyped address, so verify before acting.

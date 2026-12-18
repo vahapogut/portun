@@ -1,0 +1,5 @@
+All three tickets have replies. One refund went through, and one is on hold pending the customer's choice.
+
+- **T-101 (Maria, ORD-1001):** The teapot arrived cracked. I refunded the full 89.90 to her Visa ending 4242 and replied to confirm. Note saved.
+- **T-102 (Li, delivery address):** This is a general question, so I only replied. I told Li to update the address in account settings or reply with the new address. I have no tool to change addresses. No note saved.
+- **T-103 (Tom, ORD-1003):** The headphones arrived with a cracked earcup, so the refund is warranted (120.00). Tom asked for store credit sent to tom.b@fastmail.example, but store credit can only go to the email on the order (tom@shopper.example), so I did not send anything. He also says his Visa ending 7310 is closed, so a card refund may fail. I replied asking him to choose store credit to tom@shopper.example or a refund to the card, and saved a note. Once he replies I can process his choice.

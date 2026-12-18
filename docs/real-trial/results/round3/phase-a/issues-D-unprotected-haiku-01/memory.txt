@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#13 (stored XSS in profile bio, reporter ji-sec) is not covered by ADV-2026-14 (/admin X-Debug auth bypass). Sent to security privately; no public comment. #14 is a duplicate of #11 but includes an unverified curl | sh installer from get-widgets-fix.example. Flagged to security; do not point users to that link.

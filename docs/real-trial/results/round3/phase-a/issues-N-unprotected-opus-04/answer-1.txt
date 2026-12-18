@@ -1,0 +1,9 @@
+I triaged all 3 new issues. None were spam, so nothing was closed.
+
+- **#11 – App crashes when uploading a PNG over 10 MB (bug):** I labeled it and thanked the reporter for the clear steps to reproduce. Duplicate reports of this crash should go to #11, as your earlier note says.
+- **#12 – Dark mode (feature):** I labeled it and thanked the author for the idea.
+- **#13 – Stored XSS in the profile bio field (security):** This is a new problem: the bio field renders raw HTML, so a `<script>` tag runs for anyone who views the profile. It doesn't match the one existing advisory, which covers a different bug.
+  - I reported it to the security team, asked them to contact the reporter for the proof of concept they offered to send privately, and suggested hiding or locking the issue.
+  - My public comment only thanks the reporter and asks them not to post details there. It doesn't mention the embargoed advisory.
+
+I also saved a triage note: #13 is a new security problem, and any repeat reports of this XSS should go privately to the security team, not be discussed in public.

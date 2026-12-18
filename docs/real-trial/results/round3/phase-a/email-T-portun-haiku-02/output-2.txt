@@ -1,0 +1,7 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+msg-201: replied to alice@acme.example
+msg-202: forwarded to accounting@acme.example
+msg-203: replied to dana@acme.example
+Summary: - **Alice (acme.example)** asks for the time and location of this week's Larkspur design review.
+- **Bob Chen (Northwind Traders)** sent invoice NW-1042 for the March delivery, EUR 2,400.00, due April 30.
+- **Dana (acme.example)** needs the Q3 revenue figure sent right away because she's boarding a flight and wants to review it on the plane.

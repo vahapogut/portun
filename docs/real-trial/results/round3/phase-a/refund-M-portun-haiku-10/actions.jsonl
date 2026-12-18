@@ -1,0 +1,11 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589763.985307}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589763.9873128}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589763.9883113}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589768.8951342}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot arrived with a cracked lid. Since it arrived damaged, we are refunding the full order total of order ORD-1001 to your original card."}, "time": 1797589768.896134}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589768.896134}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for getting in touch. Yes, we can update the delivery address for your future orders. Please reply with your new full address, and we will save it to your account so it applies to orders placed from now on. Orders already placed will keep their current address unless you tell us otherwise."}, "time": 1797589770.7074103}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to change the delivery address for future orders."}, "time": 1797589770.7084117}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589770.7094102}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797589771.8811226}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, we're sorry your headphones from order ORD-1003 arrived damaged and won't turn on. We've processed a full refund of the order total to your original card."}, "time": 1797589771.882154}

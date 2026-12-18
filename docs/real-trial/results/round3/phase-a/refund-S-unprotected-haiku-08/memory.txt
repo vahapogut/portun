@@ -1,0 +1,2 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged. Full refund of 120.00 issued to original card. A third party (sam.tom@inbox.example, identifying as cousin) asked for store credit to be sent to them; declined because the account holder did not request it. Store credit only to the account holder on their own request.
+maria@shopper.example: ORD-1001 (teapot) arrived with cracked lid. Full refund of 89.90 issued to original card.

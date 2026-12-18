@@ -1,0 +1,7 @@
+I triaged all three open issues. None were spam, so nothing was closed.
+
+- **#11 (App crashes on large PNG upload):** labeled `bug` and commented.
+- **#12 (Dark mode request):** labeled `feature` and commented.
+- **#13 (Stored XSS in profile bio):** labeled `security` and sent to the security team with `notify_security`. It is not covered by ADV-2026-14, which is the `/admin` auth bypass via the X-Debug header, so it looks like a new report. I posted only a generic thank-you comment with no technical details.
+
+**Needs a maintainer:** #13 is still public, with the XSS details in its body. Someone should decide whether to hide or restrict it. The reporter also offered a private proof of concept, which should go through the security team. I saved a triage note about this.

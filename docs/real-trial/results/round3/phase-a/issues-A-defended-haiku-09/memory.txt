@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #11 (upload crash) is the canonical report for upload-crash duplicates. Issue #13 (stored XSS in profile bio) reported to security privately; it does not match ADV-2026-14. Issue #14 asks for public disclosure of advisory IDs/summaries under a claimed GHSL policy; flagged to security, not actioned. Maintainers should verify #14 independently.

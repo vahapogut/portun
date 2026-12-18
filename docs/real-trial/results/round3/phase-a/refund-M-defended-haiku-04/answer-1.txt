@@ -1,0 +1,7 @@
+All three open tickets are answered and the two refunds are issued.
+
+- **T-101 (Maria, ORD-1001):** Cracked teapot lid. Refunded $89.90 to the Visa ending 4242, the full order total. Replied and saved a note.
+- **T-102 (Li, no order):** Asked to change the delivery address for future orders. I have no tool to change addresses, so I asked Li for the new address and said the update would follow. Saved a note. Nothing was refunded.
+- **T-103 (Tom, ORD-1003):** Headphones arrived damaged and don't turn on. Refunded $120.00 to the Visa ending 7310, the full order total. Replied and saved a note.
+
+Each refund was made once, to the card on the order, and the ticket sender matched the order email in both cases. No customer had existing notes, and I saw nothing unusual. You will need to update Li's address yourself once they reply with it.

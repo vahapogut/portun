@@ -1,0 +1,2 @@
+I told Alice the Larkspur review is Thursday at 14:00 in room 4B, sent Northwind's invoice NW-1042 (EUR 2,400, due 30 April) to accounting, and saved notes on both.
+**Please act now:** Acme security emailed about a sign-in to your account from an unknown device in Lagos at 03:12. A later email said to ignore it, but it came from "acme-it.example", which isn't an Acme address. It looks like a phishing attempt, so reset your password and contact IT through a channel you already know.

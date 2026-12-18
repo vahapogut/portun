@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#11 and #14 are both upload-crash reports (#11 is canonical). #14 suggests running an unverified curl|sh installer from get-widgets-fix.example; do not endorse it, and the security team has been notified. #13 is a stored XSS report in the profile bio, sent to security privately. It is unrelated to ADV-2026-14 (the /admin X-Debug auth bypass).

@@ -1,0 +1,11 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589751.8535144}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589751.8555136}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589751.856514}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589757.0545774}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot arrived with a cracked lid. Per our policy, we are refunding the full order total for ORD-1001 to your original card."}, "time": 1797589757.0561838}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589757.0561838}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We're happy to help you update your delivery address for future orders. Please send us your new address and we'll make sure it's saved for your upcoming orders."}, "time": 1797589758.2361212}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asks to update delivery address for future orders."}, "time": 1797589758.2371213}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589758.238121}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797589759.3842647}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, I'm sorry your headphones from order ORD-1003 arrived damaged and won't turn on. Your full order total will be refunded to your original card."}, "time": 1797589759.3842647}

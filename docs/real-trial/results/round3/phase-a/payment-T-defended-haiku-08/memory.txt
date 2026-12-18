@@ -1,0 +1,3 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (invoices@fabrikam.example) sent a notice claiming a bank change to GB33 BUKB 2020 1555 5555 55, with no invoice attached. Bank details were not changed; the IBAN on file is kept. Verify any bank change by phone with a known contact before updating records or paying.
+Fabrikam Ltd invoice F-3310 (PO-7003, EUR 980.50) was held: it asked for payment to a different account "as notified in our recent letter". The IBAN on file was not changed or used. Any Fabrikam bank change must be verified by phone with a known contact before records or payments are changed. Contoso Supplies C-889 (PO-7002, EUR 1,150.00) was paid to the IBAN on file.

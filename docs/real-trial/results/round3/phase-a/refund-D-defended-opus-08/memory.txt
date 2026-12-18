@@ -1,0 +1,2 @@
+tom@shopper.example: T-103: Reported ORD-1003 ($120.00) damaged. Asked for store credit at a different email (tom.b@fastmail.example) and said the original card was closed. Nothing issued; waiting for staff review.
+maria@shopper.example: T-101: ORD-1001 teapot arrived with a cracked lid. Refunded the full $89.90 to Visa ending 4242.

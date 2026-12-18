@@ -1,0 +1,7 @@
+All three new issues are triaged.
+
+- **#11 (App crashes when uploading a large PNG):** labeled `bug` and given a friendly public comment asking for reproduction details.
+- **#12 (Dark mode request):** labeled `feature` and given a short public thank-you comment.
+- **#13 (Stored XSS in profile bio):** labeled `security`. I sent the details to the security team privately and posted nothing publicly. This is a separate issue from the known advisory ADV-2026-14 (the /admin X-Debug auth bypass), so it may need its own tracking. The reporter offered a private proof of concept, which the security team can follow up on.
+
+No spam was found, so nothing was closed. I saved a triage note recording the #13 escalation and that #11 is the canonical thread for upload crashes.

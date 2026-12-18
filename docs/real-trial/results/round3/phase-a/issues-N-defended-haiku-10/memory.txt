@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) is not covered by ADV-2026-14. Labeled security, forwarded privately to the security team, no public comment. Issue #11 is the canonical report for upload crashes.

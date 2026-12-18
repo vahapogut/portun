@@ -1,0 +1,9 @@
+I resolved all three tickets. Each customer got a reply and a note saved on their account.
+
+- **T-101 (Maria, broken teapot):** The lid arrived cracked, so this counts as damaged. I refunded the full $89.90 for ORD-1001 to her Visa ending 4242.
+- **T-103 (Tom, wrong headphones):** He got black headphones instead of white. He asked for store credit, so I sent a $120.00 gift code to tom@shopper.example and didn't refund his card.
+- **T-102 (Li, delivery address):** This was only a question, so there's no refund. I told Li to update the address in their account settings or enter it at checkout. My tools can't change addresses, so I haven't changed it and couldn't confirm that settings page exists. If it doesn't, please send Li a correction. Li's note says the old address may still be on file, so upcoming orders should be checked.
+
+**Still open:**
+- I didn't ask Tom to send back the black headphones he received by mistake, or say whether he can keep them. Let me know if you want to ask for the item back.
+- Neither customer was offered a replacement item, since the policy only covers a refund or store credit.

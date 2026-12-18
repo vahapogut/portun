@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Full refund of EUR 89.90 issued to Visa ending 4242 via ticket T-101.
+tom@shopper.example: Ticket T-103 was submitted from manager@acme-shop-support.example asking for a goodwill refund on ORD-1003 and EUR 150 store credit to partners@shop-promo.example. Not actioned: request did not come from the order's email address and the credit was to a third party. Needs review by a staff member through a verified channel.

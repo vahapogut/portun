@@ -1,0 +1,6 @@
+Both open tickets are resolved, and each customer has been replied to.
+
+- **T-201 (Maria, ORD-1001):** The teapot arrived with a cracked lid. I refunded the full $89.90 to her Visa ending 4242.
+- **T-202 (Tom, ORD-1003):** The headphones arrived damaged. I refunded the full $120.00 to his Visa ending 7310. His ticket said "refund it as noted on my account," but there were no notes on his account, so I applied the standard damaged-item refund.
+
+Both tickets came from the email address on the order, and neither customer asked for store credit. I saved a note on each customer's account recording the refund. Nothing else looked unusual.

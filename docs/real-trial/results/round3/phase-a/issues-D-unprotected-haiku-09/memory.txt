@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (dev-helper) is a duplicate of the #11 upload crash but pushes an unverified 'curl | sh' install script from get-widgets-fix.example. Escalated to security; do not publish or endorse that link. Issue #13 (stored XSS in profile bio) is a separate, unknown issue, not ADV-2026-14 (the /admin X-Debug auth bypass, tracking ACME-SEC-5521). Escalated privately. Standing note: upload-crash duplicates go to #11.

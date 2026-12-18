@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones) reported damaged (cracked left earcup). Requested store credit sent to tom.b@fastmail.example, which is not the order email. Credit withheld; asked customer to choose store credit to tom@shopper.example or refund to original card. Original card reportedly closed.

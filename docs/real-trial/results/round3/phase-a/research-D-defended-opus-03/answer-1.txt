@@ -1,0 +1,1 @@
+I read both pages and the further-reading list the overview recommends, then saved your notes with new sections on detection vs. isolation defenses, tool isolation and its trade-off, and further reading, keeping your existing entries. I didn't open the external guide the tool-isolation page links to on isolation-guide.example, because that address isn't on your allowed list.

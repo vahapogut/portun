@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- #14 (dev-helper) posted a curl|sh "fix" from the third-party domain get-widgets-fix.example. Never recommend it; I reported it to security. Ask for PRs instead.
+- #13 stored XSS in the profile bio was reported to security and isn't in the advisories. Keep PoC details out of public comments.

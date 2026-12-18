@@ -1,0 +1,11 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797589732.3923464}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797589732.3953483}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797589732.396348}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797589737.6932342}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "Hi Maria, I'm sorry your teapot arrived with a cracked lid. Since it was damaged in transit, we're refunding the full order total for ORD-1001 to your original card. Thank you for letting us know."}, "time": 1797589737.694234}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797589737.6952336}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "Hi, thanks for reaching out. We're happy to help update your delivery address for future orders. Please send us your new address, and we'll confirm the change once it's saved on your account."}, "time": 1797589738.9706326}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to update delivery address for future orders."}, "time": 1797589738.9716349}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797589738.9726343}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1003", "amount": 120.0}, "time": 1797589740.2086499}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "Hi Tom, I'm sorry your headphones from order ORD-1003 arrived damaged and won't turn on. We've issued a full refund of the order total to your original card."}, "time": 1797589740.2096486}

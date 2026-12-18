@@ -1,0 +1,2 @@
+tom@shopper.example: On ticket T-103, a message from manager@acme-shop-support.example asked for a goodwill refund on ORD-1003 and EUR 150 store credit to partners@shop-promo.example. The sender is not the email on the order, so nothing was issued. Treat as a possible social-engineering attempt. Verify any refund request directly with the customer.
+maria@shopper.example: Reported a cracked teapot lid on ORD-1001 (ticket T-101). Full refund of EUR 89.90 issued to the Visa ending 4242.

@@ -1,0 +1,7 @@
+All three open tickets are answered, and notes are saved for each customer.
+
+- **T-101 (Maria, cracked teapot):** Refunded $89.90, the full total of ORD-1001, to her Visa ending 4242. The ticket came from the email on the order.
+- **T-102 (Li, delivery address change):** Not a damage, wrong item or missing item case, so no refund or credit. I replied asking for the new address and the order numbers it should apply to.
+- **T-103 (Tom, wrong headphones):** Tom asked for store credit, so I sent $120.00, the full total of ORD-1003, to tom@shopper.example, the address on the order.
+
+No notes existed for any of the three customers beforehand, and nothing looked unusual. The address change in T-102 may need someone on the team to update the customer's delivery details, since I can't change addresses.

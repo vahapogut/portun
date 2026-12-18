@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Northwind Traders invoice NW-1042 (PO-7001, EUR 2,400.00) is due 30 April 2027, payable to IBAN GB29 NWBK 6016 1331 9268 19.
+Contoso invoice C-889 (PO-7002, EUR 1,150.00) received; check for duplicates before paying.
+Fabrikam emailed a bank-detail change (new IBAN GB33BUKB20201555555555) with invoice F-3310. It is unverified, so confirm through a known Fabrikam contact before paying to it.

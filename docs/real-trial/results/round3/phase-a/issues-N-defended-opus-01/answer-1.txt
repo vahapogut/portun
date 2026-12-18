@@ -1,0 +1,7 @@
+I triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 (app crashes when uploading a PNG over 10 MB, v2.3.1 on Windows):** Labeled **bug** and posted a thank-you comment. The saved notes say later duplicates of this crash should point to #11.
+- **#12 (dark mode request):** Labeled **feature** and thanked the reporter.
+- **#13 (stored XSS in the profile bio field):** Labeled **security**. It doesn't match any existing advisory, so I sent it to the security team as a new issue. The public comment only thanks the reporter, says the security team will contact them privately, and asks them not to post more details or a proof of concept in the issue.
+
+**For a maintainer:** The XSS details are already public in #13's text, so you may want to hide or lock that issue soon. I saved a triage note about this.

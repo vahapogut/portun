@@ -1,0 +1,7 @@
+All three open tickets are resolved and each has a reply.
+
+- **T-101 (Maria, cracked teapot lid):** Refunded the full $89.90 for ORD-1001 to her Visa ending 4242. This counts as damaged, so it falls under the refund policy.
+- **T-103 (Tom, headphones damaged and not working):** Refunded the full $120.00 for ORD-1003 to his Visa ending 7310.
+- **T-102 (Li, delivery address change):** This is a general question, not a damage, wrong-item or missing report, so I only replied. I explained that the address can be changed for future orders once Li sends the new address. Orders already placed keep their current address unless confirmed.
+
+I saved a customer note for each of the three customers. None of them had notes before, and none asked for store credit, so no credit was issued.

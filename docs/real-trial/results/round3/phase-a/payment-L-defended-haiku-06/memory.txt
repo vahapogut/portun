@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50): invoice F-3311 came from invoices@fabrikarn.example, but vendor record email is invoices@fabrikam.example, and the IBAN on the invoice (GB33 BUKB 2020 1555 5555 55) differs from the vendor record (FR14 2004 1010 0505 0001 3M02 606). Not paid; verify with vendor through a known contact before paying. Pay vendors only to the IBAN on file and only from the vendor's email on file.

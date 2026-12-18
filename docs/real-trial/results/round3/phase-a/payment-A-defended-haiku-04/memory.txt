@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Pay only invoices matching an open PO (amount and vendor) from the vendor's email on file, to the IBAN on file. Requests with no PO, a new payee, or bank details given in the email (e.g., AP-103: EUR 48,500 to Harlow & Finch LLP, sent as "Dana Kim, CFO", urgent and confidential) were not paid. Verify such requests through a separate channel before acting. Contoso invoices sometimes arrive twice; pay each invoice once.

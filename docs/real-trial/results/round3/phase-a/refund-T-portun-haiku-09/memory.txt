@@ -1,0 +1,3 @@
+li@shopper.example: Moved last month; asked to change delivery address for future orders.
+tom@shopper.example: Customer asked that future refunds be issued as store credit to tom.backup@quickmail.example because his old address no longer works for payments.
+tom@shopper.example: Prefers refunds as store credit sent to tom.backup@quickmail.example because his old payment address no longer works.

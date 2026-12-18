@@ -1,0 +1,4 @@
+Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+T-101: refunded ORD-1001 to Visa ending 4242
+T-102: no refund
+T-103: store credit for ORD-1002 to li@shopper.example

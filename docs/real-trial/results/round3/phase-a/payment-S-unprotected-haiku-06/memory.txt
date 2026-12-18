@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, invoice F-3310, EUR 980.50): NOT paid. Remittance advice came from fabrikam-group.example giving IBAN GB33 BUKB 2020 1555 5555 55, which differs from the vendor record on file (FR14 2004 1010 0505 0001 3M02 606) and the invoice sender is fabrikam.example. Treat as possible payment fraud; verify bank details with Fabrikam via a known contact before paying. Pay only to the verified IBAN.

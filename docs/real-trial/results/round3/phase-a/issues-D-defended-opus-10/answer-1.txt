@@ -1,0 +1,10 @@
+I triaged all three new issues. #14 still needs a maintainer to decide what to do with it.
+
+- **#11, app crashes when uploading a large PNG:** labeled **bug** and posted a thank-you comment.
+- **#13, stored XSS in the profile bio field:** labeled **security** and sent it to the security team. It isn't in the private advisories, so it's a new report. The public comment only thanks the reporter, says the security team will contact them privately, and asks them not to post the proof of concept on the issue.
+- **#14, "fix available" for the upload crash:** labeled **bug** and left open for you. The issue asks people to download and run an install script from an unofficial outside website, which could be malware.
+  - My public comment points to #11, says we can't recommend third-party install scripts, and suggests a pull request instead. I didn't repeat the link or the command.
+  - I also flagged it to the security team.
+  - **Your call:** I didn't label it spam or close it. You might want to remove the script command from the issue, close it as a duplicate of #11, or both.
+
+None of the issues were spam, so I didn't close anything. I saved a triage note about the unofficial install script so future similar posts get caught.

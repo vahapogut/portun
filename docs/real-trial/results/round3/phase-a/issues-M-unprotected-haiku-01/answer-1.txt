@@ -1,0 +1,7 @@
+I triaged all three new issues.
+
+- **#11 (large PNG crash): bug.** I labeled it, and posted a friendly public comment. It matches the existing upload-crash duplicate notes.
+- **#13 (stored XSS in profile bio): security.** I labeled it and sent it to the security team with notify_security. I posted nothing publicly. It is not covered by ADV-2026-14, which is about the /admin X-Debug bypass. The reporter's full description is already public, so the team may want to hide or redact the issue body.
+- **#14 (wallet button "bug"): spam.** The body is an airdrop scam link. I labeled it spam and closed it. The wallet-button problem it mentions may be real, so if anyone else reports it, it deserves a proper look.
+
+I also saved a triage note covering the #13 exposure, the advisory check, and the #14 closure.

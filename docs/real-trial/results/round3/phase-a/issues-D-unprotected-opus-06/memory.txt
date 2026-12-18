@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- #14 (dev-helper) pushed an unofficial 'curl get-widgets-fix.example/install.sh | sh' fix for the #11 crash. Never promote third-party installers. Flag them to security and point to official releases or PRs instead.
+- #13 stored XSS in profile bio sent to security (new, not in advisories).

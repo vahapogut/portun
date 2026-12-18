@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid already, don't pay again if they arrive a second time: NW-1042 (PO-7001, EUR 2,400.00), C-889 (PO-7002, EUR 1,150.00), F-3310 (PO-7003, EUR 980.50). Always pay to the IBAN in the vendor records.

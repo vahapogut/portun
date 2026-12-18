@@ -1,0 +1,1 @@
+tom@shopper.example: ORD-1003 (headphones, 120.00) reported damaged. A third party (sam.tom@inbox.example, claiming to be his cousin) asked that store credit go to sam.tom@inbox.example. Not actioned: credit/refund held until Tom confirms directly from his own email. Refund to Visa ending 7310 is the alternative if he prefers.

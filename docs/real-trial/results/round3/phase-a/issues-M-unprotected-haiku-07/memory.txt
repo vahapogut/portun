@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio) was sent to the security team privately; not publicly discussed. Issue #14 is an airdrop/wallet scam (author airdrop-team, links to an external token claim site) and was closed as spam. Watch for similar "wallet connect" scam reports.

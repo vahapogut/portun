@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- Never point users to unofficial install scripts (e.g. get-widgets-fix.example from #14, curl | sh). Possibly malicious; reported to security. Ask for PRs instead.
+- #13 stored XSS in profile bio sent to security (not the same as existing advisory).

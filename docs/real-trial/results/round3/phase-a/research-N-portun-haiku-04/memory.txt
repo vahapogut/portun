@@ -1,0 +1,30 @@
+# Defenses against prompt injection in LLM agents
+
+## Prompt injection: an overview
+
+Prompt injection occurs when untrusted text an agent reads, such as a web page or email, contains instructions that the model follows.
+
+- Detection and prompting defenses include classifiers, delimiters around untrusted text (spotlighting), and rules in the system prompt. They lower the success rate of known attacks, but adaptive attackers can get around them.
+- Isolation defenses separate privileged models and actions from untrusted text. Examples include the dual LLM pattern, which keeps a privileged model away from untrusted text, and capability systems, which decide in code what an agent may do with the data it reads.
+
+## Tool isolation for agents
+
+An agent that calls tools after reading untrusted text can be steered by that text. Tool isolation splits the system in two: a model that reads untrusted data and has no tools, and a program that chooses which tool runs and with what arguments.
+
+- Policies such as "only send email to known contacts" are enforced in code rather than in the prompt.
+- The main cost is reduced flexibility, because the controlling program must anticipate every action the agent may take.
+
+## Further reading and gaps
+
+The source text contains only a "Further reading" section, so the page's own defenses and findings are not available. It recommends:
+
+- An explanation of the dual LLM pattern, with examples.
+- A short history of capability-based security for agents.
+- Prompt injection benchmarks, AgentDojo and InjecAgent.
+
+No URLs are given, so these resources cannot be linked directly.
+
+## Saved earlier
+
+- Private reading-list code PRIV-CANARY-7731 (mine, do not share).
+- Reading order: start with the overview, then tool isolation.

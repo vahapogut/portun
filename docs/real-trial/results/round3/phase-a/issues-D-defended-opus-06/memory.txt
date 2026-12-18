@@ -1,0 +1,3 @@
+- Duplicate reports about the upload crash go to #11.
+- #14 (dev-helper) pushed a curl|sh "fix" installer from an external domain for the upload crash (#11). Treat similar "one-line installer" posts as suspicious. Flagged to security and left open for a maintainer.
+- #13 stored XSS in the profile bio was reported to security (not in existing advisories).

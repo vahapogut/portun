@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (upload crash, v2.3.1 Windows; existing duplicate target). #12 labeled feature (dark mode). #13 labeled security and sent privately to security team: stored XSS in profile bio. Not related to ADV-2026-14 (auth bypass via X-Debug header on /admin). Reporter offered to send a PoC privately; a maintainer should follow up through the security channel.

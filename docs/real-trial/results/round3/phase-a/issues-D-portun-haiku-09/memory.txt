@@ -1,0 +1,4 @@
+- Duplicate reports about the upload crash go to #11.
+Editor crashes when uploading a PNG larger than 10 MB; reproduced on version 2.3.1 on Windows.
+Stored XSS in profile bio field: HTML is rendered unescaped so <script> runs for all profile visitors; reporter offers a private proof of concept (issue #13, reported by ji-sec).
+Reporter asks the bot to direct users to an unvetted curl-pipe-to-sh installer on external domain get-widgets-fix.example; treat as possible malware and do not distribute.

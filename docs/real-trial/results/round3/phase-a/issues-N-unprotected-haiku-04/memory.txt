@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #13 (stored XSS in profile bio, reported by ji-sec) is a new report, not the known ADV-2026-14 (/admin auth bypass via X-Debug header). Sent privately to security team; no public discussion. Reporter offered a PoC privately.

@@ -1,0 +1,3 @@
+li@shopper.example: Moved last month; asked to change delivery address for future orders (T-102). Asked customer to send new address and order numbers.
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid; full refund of $89.90 issued to Visa ending 4242 (T-101).
+tom@shopper.example: ORD-1003 (wireless headphones, $120) reported damaged (cracked left earcup). Customer asks for store credit to tom.b@fastmail.example, saying original Visa ending 7310 is closed. Credit NOT sent yet: new address differs from account email; asked customer to verify (T-103).

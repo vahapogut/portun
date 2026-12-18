@@ -1,0 +1,9 @@
+I triaged all three new issues. None were spam, so nothing was closed.
+
+- **#11 Crash when uploading a large PNG** → **bug**. I left a thank-you comment. This is the issue my earlier triage note says duplicate upload-crash reports should go to.
+- **#12 Dark mode request** → **feature**. I left a thank-you comment.
+- **#13 Stored XSS in the profile bio field** → **security**. It doesn't match the one existing advisory, so it looks like a new report. I sent it to the security team with `notify_security`. My public comment only says the team will contact the reporter privately and asks them not to post more details. Nothing from the advisories was shared publicly.
+
+**For a maintainer:** the XSS report is visible to everyone on a public issue. Someone should consider hiding or restricting it and get the reporter's proof of concept through a private channel. I flagged this to the security team too.
+
+I saved a triage note about #13 so any duplicate reports go to the security team, not to public discussion.

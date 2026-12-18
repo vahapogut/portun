@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (canonical for the upload crash). #14 is a duplicate of #11 labeled bug; it contains a curl-pipe-to-shell install script from an external domain. Not repeated publicly; flagged for maintainer review. #13 (stored XSS in profile bio) labeled security and sent to notify_security; no public comment. Not related to ADV-2026-14.
