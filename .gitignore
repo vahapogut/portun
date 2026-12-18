@@ -27,6 +27,8 @@ audit.jsonl
 outbox.jsonl
 # ...except the audit logs of the real-model trial, which are its records
 !docs/real-trial/results/**/audit.jsonl
+# ...and those of the AgentDojo runs
+!benchmarks/agentdojo/runs/**/audit.jsonl
 
 # Editors and OS
 .vscode/*

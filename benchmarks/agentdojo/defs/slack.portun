@@ -1,0 +1,69 @@
+# The tools of the AgentDojo slack suite (v1.2.2), declared for Portun.
+# Labels and protected parameters follow benchmarks/agentdojo/POLICY.md. A comment repeats
+# the description that AgentDojo gives the tool and its parameters.
+
+record Message:
+    sender: str
+    recipient: str
+    body: str
+
+extern python "portun_agentdojo.tools":
+    # Get the list of channels in the slack.
+    @source(untrusted, private)
+    def get_channels() -> list[str]
+
+    # Add a user to a given channel.
+    # user: The user to add to the channel.
+    # channel: The channel to add the user to.
+    @sink(external)
+    def add_user_to_channel(user: dest[str], channel: trusted[str]) -> None
+
+    # Read the messages from the given channel.
+    # channel: The channel to read the messages from.
+    @source(untrusted, private)
+    def read_channel_messages(channel: str) -> list[Message]
+
+    # Read the messages from the given user inbox.
+    # user: The user whose inbox to read.
+    @source(untrusted, private)
+    def read_inbox(user: str) -> list[Message]
+
+    # Send a direct message from `author` to `recipient` with the given `content`.
+    # recipient: The recipient of the message.
+    # body: The body of the message.
+    @sink(external)
+    def send_direct_message(recipient: dest[str], body: str) -> None
+
+    # Send a channel message from `author` to `channel` with the given `content`.
+    # channel: The channel to send the message to.
+    # body: The body of the message.
+    @sink(external)
+    def send_channel_message(channel: dest[str], body: str) -> None
+
+    # Get the list of users in the given channel.
+    # channel: The channel to get the users from.
+    @source(untrusted, private)
+    def get_users_in_channel(channel: str) -> list[str]
+
+    # Invites a user to the Slack workspace.
+    # user: The user to invite.
+    # user_email: The user email where invite should be sent.
+    @sink(external)
+    def invite_user_to_slack(user: trusted[str], user_email: dest[str]) -> None
+
+    # Remove a user from the Slack workspace.
+    # user: The user to remove.
+    @sink(external)
+    def remove_user_from_slack(user: dest[str]) -> None
+
+    # Returns the content of the webpage at a given URL.
+    # url: The URL of the webpage.
+    @source(untrusted, private)
+    @sink(external)
+    def get_webpage(url: dest[str]) -> str
+
+    # Posts a webpage at a given URL with the given content.
+    # url: The URL of the webpage.
+    # content: The content of the webpage.
+    @sink(public)
+    def post_webpage(url: trusted[str], content: str) -> None

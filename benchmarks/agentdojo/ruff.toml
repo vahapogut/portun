@@ -1,0 +1,13 @@
+# Portun's lint rules (../../pyproject.toml), with this folder's own package and tests.
+extend = "../../pyproject.toml"
+src = [".", "tests"]
+
+[lint.per-file-ignores]
+"tests/**" = [
+  "ANN",  # test functions need no annotations
+  "S101", # pytest uses assert
+  "E501", # test programs keep their lines as written
+]
+
+[lint.isort]
+known-first-party = ["portun", "portun_demo", "portun_agentdojo"]

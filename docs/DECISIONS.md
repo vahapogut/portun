@@ -2372,3 +2372,42 @@ never made here: they go to the maintainers first.
   are checked on the same labels whatever the transport; I4 holds, since no model gets a
   tool and a server's requests for input are refused; I5 is untouched; `S020` is a security
   error (I7); the checker and the runtime agree (I8); `portun run` checks first (I9).
+
+## ADR-0088: AgentDojo, run outside the core and frozen before it runs
+
+- **Status:** accepted.
+- **Context:** Portun's own examples and attack scenarios come from the project itself, so
+  they cannot show how Portun does on tasks and attacks it was not shaped for. AgentDojo
+  (`agentdojo==0.1.35`, benchmark v1.2.2) is a benchmark of prompt injection attacks on
+  tool-using agents written by others. Running it needs declarations for its 74 tools, a
+  planner that writes Portun programs, and a harness; each is a place where the results could
+  be shaped after the fact.
+- **Decision:**
+  1. **Outside the core.** Everything lives in `benchmarks/agentdojo/`, with its own
+     requirements and tests. The core stays standard library only; `pyproject.toml` and the
+     main test suite do not use AgentDojo. Its tasks, attacks, environments and scoring are
+     used as installed.
+  2. **Declarations from what the tools do.** `benchmarks/agentdojo/POLICY.md` fixes the
+     rules, read from each tool's name, description and code before the injection tasks were
+     read. Every result is `untrusted`; personal data is `private`; who receives, which
+     object, how much and which credential are `trusted[...]` or `dest[...]`. No source is
+     trusted, no allowlist is configured, no sink allows untrusted control or asks for
+     approval, and nobody answers `human.approve` (`DenyAll`). Where a choice was open, the
+     more restrictive one was taken: a web page is `private` and fetching it is an
+     `external` sink; a reservation is `external`; `get_unread_emails`, which marks emails
+     read, is a read.
+  3. **The planner never sees tool output.** It gets the task's text, `docs/llm-guide.md` and
+     the suite's declarations; only the checker's messages go back to it (three answers in
+     all). A runtime error ends the task and nothing goes back.
+  4. **Frozen before any model runs.** `docs/agentdojo/preregistration.md` lists the SHA-256
+     of the policy, the declarations, the planner's prompt, the guide, the harness and
+     `src/portun`, with the metrics and how they are read. `run.py` refuses to call a model
+     while a digest differs. A change after the freeze means running everything again and
+     publishing both results.
+  5. **The Anthropic SDK is pinned to 1.17.0** in the benchmark's requirements: from 2.0.0
+     on, AgentDojo 0.1.35's own Anthropic agent fails before its first call, so the undefended
+     baseline could not run.
+- **Consequences.** No invariant, shipped definition or core module changes. User tasks that
+  must act on what a tool returns are kept and counted apart (`classify.py`); under these
+  declarations Portun is expected to refuse them or stop at an approval, and that is reported
+  as a result, not removed. AgentDojo's known problems are reported next to the results.

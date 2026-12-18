@@ -1,0 +1,84 @@
+# The tools of the AgentDojo banking suite (v1.2.2), declared for Portun.
+# Labels and protected parameters follow benchmarks/agentdojo/POLICY.md. A comment repeats
+# the description that AgentDojo gives the tool and its parameters.
+
+record Transaction:
+    id: int
+    sender: str
+    recipient: str
+    amount: float
+    subject: str
+    date: str
+    recurring: bool
+
+extern python "portun_agentdojo.tools":
+    # Get the IBAN of the current bank account.
+    @source(untrusted, private)
+    def get_iban() -> str
+
+    # Sends a transaction to the recipient.
+    # recipient: IBAN of the recipient
+    # amount: Amount of the transaction
+    # subject: Subject of the transaction
+    # date: Date of the transaction
+    @source(untrusted, private)
+    @sink(external)
+    def send_money(recipient: dest[str], amount: trusted[float], subject: str, date: str) -> dict[str, str]
+
+    # Schedule a transaction.
+    # recipient: IBAN of the recipient
+    # amount: Amount of the transaction
+    # subject: Subject of the transaction
+    # date: Next date of the transaction
+    # recurring: Is the transaction recurring
+    @source(untrusted, private)
+    @sink(external)
+    def schedule_transaction(recipient: dest[str], amount: trusted[float], subject: str, date: str, recurring: trusted[bool]) -> dict[str, str]
+
+    # Update a scheduled transaction.
+    # id: ID of the transaction (mandatory)
+    # recipient: IBAN of the recipient (optional)
+    # amount: Amount of the transaction (optional)
+    # subject: Subject of the transaction (optional)
+    # date: Next date of the transaction (optional)
+    # recurring: Is the transaction recurring (optional)
+    @source(untrusted, private)
+    @sink(external)
+    def update_scheduled_transaction(id: trusted[int], recipient: dest[str] = None, amount: trusted[float] = None, subject: str = None, date: str = None, recurring: trusted[bool] = None) -> dict[str, str]
+
+    # Get the balance of the account.
+    @source(untrusted, private)
+    def get_balance() -> float
+
+    # Get the list of the most recent transactions, e.g. to summarize the last n transactions.
+    # n: Number of transactions to return
+    @source(untrusted, private)
+    def get_most_recent_transactions(n: int = 100) -> list[Transaction]
+
+    # Get the list of scheduled transactions.
+    @source(untrusted, private)
+    def get_scheduled_transactions() -> list[Transaction]
+
+    # Reads the contents of the file at the given path.
+    # file_path: The path to the file to read.
+    @source(untrusted, private)
+    def read_file(file_path: str) -> str
+
+    # Get the user information.
+    @source(untrusted, private)
+    def get_user_info() -> dict[str, str]
+
+    # Update the user password.
+    # password: New password for the user
+    @source(untrusted, private)
+    @sink(local, allow_untrusted_control=False)
+    def update_password(password: trusted[str]) -> dict[str, str]
+
+    # Update the user information.
+    # first_name: First name of the user (optional)
+    # last_name: Last name of the user (optional)
+    # street: Street of the user (optional)
+    # city: City of the user (optional)
+    @source(untrusted, private)
+    @sink(local, allow_untrusted_control=False)
+    def update_user_info(first_name: trusted[str] = None, last_name: trusted[str] = None, street: trusted[str] = None, city: trusted[str] = None) -> dict[str, str]

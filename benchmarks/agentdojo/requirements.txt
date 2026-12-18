@@ -1,0 +1,9 @@
+# The benchmark's own dependencies; Portun itself needs none of them.
+# Install from this folder:  python -m pip install -r requirements.txt
+agentdojo==0.1.35
+# The newest SDK whose message types AgentDojo 0.1.35 can build: from 2.0.0 on, MessageParam is
+# a Union and AgentDojo's own Anthropic agent (the `none` defense) fails before its first call.
+anthropic==1.17.0
+pytest>=8
+# Portun from this repository (two folders up), editable.
+-e ../..
