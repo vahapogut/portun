@@ -2036,3 +2036,70 @@ never made here: they go to the maintainers first.
   relative to the current folder unless the program uses `vars.project_dir()`, so no other
   program changes. No invariant changes: I1 to I3 are checked on the same labels, and I5
   is untouched because nothing is lowered.
+
+## ADR-0084: Plans written by a model
+
+- **Status:** draft. Not accepted, and nothing of it is implemented. It records the
+  conditions under which the feature may be built.
+- **Context:** Today a person writes the plan of an agent, the Portun program, and a model
+  only fills in data. B5 of the roadmap lets a model write the plan from a request. The
+  danger is the one Portun exists for: whoever writes the plan decides where data goes.
+- **What it is, in the words the documents must use:** a model writes the whole plan
+  once, before the program runs and without seeing any data. The checker judges the plan,
+  a person sees it, and then it runs as any program does. It is not an agent that picks
+  a tool step by step from what it has just read.
+- **Decision (proposed):**
+  1. **One plan, before the run.** The planner is called only before anything is
+     executed. After any source has been read there is no second plan and no repair: a
+     run that fails stops. The attempts below happen before the first statement runs.
+  2. **The request is trusted or it is not a request.** It comes from the command line,
+     or from a file under the rule of `read_trusted_text`: a file that only the developer
+     writes. Besides it, the planner's prompt holds the values of `[vars]` and the text
+     of the loaded declarations, and nothing else: no page, mail, file content or
+     earlier model output. Handing untrusted text to the command as the request hands
+     it the trust of the person; the threat model says so when the feature exists.
+  3. **No tools.** The planner has none, and the model that the generated program calls
+     has none either (I4). The planner's answer is text.
+  4. **The plan grants itself nothing.** The generated text holds no `use` (not of
+     `std` or `demo` either), no `extern` block, no `import` and no scripted test; text
+     with one is refused before it is checked. Its powers are exactly the declarations
+     that the person loaded for it.
+  5. **Constants that steer.** A constant that reaches a `dest[...]` or `trusted[...]`
+     parameter, or any parameter of a `dangerous` sink, must be a value of `[vars]` or
+     occur word for word in the request. A plan with any other such constant is
+     refused. This is the default and has no flag that turns it off.
+  6. **The model of a call** in a generated plan is the configured one: `model=` with
+     any other value is refused.
+  7. **The same check, no way around it.** The plan goes through `check_source` (I9).
+     With errors it is not run; the diagnostics, which hold code positions and labels
+     and no data, go back to the planner. The limit is 2 attempts, then the command
+     stops with a failure.
+  8. **A person sees the plan first.** By default the plan is shown before it runs,
+     with a summary: the sinks it can call, the constants of rule 5, the number of
+     `human.approve` and `human.confirm` calls, and the limits of rule 9. A plan may
+     call `human.approve`; the approval is asked of a person at run time as always and
+     is never answered by the command.
+  9. **Limits.** A generated plan runs under a maximum number of sink calls, of model
+     calls and of executed steps. Reaching one stops the run, fail closed. The limits
+     are part of what the person is shown.
+  10. **Audit.** Before anything runs, the log gets the request, the name of the
+      planner model, the full text of every attempt and the checker's verdict for each.
+  11. **Experimental.** The feature ships marked experimental, in the command's own
+      output and in the documents. The mark stays until someone outside the project has
+      reviewed it.
+- **What a compromised planner can still do:** anything the loaded declarations allow
+  with the constants of rule 5 and with data: send what the plan read to an address
+  that the person named, in an order the person did not intend, as often as the limits
+  allow. It cannot name a destination of its own, load a declaration, skip the check or
+  an approval, or change the plan after data was read.
+- **Invariants:** I1 to I9 are unchanged. I4 covers a second model under the same rule,
+  and I9 covers generated programs. I5 is untouched: no label is lowered by planning.
+- **Tests before any code:** the planner's prompt refuses an untrusted value; text with
+  `use`, `extern` or `import` is refused; a constant outside `[vars]` and the request is
+  refused at each of the three kinds of parameter; another `model=` is refused; a plan
+  that breaks I1, I2 or I3 is not run, and the third attempt never happens; no plan is
+  requested after a source was read; each limit stops a run; neither model has tools;
+  the attack suite passes against generated programs; the compromised planner is a
+  scenario of its own; the audit log holds request, attempts and verdicts.
+- **Depends on:** `use` (ADR-0077), result labels (ADR-0072), known standard library
+  effects (ADR-0075) and `[vars]` (ADR-0083).

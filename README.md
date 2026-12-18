@@ -36,7 +36,7 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.2.1.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.3.0.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, LLM calls (Anthropic, OpenAI, or a fake provider for tests),
 > `portun test`, a language server and a VS Code extension are in place. A review found
 > serious problems within a day of the first release, and a later trial found one more;
@@ -141,7 +141,9 @@ with `use "defs/crm.portun"`.
 
 > `use`, and `@source` with both words (`trusted` or `untrusted`, `public` or `private`),
 > are new in 0.2.0. A program written for 0.1 has to be edited; the
-> [changelog](CHANGELOG.md) says how.
+> [changelog](CHANGELOG.md) says how. 0.3.0 adds `use std.markdown` (`defuse`, for notes
+> that a person opens in a Markdown viewer) and a `[vars]` table in `portun.toml`, read
+> with `vars.get("name")`; `vars` is a reserved name from then on.
 
 Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
 this page, which `portun check examples/invoice_agent/naive.portun` prints.
@@ -282,8 +284,10 @@ v0.1 is built in eight phases.
 
 After v0.1 (placeholder, subject to change):
 
-- **Open-ended agents (v0.2):** a privileged LLM writes a Portun program from the user's
-  *trusted* request; the checker validates it before it runs (the approach CaMeL pioneered).
+- **Open-ended agents:** a privileged LLM writes a Portun program from the user's
+  *trusted* request, before any data is read; the checker validates it before it runs (the
+  approach CaMeL pioneered). There is a draft decision
+  ([ADR-0084](docs/DECISIONS.md)) and no code.
 - **Benchmarks:** measure security and utility on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
   and publish the numbers next to CaMeL and FIDES.
 - Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, and

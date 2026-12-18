@@ -140,7 +140,7 @@ A model that obeys the attacker can put a Markdown image into the merged notes, 
 saved notes in its address. The agent makes no request and writes only its own file. A
 viewer that loads remote images sends the notes when the file is opened. The agent now
 escapes HTML and breaks images and unlisted links before it writes, so nothing loads by
-itself. The addresses stay as text, and a viewer that links bare addresses shows them as
+itself. Since 0.3.0 that step ships with the language (`defuse`, `use std.markdown`). The addresses stay as text, and a viewer that links bare addresses shows them as
 clickable; viewer extensions such as diagram blocks were not tried. The language stops at
 the sink, and what another program does with a file is outside its view.
 

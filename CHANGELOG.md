@@ -6,6 +6,11 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+Two additions for programs that write files for people and that need values from outside.
+One program can break: `vars` is now a reserved name.
+
 ### Added
 
 - `use std.markdown` loads `defuse(text, listed)`: text without HTML, images and link
@@ -28,6 +33,12 @@ All notable changes to Portun are listed here. The format follows
   of its own gets `E205` and has to rename it.
 - `examples/research_agent` uses `defuse` from `std.markdown` and no longer lists `re` as a
   pure module. Its file names are in `[vars]`, and it can be run from any folder.
+- The VS Code extension is 0.3.0, to match the package.
+
+### Documentation
+
+- A draft decision on plans written by a model ([ADR-0084](docs/DECISIONS.md)). It is a
+  draft: nothing of it is implemented.
 
 ## [0.2.1] - 2026-12-18
 
@@ -546,7 +557,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/vahapogut/portun/releases/tag/v0.3.0
 [0.2.1]: https://github.com/vahapogut/portun/releases/tag/v0.2.1
 [0.2.0]: https://github.com/vahapogut/portun/releases/tag/v0.2.0
 [0.1.4]: https://github.com/vahapogut/portun/releases/tag/v0.1.4

@@ -82,8 +82,8 @@ What you should know before you trust it:
 - It does not stop a model from being fooled. It limits what a fooled model can cause.
 - It stops at the sink. The same review showed that a model could put a Markdown image into
   the research agent's saved notes, with the notes in its address; a viewer that loads
-  remote images would have sent them. The agent now breaks such markup before it writes, so
-  nothing loads by itself. The addresses stay as text and a viewer may show them as
+  remote images would have sent them. The agent now breaks such markup before it writes
+  (`defuse`, shipped since 0.3.0), so nothing loads by itself. The addresses stay as text and a viewer may show them as
   clickable. The threat model names the limit.
 
 The repository also has a research agent written in it, and a log of everything that got

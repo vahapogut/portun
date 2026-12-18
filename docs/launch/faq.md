@@ -101,7 +101,8 @@ remote images would have sent the notes on opening the file.
 The example now removes images, HTML and unlisted Markdown links before it writes, with a
 test. After that nothing loads by itself in the renderers that were tried. The addresses stay in the notes as text, and a viewer that turns a bare address into a link (GitHub-flavoured Markdown does) makes it clickable. A person who clicks such a link sends what the address carries. Extensions of a single viewer, such as diagram blocks, were not tried.
 
-That is a fix in one program, not in the language. Portun follows a value up
+Since 0.3.0 the step ships as a function (`defuse`, `use std.markdown`) that a program calls.
+That is a call in the plan, not a rule of the checker. Portun follows a value up
 to the sink; a file that a viewer, a browser, a spreadsheet or a shell acts on needs
 encoding for that reader, and today the developer has to know that.
 [Threat model](../threat-model.md), "Limits of the protection";
