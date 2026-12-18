@@ -668,6 +668,9 @@ class MCPServers:
             config = self.configs.get(server)
             if config is None:
                 raise Fault("R320", f"MCP server '{server}' is not configured in portun.toml")
+            if config.url is not None:
+                text = f"MCP server '{server}' is at a url, which this version cannot reach yet"
+                raise Fault("R320", text)
             found = _Connection(server, config, self.folder, self.environ)
             self._connections[server] = found
         return found

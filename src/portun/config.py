@@ -8,12 +8,14 @@ that cannot provide the sandbox refuses to run the program (ADR-0061).
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import SplitResult, urlsplit
 
 from portun.shipped import own_module
 from portun.source import display_path
@@ -28,8 +30,11 @@ _MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 SERVER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
 """The name of an MCP server: ``[mcp.<name>]`` and ``extern mcp "<name>"`` (ADR-0085)."""
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-MCP_KEYS = ("command", "args", "env", "timeout")
+MCP_KEYS = ("command", "args", "env", "timeout", "url", "bearer_env")
 MCP_TIMEOUT_LIMIT = 600
+LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+"""The hosts a server may be reached at over plain ``http://`` (ADR-0087)."""
+_HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?")
 
 
 class ConfigError(Exception):
@@ -69,17 +74,79 @@ class AuditConfig:
 
 @dataclass(frozen=True, slots=True)
 class MCPServerConfig:
-    """``[mcp.<name>]``: how to start one MCP server over stdio (ADR-0085).
+    """``[mcp.<name>]``: how to start one MCP server over stdio (ADR-0085), or where to reach
+    it over Streamable HTTP (ADR-0087): ``command`` or ``url``, never both.
 
-    ``env`` holds names of environment variables, never values: a key stays in the
-    environment and reaches only the server that names it, and nothing here is written to
-    the audit log."""
+    ``env`` and ``bearer_env`` hold names of environment variables, never values: a key
+    stays in the environment and reaches only the server that names it, and nothing here
+    is written to the audit log but the origin of a url."""
 
-    command: str
+    command: str = ""
     args: tuple[str, ...] = ()
     env: tuple[str, ...] = ()
     timeout: int = 60
-    """Seconds to wait for one answer of the server."""
+    """Seconds to wait for one answer of the server (over HTTP: for the whole request)."""
+    url: str | None = None
+    bearer_env: str | None = None
+    """The variable whose value is sent as ``Authorization: Bearer ...`` to the url."""
+
+    @property
+    def origin(self) -> str | None:
+        """``scheme://host:port`` of the url, the only part of it that is ever logged."""
+        if self.url is None:
+            return None
+        return url_origin(urlsplit(self.url))
+
+
+def url_origin(parts: SplitResult) -> str:
+    """The origin of a valid url: lowercase scheme and host, the port always written."""
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    port = parts.port or (443 if scheme == "https" else 80)
+    shown = f"[{host}]" if ":" in host else host
+    return f"{scheme}://{shown}:{port}"
+
+
+def url_problem(url: str) -> str | None:
+    """Why ``url`` cannot be the address of an MCP server, or None (ADR-0087). The message
+    never repeats the url: a user name, a password or a key may be in it."""
+    if not all("!" <= char <= "~" for char in url):
+        return "may hold only visible ASCII characters, without spaces"
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # brackets around something that is not an IPv6 address
+        return "has an invalid host"
+    scheme = parts.scheme.lower()
+    if scheme not in ("https", "http") or not url.lower().startswith(f"{scheme}://"):
+        return "must start with https://"
+    if "@" in parts.netloc:
+        return "holds a user name or password; give a key with bearer_env instead"
+    host = parts.hostname
+    if not host:
+        return "has no host"
+    if parts.netloc.startswith("["):
+        try:
+            ipaddress.IPv6Address(host)
+        except ValueError:
+            return "has an invalid host"
+        if "%" in host:  # a zone id names an interface of this machine, not a server
+            return "has an invalid host"
+        after = parts.netloc.split("]", 1)[1]
+        if after and not after.startswith(":"):
+            return "has an invalid host"
+    elif not _HOST_NAME.fullmatch(host):
+        return "has an invalid host"
+    try:
+        port = parts.port
+    except ValueError:
+        return "has an invalid port"
+    if port == 0:
+        return "has an invalid port"
+    if "#" in url:
+        return "has a fragment (#...), which is never sent to a server"
+    if scheme == "http" and host.lower() not in LOOPBACK_HOSTS:
+        return "uses http:// for a host other than 127.0.0.1, ::1 or localhost; use https://"
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +161,8 @@ class Config:
     developer writes them, so they are trusted; the program cannot change them."""
     mcp: dict[str, MCPServerConfig] = field(default_factory=dict)
     """``[mcp.<name>]``: the MCP servers whose tools ``extern mcp`` blocks declare."""
+    warnings: tuple[str, ...] = ()
+    """Problems that do not stop a program, each starting with the file path."""
 
     @property
     def root(self) -> Path | None:
@@ -112,9 +181,13 @@ _KEYS: dict[str, tuple[str, ...]] = {
 class _Reader:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.warnings: list[str] = []
 
     def error(self, message: str) -> ConfigError:
         return ConfigError(f"{display_path(self.path)}: {message}")
+
+    def warn(self, message: str) -> None:
+        self.warnings.append(f"{display_path(self.path)}: {message}")
 
     def read(self) -> Config:
         try:
@@ -161,6 +234,7 @@ class _Reader:
             audit=AuditConfig(log=self.optional_string(audit, "audit", "log")),
             vars=self.values(data.get("vars", {})),
             mcp=self.servers(data.get("mcp", {})),
+            warnings=tuple(self.warnings),
         )
 
     def servers(self, table: Any) -> dict[str, MCPServerConfig]:
@@ -182,9 +256,19 @@ class _Reader:
             for key in server:
                 if key not in MCP_KEYS:
                     raise self.error(f"unknown key '{key}' in [{section}]")
+            if "command" in server and "url" in server:
+                raise self.error(f"[{section}] has both a command and a url; give one of them")
+            if "url" in server:
+                found[name] = self.url_server(server, section)
+                continue
             command = self.string(server, section, "command", "")
             if not command:
-                raise self.error(f"[{section}] needs a command")
+                raise self.error(f"[{section}] needs a command or a url")
+            if "bearer_env" in server:
+                raise self.error(
+                    f"[{section}] bearer_env is for a server at a url; a server started by a "
+                    "command gets its key through env"
+                )
             env = self.strings(server, section, "env", ())
             for number, item in enumerate(env, start=1):
                 variable, assigned, _ = item.partition("=")
@@ -204,6 +288,30 @@ class _Reader:
                 timeout=self.timeout(server, section),
             )
         return found
+
+    def url_server(self, server: dict[str, Any], section: str) -> MCPServerConfig:
+        """A server reached over Streamable HTTP (ADR-0087). Nothing in a message repeats
+        the url or the value given for ``bearer_env``: either may hold a key."""
+        url = self.string(server, section, "url", "")
+        if not url:
+            raise self.error(f"[{section}] needs a command or a url")
+        problem = url_problem(url)
+        if problem is not None:
+            raise self.error(f"[{section}] url {problem}")
+        for key in ("args", "env"):
+            if key in server:
+                raise self.error(
+                    f"[{section}] {key} is for a server started by a command, not for one at a url"
+                )
+        bearer = self.optional_string(server, section, "bearer_env")
+        if bearer is not None and not _ENV_NAME.fullmatch(bearer):
+            raise self.error(f"[{section}] bearer_env is not the name of an environment variable")
+        if urlsplit(url).query or "?" in url:
+            self.warn(
+                f"[{section}] url has a query (?...); a key belongs in a header (bearer_env), "
+                "not in the address"
+            )
+        return MCPServerConfig(url=url, bearer_env=bearer, timeout=self.timeout(server, section))
 
     def timeout(self, table: dict[str, Any], section: str) -> int:
         value = table.get("timeout", 60)

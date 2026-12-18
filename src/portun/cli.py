@@ -114,11 +114,23 @@ def _read(path: Path) -> Source:
         raise _UsageError(f"'{shown}' is not valid UTF-8") from exc
 
 
-def _validate_config(program: Path) -> Config:
+def _validate_config(program: Path, warned: set[str] | None = None) -> Config:
+    """The configuration of ``program``. Its warnings go to stderr, each once per command
+    when the caller passes the set of those already shown."""
     try:
-        return config_for(program)
+        config = config_for(program)
     except ConfigError as exc:
         raise _UsageError(str(exc)) from exc
+    _warn(config, warned)
+    return config
+
+
+def _warn(config: Config, warned: set[str] | None = None) -> None:
+    for warning in config.warnings:
+        if warned is None or warning not in warned:
+            print(f"warning: {warning}", file=sys.stderr)
+        if warned is not None:
+            warned.add(warning)
 
 
 def _pure_modules(
@@ -283,8 +295,9 @@ def _cmd_check(args: argparse.Namespace) -> int:
     try:
         files, notes = _check_paths(args.paths)
         checked: list[tuple[Source, list[Diagnostic]]] = []
+        warned: set[str] = set()
         for path in files:
-            config = _validate_config(path)
+            config = _validate_config(path, warned)
             source = _read(path)
             result = check_source(
                 source,
@@ -363,8 +376,9 @@ def _cmd_test(args: argparse.Namespace) -> int:
     try:
         files = _find_programs(args.paths or ["."])
         runs: list[tuple[Source, TestRun]] = []
+        warned: set[str] = set()
         for path in files:
-            config = _validate_config(path)
+            config = _validate_config(path, warned)
             source = _read(path)
             runs.append((source, run_tests(source, make_services=_test_services(path, config))))
     except _UsageError as exc:
@@ -541,6 +555,7 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     except ConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    _warn(config)
     server = args.server
     if server not in config.mcp:
         known = f"; it configures: {', '.join(sorted(config.mcp))}" if config.mcp else ""

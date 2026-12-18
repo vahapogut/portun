@@ -157,3 +157,38 @@ def test_test_never_starts_a_server(in_project, capsys):
     assert "FAILED  an unscripted tool" in out
     assert "error[R313]: MCP tools are not called in a test" in out
     assert not (in_project / "server.jsonl").exists()
+
+
+QUERY_PROJECT = (
+    '[mcp.wiki]\nurl = "https://mcp.example.com/mcp?key=sk-live-123"\n\n'
+    '[project]\nentry = "main.portun"\n'
+)
+QUERY_WARNING = (
+    "warning: {path}: [mcp.wiki] url has a query (?...); a key belongs in a header "
+    "(bearer_env), not in the address\n"
+)
+
+
+def query_warning(folder) -> str:
+    return QUERY_WARNING.format(path=(folder / "portun.toml").resolve().as_posix())
+
+
+def test_check_warns_once_about_a_query_in_a_url(in_project, capsys):
+    (in_project / "portun.toml").write_text(QUERY_PROJECT, encoding="utf-8")
+    (in_project / "main.portun").write_text('print("hi")\n', encoding="utf-8")
+    (in_project / "other.portun").write_text('print("ho")\n', encoding="utf-8")
+    assert main(["check", "."]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == query_warning(in_project)
+    assert "sk-live-123" not in captured.out + captured.err
+
+
+def test_run_and_test_warn_about_a_query_in_a_url(in_project, capsys):
+    (in_project / "portun.toml").write_text(QUERY_PROJECT, encoding="utf-8")
+    (in_project / "main.portun").write_text(
+        'print("hi")\n\ntest "nothing":\n    print("ok")\n', encoding="utf-8"
+    )
+    assert main(["run", "main.portun", "--audit-log", "audit.jsonl"]) == 0
+    assert capsys.readouterr().err == query_warning(in_project)
+    assert main(["test", "main.portun"]) == 0
+    assert capsys.readouterr().err == query_warning(in_project)
