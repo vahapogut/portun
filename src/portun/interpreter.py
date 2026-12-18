@@ -366,16 +366,16 @@ class Interpreter:
                 raise self._fault_at(fault, span) from None
             if mismatch is not None:
                 raise self._security(mismatch.code, span, mismatch.label, help=mismatch.help)
+        origin_of = getattr(self.services.mcp, "origin", None)
         for server, tools in compared.items():
-            self.services.audit.write(
-                {
-                    "event": "mcp",
-                    "decision": "compared",
-                    "server": server,
-                    "protocol": self.services.mcp.protocol(server),  # type: ignore[union-attr]
-                    "tools": tools,
-                }
-            )
+            entry: dict[str, object] = {"event": "mcp", "decision": "compared", "server": server}
+            # ADR-0087: a server at a url adds its origin, never its path, query or key.
+            origin = origin_of(server) if origin_of is not None else None
+            if origin is not None:
+                entry["origin"] = origin
+            entry["protocol"] = self.services.mcp.protocol(server)  # type: ignore[union-attr]
+            entry["tools"] = tools
+            self.services.audit.write(entry)
 
     # ------------------------------------------------------------------ errors
 

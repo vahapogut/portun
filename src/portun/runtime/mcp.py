@@ -35,6 +35,7 @@ from portun import __version__
 from portun import ast as A
 from portun.config import MCPServerConfig
 from portun.declarations import MCP_TOOL_NAME, ExternInfo, RecordInfo, type_text
+from portun.runtime.mcphttp import HTTPConnection, schema_headers
 from portun.runtime.python_bridge import Mismatch, to_python
 from portun.runtime.values import Fault
 
@@ -404,7 +405,7 @@ def _tool(item: object) -> Tool | None:
     return Tool(name, schema, output)
 
 
-def _list_tools(connection: _Connection) -> tuple[dict[str, Tool | None], int]:
+def _list_tools(connection: _Connection | HTTPConnection) -> tuple[dict[str, Tool | None], int]:
     """Every page of ``tools/list``, and how many entries could not be a tool (an invalid
     name, no input schema, not an object). A name listed twice maps to None: which of the
     two the server would run cannot be known, so neither is called."""
@@ -649,7 +650,9 @@ class MCPServers:
         self.configs = dict(configs)
         self.folder = Path(folder)
         self.environ = dict(os.environ if environ is None else environ)
-        self._connections: dict[str, _Connection] = {}
+        self._connections: dict[str, _Connection | HTTPConnection] = {}
+        self._failed: set[str] = set()
+        """Servers at a url whose first requests failed: they are not asked again."""
         self._listings: dict[str, dict[str, Tool | None]] = {}
         self._unusable: dict[str, int] = {}
         """How many entries of each server's last list could not be a tool."""
@@ -662,18 +665,34 @@ class MCPServers:
     def servers(self) -> tuple[str, ...]:
         return tuple(sorted(self.configs))
 
-    def _connection(self, server: str) -> _Connection:
+    def _connection(self, server: str) -> _Connection | HTTPConnection:
         found = self._connections.get(server)
         if found is None:
             config = self.configs.get(server)
             if config is None:
                 raise Fault("R320", f"MCP server '{server}' is not configured in portun.toml")
-            if config.url is not None:
-                text = f"MCP server '{server}' is at a url, which this version cannot reach yet"
-                raise Fault("R320", text)
-            found = _Connection(server, config, self.folder, self.environ)
+            if config.url is None:
+                found = _Connection(server, config, self.folder, self.environ)
+            elif server in self._failed:
+                raise Fault("R320", f"MCP server '{server}' failed earlier in this run")
+            else:
+                try:
+                    found = HTTPConnection(server, config, self.environ)
+                except Fault:
+                    self._failed.add(server)  # nothing is sent to it twice in a run
+                    raise
             self._connections[server] = found
         return found
+
+    def _remote(self, server: str) -> bool:
+        config = self.configs.get(server)
+        return config is not None and config.url is not None
+
+    def origin(self, server: str) -> str | None:
+        """``https://host:port`` of a server at a url, the only part of it that is logged;
+        None for a server started by a command."""
+        config = self.configs.get(server)
+        return None if config is None else config.origin
 
     def _listing(self, server: str, *, again: bool = False) -> dict[str, Tool | None]:
         connection = self._connection(server)
@@ -689,8 +708,24 @@ class MCPServers:
         return self._listings[server]
 
     def tools(self, server: str) -> dict[str, Tool]:
-        """The tools the server lists (a name listed twice is left out)."""
-        return {name: tool for name, tool in self._listing(server).items() if tool is not None}
+        """The tools the server lists (a name listed twice is left out, and so is a tool of
+        a server at a url that asks for a parameter in an HTTP header)."""
+        remote = self._remote(server)
+        return {
+            name: tool
+            for name, tool in self._listing(server).items()
+            if tool is not None and not (remote and schema_headers(tool.input_schema))
+        }
+
+    def headers(self, server: str) -> int:
+        """How many tools of a server at a url ask for a parameter in an HTTP header
+        (``x-mcp-header``): ``tools`` leaves them out, ``portun mcp inspect`` counts them."""
+        if not self._remote(server):
+            return 0
+        listing = self._listing(server)
+        return sum(
+            tool is not None and schema_headers(tool.input_schema) for tool in listing.values()
+        )
 
     def left_out(self, server: str) -> tuple[int, int]:
         """What ``tools`` leaves out of the server's list: the entries that cannot be a tool,
@@ -702,7 +737,10 @@ class MCPServers:
         return self._connection(server).protocol
 
     def process(self, server: str) -> subprocess.Popen[bytes]:
-        return self._connection(server).process
+        connection = self._connection(server)
+        if not isinstance(connection, _Connection):
+            raise TypeError(f"MCP server '{server}' is at a url, not a process")
+        return connection.process
 
     def verify(self, info: ExternInfo, records: Mapping[str, RecordInfo]) -> Mismatch | None:
         """Compare one declared tool with the server's tool before the first statement
@@ -717,6 +755,16 @@ class MCPServers:
         if tool is None:
             return Mismatch(
                 f"MCP server '{server}' lists the tool `{info.tool}` more than once", help, "S020"
+            )
+        if self._remote(server) and schema_headers(tool.input_schema):
+            return Mismatch(
+                f"the tool `{info.tool}` of MCP server '{server}' asks for a parameter in an "
+                "HTTP header (x-mcp-header), which this version does not send",
+                [
+                    "a header is read by every proxy and log between Portun and the server, "
+                    "outside the body that the checks are made for"
+                ],
+                "S020",
             )
         problem = compare_tool(info, tool, records)
         if problem is not None:

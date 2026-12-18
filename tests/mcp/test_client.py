@@ -220,11 +220,3 @@ def test_close_stops_the_server(shop):
     process = server.servers.process("shop")
     server.servers.close()
     assert process.poll() is not None
-
-
-def test_a_server_at_a_url_is_never_started_as_a_command(tmp_path):
-    """Until the HTTP client exists, a server at a url fails closed instead of being
-    started as an empty command (ADR-0087)."""
-    servers = MCPServers({"wiki": MCPServerConfig(url="https://mcp.example.com/mcp")}, tmp_path)
-    fault = failure(lambda: servers.tools("wiki"))
-    assert fault.message == "MCP server 'wiki' is at a url, which this version cannot reach yet"

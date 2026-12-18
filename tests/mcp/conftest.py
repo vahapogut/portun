@@ -132,3 +132,86 @@ def shop(tmp_path: Path) -> Iterator[Callable[..., Shop]]:
 
 def codes(result: RunResult) -> list[str]:
     return [d.code for d in result.diagnostics]
+
+
+# ---------------------------------------------------------------------- MCP over HTTP (ADR-0087)
+
+TOKEN = "sk-test-0123456789abcdef"  # noqa: S105 - a test key
+"""The key the HTTP tests give with bearer_env: it must appear in no message, log or output."""
+
+
+@pytest.fixture
+def trust_test_ca(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Trust the test CA of tests/mcp/tls, as a system trust store would."""
+    from .fake_http_server import TLS
+
+    monkeypatch.setenv("SSL_CERT_FILE", str(TLS / "ca.crt"))
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+
+
+@pytest.fixture
+def https() -> Iterator[Callable[..., Any]]:
+    """``https(**options)``: a fake HTTP MCP server (closed after the test)."""
+    from .fake_http_server import FakeHTTPServer
+
+    made: list[FakeHTTPServer] = []
+
+    def make(**options: Any) -> FakeHTTPServer:
+        server = FakeHTTPServer(**options)
+        made.append(server)
+        return server
+
+    yield make
+    for server in made:
+        server.close()
+
+
+@dataclass
+class Remote:
+    """A fake HTTP MCP server reached as the server named ``shop``."""
+
+    fake: Any
+    servers: MCPServers
+    audit: MemoryAudit = field(default_factory=MemoryAudit)
+
+    def run(self, text: str, *, check: bool = True) -> tuple[RunResult, str]:
+        out = io.StringIO()
+        source = Source(text, path="main.portun")
+        services = Services(mcp=self.servers, audit=self.audit, llm=NoLLM(), approvals=DenyAll())
+        if check:
+            result = run_source(source, stdout=out, services=services)
+        else:
+            result = run_unchecked(source, stdout=out, services=services)
+        return result, out.getvalue()
+
+
+@pytest.fixture
+def remote(https: Callable[..., Any], tmp_path: Path) -> Iterator[Callable[..., Remote]]:
+    """``remote(timeout=10, token=TOKEN, url=None, environ=None, **server options)``: a fake
+    HTTP server and the MCPServers that reach it with ``bearer_env = "SHOP_TOKEN"``."""
+    made: list[MCPServers] = []
+
+    def make(
+        *,
+        timeout: int = 10,
+        token: str | None = TOKEN,
+        url: str | None = None,
+        environ: dict[str, str] | None = None,
+        **options: Any,
+    ) -> Remote:
+        fake = https(**options)
+        env = dict(environ or {})
+        if token is not None:
+            env["SHOP_TOKEN"] = token
+        config = MCPServerConfig(
+            url=url or fake.url,
+            bearer_env="SHOP_TOKEN" if token is not None else None,
+            timeout=timeout,
+        )
+        servers = MCPServers({"shop": config}, tmp_path, environ=env)
+        made.append(servers)
+        return Remote(fake, servers)
+
+    yield make
+    for servers in made:
+        servers.close()
