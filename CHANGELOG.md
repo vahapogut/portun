@@ -6,6 +6,11 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
+MCP tools: a program declares the tools of an MCP server and calls them, with the same
+checks as any other call. Nothing was removed or renamed.
+
 ### Added
 
 - MCP tools (ADR-0085, `docs/mcp.md`): an `extern mcp "<server>":` block declares the tools of
@@ -23,6 +28,10 @@ All notable changes to Portun are listed here. The format follows
 - A `@read_only` MCP tool receives private data only in a parameter declared `private[T]`
   (ADR-0086); any other private argument is refused by the checker and the runtime (`S021`).
   The arguments of a tool go to its server, which may pass them on.
+
+### Changed
+
+- The VS Code extension is 0.4.0, to match the package.
 
 ### Fixed
 
@@ -43,7 +52,6 @@ All notable changes to Portun are listed here. The format follows
   in a reply) and its fix. The trial's pages are in the source distribution.
 - README: a picture of how Portun works under the title (`docs/images/`). The PyPI page
   loads it from the repository.
-
 - `docs/real-trial.md`: the research agent and an unprotected script that does the same
   job, run with real models (`claude-opus-5-5`, `claude-haiku-5-5`) against a page with
   hidden instructions. No model followed the page in 12 runs, so the trial did not test
@@ -613,7 +621,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/vahapogut/portun/releases/tag/v0.4.0
 [0.3.0]: https://github.com/vahapogut/portun/releases/tag/v0.3.0
 [0.2.1]: https://github.com/vahapogut/portun/releases/tag/v0.2.1
 [0.2.0]: https://github.com/vahapogut/portun/releases/tag/v0.2.0
