@@ -119,6 +119,8 @@ def tools(mode: str, changed: bool) -> list[dict[str, Any]]:
         listed = [tool for tool in listed if tool["name"] != "send_email"]
     if mode == "duplicate":
         listed.append(dict(get_order))
+    if mode == "unions":
+        listed += union_tools()
     if mode == "unusable":
         schema = {"type": "object", "properties": {}}
         listed += [
@@ -129,6 +131,56 @@ def tools(mode: str, changed: bool) -> list[dict[str, Any]]:
             dict(listed[1]),
         ]
     return listed
+
+
+def _taking(name: str, schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": name,
+        "inputSchema": {"type": "object", "properties": {"q": schema}, "required": ["q"]},
+    }
+
+
+def union_tools() -> list[dict[str, Any]]:
+    """Tools whose parameters take one of several types. Only "a string or a list of strings"
+    is drafted, as a ``str``; every other union is left out of a draft."""
+    text: dict[str, Any] = {"type": "string"}
+    texts: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+    return [
+        {
+            "name": "ask_question",
+            "inputSchema": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "repoName": {
+                        "anyOf": [
+                            {"type": "string"},
+                            {"items": {"type": "string"}, "type": "array"},
+                        ],
+                        "description": "GitHub repository or list of repositories (max 10).",
+                    },
+                    "question": {"type": "string", "description": "The question to ask."},
+                },
+                "required": ["repoName", "question"],
+            },
+        },
+        {
+            "name": "compare",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"a": {"oneOf": [texts, text]}, "b": {"anyOf": [text, texts]}},
+                "required": ["a", "b"],
+            },
+        },
+        _taking("text_or_number", {"anyOf": [text, {"type": "integer"}]}),
+        _taking("text_texts_or_null", {"anyOf": [text, texts, {"type": "null"}]}),
+        _taking("text_or_nested", {"anyOf": [text, {"type": "array", "items": texts}]}),
+        _taking(
+            "text_or_numbers", {"anyOf": [text, {"type": "array", "items": {"type": "integer"}}]}
+        ),
+        _taking("both_keywords", {"anyOf": [text, texts], "oneOf": [text, texts]}),
+        _taking("typed_union", {"type": "array", "anyOf": [text, texts]}),
+    ]
 
 
 def answer_call(mode: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -156,6 +208,8 @@ def answer_call(mode: str, params: dict[str, Any]) -> dict[str, Any]:
         return {"content": [{"type": "text", "text": f"sent to {arguments.get('to')}"}]}
     if name == "get-weather":
         return {"content": [{"type": "text", "text": "sunny"}, {"type": "text", "text": "21 C"}]}
+    if name == "ask_question":
+        return {"content": [{"type": "text", "text": json.dumps(arguments, sort_keys=True)}]}
     return {"content": [{"type": "text", "text": "done"}]}
 
 

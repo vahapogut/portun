@@ -2358,6 +2358,15 @@ never made here: they go to the maintainers first.
   and a tool whose arguments travel on is a sink. A proxy sees which host is used, and when.
   The key is redacted only where the server repeats it exactly. Error messages still quote up
   to 200 characters of the server's text, escaped for the terminal.
+- **Note: short secrets** (added before 0.5.0, after an independent trial). Redaction replaces
+  every copy of the key and of the session id, so a short one took its characters out of
+  everything Portun showed and kept: with a key of `x`, the origin of an error message lost
+  its `x`, and the server's answers were changed before they were read. A key shorter than 8
+  characters is now `R320` before anything is sent, naming the variable and never the value,
+  and a session id shorter than 8 characters stops the server like any other session id that
+  is not valid (the server chooses it, so it could otherwise do the same on purpose). Real
+  keys and session ids are far longer; no shorter value is redacted in part or not at all,
+  since either would print a secret.
 - **Consequences.** No new codes: configuration errors are reported like every other error
   in `portun.toml`, and the runtime uses `R320` and `S020`. No invariant changes: I1 to I3
   are checked on the same labels whatever the transport; I4 holds, since no model gets a

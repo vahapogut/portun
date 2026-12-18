@@ -125,7 +125,10 @@ portun mcp inspect notes
 The draft leaves out every description and hint, makes every result
 `@source(untrusted, private)` and gives no tool an effect, so it fails with `E218` until you
 have decided, tool by tool, what each one does. Results are drafted as `str`; write a record
-or a list where the tool returns structured content. Tools whose names or parameter types
+or a list where the tool returns structured content. A parameter that takes a string or a list
+of strings (`anyOf` or `oneOf` of the two) is drafted as `str`, with a comment that names it:
+Portun always sends it one string, which the server accepts, and the comparison accepts the
+`str`. Other unions are not drafted. Tools whose names or parameter types
 cannot be declared, because of an invalid name, a missing input schema, a parameter type that
 Portun cannot write or a name the server lists twice, are counted in the header, not named.
 For a server at a url, the header names its origin and protocol version: every argument of a
@@ -212,9 +215,11 @@ command and are refused next to a `url`. The rules of the address:
   `run --set` reaches it.
 
 `bearer_env` holds a name, never a value. The value is read from the environment when the
-server is first reached; a variable that is not set, is empty or holds a character that
-cannot be sent in a header stops the run (`R320`), and the message names the variable, never
-the value. The key goes to the origin of the url (its scheme, host and port) and nowhere
+server is first reached; a variable that is not set, is empty, holds a character that
+cannot be sent in a header or is shorter than 8 characters stops the run (`R320`) before
+anything is sent, and the message names the variable, never the value. A key that short
+could not be hidden: Portun replaces every copy of it in what it shows, and a value of a few
+characters would take those characters out of every message and every result. The key goes to the origin of the url (its scheme, host and port) and nowhere
 else, and it is written nowhere: not to a file, the audit log, an error message or
 `--verbose` output. If the server repeats it, in an error, a redirect or a result, Portun
 replaces it with `[redacted]` before it shows or keeps anything.
@@ -238,7 +243,8 @@ Compatibility section:
   capability (`-32021`), stops the run. `401`, `403`, a redirect and a `5xx` stop it too, with
   no second attempt. The version found is kept for the run.
 - **Sessions.** The session id of a session-based server is sent back on every request and
-  never logged or shown. A server that changes it, or ends the session (`404`), stops the
+  never logged or shown; one shorter than 8 characters, which could not be hidden, stops
+  the run. A server that changes it, or ends the session (`404`), stops the
   run: no new session is started and no call is repeated.
 - **TLS** is always verified: certificate and host name, against the system's trust store
   (`SSL_CERT_FILE` adds certificates, as in OpenSSL), with TLS 1.2 or later. There is no option

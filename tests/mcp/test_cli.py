@@ -88,6 +88,55 @@ def test_inspect_counts_every_tool_it_cannot_declare(in_project, capsys):
     assert "def get_order" in out
 
 
+def test_inspect_drafts_a_string_or_a_list_of_strings_as_a_string(in_project, capsys):
+    """A parameter that takes "a string or a list of strings" (as DeepWiki's repoName does) is
+    drafted as ``str``: Portun always sends it one string, which the server accepts. Every other
+    union is left out and counted, as before."""
+    project(in_project, "unions")
+    assert main(["mcp", "inspect", "shop"]) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[4] == (
+        "# 7 tools were left out: their names or the types of their parameters cannot be declared."
+    )
+    assert out.endswith(
+        """
+    # the server also accepts a list of strings here: repoName
+    @source(untrusted, private)
+    def ask_question(repoName: str, question: str) -> str
+
+    # the server also accepts a list of strings here: a, b
+    @source(untrusted, private)
+    def compare(a: str, b: str) -> str
+"""
+    )
+    for left_out in ("text_or", "both_keywords", "typed_union"):
+        assert left_out not in out
+    found = check_source(Source(out, path="draft.portun"), mcp_servers=("shop",)).diagnostics
+    assert [d.code for d in found] == ["E218"] * 6
+
+
+def test_a_string_declared_for_a_string_or_a_list_of_strings_matches(in_project, capsys):
+    """The draft, once its tools say what they do, runs: the comparison accepts ``str`` for a
+    parameter that takes a string or a list of strings (no S020), and the server gets a string."""
+    project(in_project, "unions")
+    main(["mcp", "inspect", "shop"])
+    draft = capsys.readouterr().out
+    edited = draft.replace("    @source(", "    @read_only\n    @source(")
+    program = in_project / "main.portun"
+    program.write_text(
+        edited + 'print(ask_question("psf/requests", "What is a Session for?"))\n', encoding="utf-8"
+    )
+    assert main(["check", str(program)]) == 0
+    capsys.readouterr()
+    assert main(["run", str(program), "--approvals", "deny"]) == 0
+    captured = capsys.readouterr()
+    assert "S020" not in captured.err
+    assert json.loads(captured.out) == {
+        "question": "What is a Session for?",
+        "repoName": "psf/requests",
+    }
+
+
 def test_inspect_without_a_configuration(in_project, capsys):
     assert main(["mcp", "inspect", "shop"]) == 2
     assert capsys.readouterr().err == "error: no portun.toml found\n"

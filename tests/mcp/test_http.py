@@ -412,6 +412,47 @@ def test_a_key_that_cannot_be_sent_stops_before_any_request(https, tmp_path, env
     assert "X-Evil" not in fault.message
 
 
+SHORT_KEY = (
+    "MCP server 'evil' cannot use the value of the environment variable 'EVIL_TOKEN': it is "
+    "shorter than 8 characters, too short to hide in what Portun shows"
+)
+
+
+@pytest.mark.parametrize("value", ["x", "e", "abcdefg"])
+def test_a_key_shorter_than_8_characters_stops_before_any_request(https, tmp_path, value):
+    """Every copy of the key is replaced with [redacted] in what Portun shows, so a key of a
+    few characters would take those characters out of every message and every result."""
+    from portun.config import MCPServerConfig
+
+    fake = https(era="modern")
+    config = MCPServerConfig(url=fake.url, bearer_env="EVIL_TOKEN")
+    servers = MCPServers({"evil": config}, tmp_path, environ={"EVIL_TOKEN": value})
+    fault = failure(lambda: servers.tools("evil"))
+    servers.close()
+    assert fault.message == SHORT_KEY
+    assert fault.help == [
+        "[mcp.evil] bearer_env names it; set it in the environment that runs Portun"
+    ]
+    assert fake.seen == []
+
+
+def test_a_key_of_8_characters_is_sent(remote):
+    shop = remote(token="k3y-8chr")  # noqa: S106 - a test key
+    assert "get_order" in shop.servers.tools("shop")
+    assert shop.fake.seen[-1].headers["authorization"] == "Bearer k3y-8chr"
+
+
+def test_a_session_id_shorter_than_8_characters_stops_the_server(remote):
+    """The session id is replaced with [redacted] like the key, and the server chooses it: a
+    short one would let the server take characters out of every message about it."""
+    shop = remote(era="legacy", session="mcp")
+    fault = failure(lambda: shop.servers.tools("shop"))
+    assert fault.message == (
+        f"{who(shop)} sent a session id shorter than 8 characters, too short to hide in what "
+        "Portun shows"
+    )
+
+
 def test_no_cookie_is_kept(remote):
     shop = remote(era="legacy", mode="cookie", on="*")
     call(shop)

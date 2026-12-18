@@ -45,6 +45,11 @@ MAX_MESSAGE: Final = 4 * 1024 * 1024
 MAX_ANSWER: Final = 16 * 1024 * 1024
 """The longest answer, every event of a stream together, in bytes."""
 MAX_SESSION_ID: Final = 4096
+MIN_SECRET: Final = 8
+"""The shortest key or session id Portun accepts. Every copy of either is replaced with
+``[redacted]`` in what Portun shows and keeps, so a shorter one would take its characters out
+of every message and every result (ADR-0087)."""
+TOO_SHORT: Final = f"shorter than {MIN_SECRET} characters, too short to hide in what Portun shows"
 REDACTED: Final = "[redacted]"
 _SHOWN: Final = 200
 _CLOSE_WAIT: Final = 5
@@ -144,6 +149,13 @@ class HTTPConnection:
                 "R320",
                 f"MCP server '{name}' cannot send the value of the environment variable "
                 f"'{variable}' in an HTTP header",
+                help,
+            )
+        if len(value) < MIN_SECRET:
+            raise Fault(
+                "R320",
+                f"MCP server '{name}' cannot use the value of the environment variable "
+                f"'{variable}': it is {TOO_SHORT}",
                 help,
             )
         return value
@@ -446,6 +458,8 @@ class HTTPConnection:
             return
         if not given or len(given) > MAX_SESSION_ID or not all(c in _HEADER_SAFE for c in given):
             raise Fault("R320", f"{self.who} sent a session id that is not valid")
+        if len(given) < MIN_SECRET:
+            raise Fault("R320", f"{self.who} sent a session id {TOO_SHORT}")
         self.session = given
 
     def _check_session(self, response: Response, method: str) -> None:

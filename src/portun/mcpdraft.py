@@ -6,6 +6,10 @@ whether it only reads or is a sink. A server's descriptions, titles and hints ar
 a description can address whoever reads the draft, a person or a coding agent, and a hint
 such as ``readOnlyHint`` would be a server deciding which checks its own tools get. A tool
 whose name or parameter types cannot be written is counted, without its name.
+
+One union is written: a parameter that takes a string or a list of strings is drafted as
+``str``, with a comment. Portun then always sends one string, which the schema accepts, and
+the comparison (S020) accepts a ``str`` for it. Every other union is left out, as before.
 """
 
 from __future__ import annotations
@@ -48,6 +52,17 @@ def _type(schema: object) -> str | None:
     return None
 
 
+def _text_or_texts(schema: object) -> bool:
+    """True for exactly "a string or a list of strings": ``anyOf`` or ``oneOf`` (not both,
+    and no ``type`` beside it) holding one schema of each, in either order."""
+    if not isinstance(schema, Mapping) or "type" in schema:
+        return False
+    unions = [schema[key] for key in ("anyOf", "oneOf") if key in schema]
+    if len(unions) != 1 or not isinstance(unions[0], list) or len(unions[0]) != 2:
+        return False
+    return sorted(str(_type(branch)) for branch in unions[0]) == ["list[str]", "str"]
+
+
 def _function_name(tool: str, used: set[str]) -> str | None:
     if _usable(tool) and tool not in used:
         return tool
@@ -68,12 +83,16 @@ def _declaration(tool: Tool, used: set[str]) -> list[str] | None:
         return None
     params: list[str] = []
     optional: list[str] = []
+    narrowed: list[str] = []
     for prop, schema in properties.items():
         if prop not in required:
             if _usable(prop):
                 optional.append(prop)
             continue
         written = _type(schema)
+        if written is None and _text_or_texts(schema):
+            written = "str"
+            narrowed.append(prop)
         if not _usable(prop) or written is None:
             return None
         params.append(f"{prop}: {written}")
@@ -83,6 +102,8 @@ def _declaration(tool: Tool, used: set[str]) -> list[str] | None:
     lines = []
     if optional:
         lines.append(f"    # optional parameters left out: {', '.join(optional)}")
+    if narrowed:
+        lines.append(f"    # the server also accepts a list of strings here: {', '.join(narrowed)}")
     if name != tool.name:
         lines.append(f'    @tool("{tool.name}")')
     lines.append("    @source(untrusted, private)")
