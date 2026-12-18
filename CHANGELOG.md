@@ -6,6 +6,24 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MCP servers over Streamable HTTP (ADR-0087, `docs/mcp.md`): `[mcp.<server>]` takes `url`
+  in place of `command`, with `bearer_env` (the name of the variable whose value is sent as a
+  bearer key) and `timeout`. Portun speaks MCP 2026-07-28 and, with a server that does not,
+  the session-based transport of 2025-03-26, 2025-06-18 and 2025-11-25; stdio is unchanged.
+  `https://` is required except for `127.0.0.1`, `::1` and `localhost`; a user name or
+  password in the url is refused and a query is a warning. TLS is always verified, redirects
+  are never followed, no cookie is kept, proxies are used only through `CONNECT`, and one
+  deadline bounds each request. The key reaches only the configured origin and is written
+  nowhere; a copy of it in what the server sends is `[redacted]`. A server's requests for
+  input (sampling, elicitation, roots, `InputRequiredResult`) stop the run (`R320`), and a
+  tool that puts a parameter in an HTTP header (`x-mcp-header`) is not called (`S020`). The
+  audit entry of a remote server adds its origin, never its path or key. `portun mcp
+  inspect` reaches HTTP servers and names the origin and the protocol in its draft, and
+  prints the help of a failure. The client uses only the standard library. Example:
+  `examples/mcp_agent/over_http`. No OAuth flow in this version.
+
 ## [0.4.0] - 2026-12-18
 
 MCP tools: a program declares the tools of an MCP server and calls them, with the same

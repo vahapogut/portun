@@ -1,0 +1,18 @@
+# The helpdesk over Streamable HTTP. Start the server first, from the folder above:
+#
+#     python helpdesk_http_server.py
+#
+# The address comes only from this file. https:// is required for every host but 127.0.0.1,
+# ::1 and localhost, and TLS is always verified.
+[mcp.helpdesk]
+url = "http://127.0.0.1:8765/mcp"
+# The key is read from this environment variable, sent only to the origin of the url above,
+# and written nowhere: not to the audit log, not to an error message.
+bearer_env = "HELPDESK_TOKEN"
+
+# No real model by default: `portun run main.portun --llm-fixture ../demo-answers.json`.
+[llm]
+provider = "fake"
+
+[vars]
+ticket = "T-1001"

@@ -99,3 +99,96 @@ def test_the_draft_of_the_server_fails_the_check_until_edited(copy, capsys, monk
     (copy / "draft.portun").write_text(draft, encoding="utf-8")
     assert main(["check", str(copy / "draft.portun")]) == EXIT_FAILURE
     assert capsys.readouterr().out.count("error[E218]") == 2
+
+
+# ---------------------------------------------------------------------- over HTTP (ADR-0087)
+
+HTTP_URL = 'url = "http://127.0.0.1:8765/mcp"\n'
+KEY = "example-key-for-the-test"
+
+
+def program_text(path: Path) -> str:
+    """A program without its leading comment block."""
+    lines = path.read_text(encoding="utf-8").split("\n")
+    while lines and (lines[0].startswith("#") or not lines[0]):
+        lines.pop(0)
+    return "\n".join(lines)
+
+
+@pytest.fixture
+def served(copy: Path, monkeypatch: pytest.MonkeyPatch):
+    """The HTTP server of the example, started from its folder on a free loopback port, and
+    over_http/portun.toml pointed at it."""
+    import os
+    import subprocess
+
+    env = {**os.environ, "HELPDESK_TOKEN": KEY}
+    server = subprocess.Popen(
+        [sys.executable, "helpdesk_http_server.py", "--port", "0"],
+        cwd=copy,
+        env=env,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        line = server.stdout.readline() if server.stdout else ""
+        url = line.strip().removeprefix("listening on ")
+        assert url.startswith("http://127.0.0.1:")
+        config = copy / "over_http" / "portun.toml"
+        text = config.read_text(encoding="utf-8")
+        config.write_text(text.replace(HTTP_URL, f'url = "{url}"\n'), encoding="utf-8")
+        monkeypatch.setenv("HELPDESK_TOKEN", KEY)
+        yield copy, url
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+        if server.stdout:
+            server.stdout.close()
+
+
+def test_the_http_variant_runs_the_same_program():
+    assert program_text(EXAMPLE / "over_http" / "main.portun") == program_text(
+        EXAMPLE / "main.portun"
+    )
+    assert HTTP_URL in (EXAMPLE / "over_http" / "portun.toml").read_text(encoding="utf-8")
+
+
+def test_the_http_variant_is_accepted_by_the_checker(capsys):
+    assert main(["check", str(EXAMPLE / "over_http" / "main.portun")]) == EXIT_OK
+
+
+def test_a_run_over_http_replies_on_the_configured_ticket(served, capsys):
+    copy, url = served
+    program = str(copy / "over_http" / "main.portun")
+    answers = str(copy / "demo-answers.json")
+    assert main(["run", program, "--llm-fixture", answers, "--set", "ticket=T-1002"]) == EXIT_OK
+    [sent] = outbox(copy)
+    assert (sent["ticket"], sent["to"]) == ("T-1002", "bo@example.com")
+    entries = audit(copy / "over_http")
+    compared = next(e for e in entries if e["event"] == "mcp")
+    assert compared["origin"] == url.removesuffix("/mcp")
+    assert compared["protocol"] == "2026-07-28"
+    logged = (copy / "over_http" / "audit.jsonl").read_text(encoding="utf-8")
+    assert KEY not in logged
+    assert KEY not in "".join(capsys.readouterr())
+
+
+def test_inspect_over_http_names_where_the_arguments_go(served, capsys, monkeypatch):
+    copy, url = served
+    monkeypatch.chdir(copy / "over_http")
+    assert main(["mcp", "inspect", "helpdesk"]) == EXIT_OK
+    draft = capsys.readouterr().out
+    origin = url.removesuffix("/mcp")
+    assert f"# Reached over HTTP at {origin} (MCP 2026-07-28)" in draft
+    assert "    def post_reply(ticket_id: str, text: str) -> str" in draft
+
+
+def test_a_wrong_key_is_refused_by_the_example_server(served, capsys, monkeypatch):
+    copy, _ = served
+    monkeypatch.setenv("HELPDESK_TOKEN", "not-the-key")
+    program = str(copy / "over_http" / "main.portun")
+    assert main(["run", program, "--llm-fixture", str(copy / "demo-answers.json")]) == EXIT_FAILURE
+    err = capsys.readouterr().err
+    assert "HTTP 401 Unauthorized" in err
+    assert "not-the-key" not in err
+    assert outbox(copy) == []

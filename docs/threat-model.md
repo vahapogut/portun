@@ -222,6 +222,43 @@ Not defended: a server that returns false data within the declared type (it is u
 it can only shape content), and a server that acts on its own, outside the calls the program
 makes.
 
+### Servers at a url
+
+A server reached over Streamable HTTP ([ADR-0087](DECISIONS.md)) is different in kind: **it
+is not trusted code but a third party.** It runs elsewhere, under someone else's control, and
+everything above about what it *says* holds for it too. What changes:
+
+- **Every argument leaves the machine.** The operator of the server, and anyone it passes data
+  to, receives every argument of every call. `S021` keeps private data away from a
+  `@read_only` tool unless the parameter says `private[T]`: over HTTP, that is the written
+  decision to send the value to that operator. A tool whose arguments travel on is a sink
+  (`@sink(external)` with a `dest[...]`, or `@sink(public)`), and when the operator itself is
+  someone the data must not reach, even its reads are sinks. Portun cannot see what a remote
+  server does; the declarations are claims about it, like any declaration.
+- **The key.** `bearer_env` names an environment variable; its value is sent only to the
+  configured origin (scheme, host, port). Redirects are never followed, TLS is always
+  verified with no option to turn it off, `http://` is refused for any host but the loopback
+  ones, and a proxy gets only a `CONNECT` tunnel, so neither a redirect, a downgrade nor a
+  proxy can take it. It is written to no file, audit entry, error message or `--verbose`
+  output, and a copy of it in the server's text is replaced with `[redacted]`. The server
+  itself can use the key as it likes: give it one with no more rights than the program
+  needs.
+- **The address** comes only from `portun.toml`, never from a program value, `[vars]` or
+  `run --set`, so injected text cannot point a program at another server. The audit log and
+  error messages name only its origin.
+- **The server asks for nothing.** A request of the server, a multi round-trip
+  `InputRequiredResult` (sampling, elicitation, roots) and a changed session id stop the run;
+  a session-based server gets `-32601` for anything but `ping`.
+- **The network.** One deadline bounds each request, so a server that sends a byte at a time
+  is cut off; messages are limited to 4 MiB and answers to 16 MiB; cookies are never kept;
+  answers that are compressed, of another content type or ambiguously framed are refused;
+  and a `tools/call` is never sent twice. A tool whose schema puts a parameter in an HTTP
+  header (`x-mcp-header`) is not called (`S020`).
+
+Not defended: a remote server that keeps, sells or leaks what it receives, a proxy that
+records which hosts are used and when, and a key that the server, or anyone it shares it
+with, misuses. There is no OAuth flow in this version.
+
 ## Limits of the protection
 
 Even inside the model, some things stay the developer's responsibility:

@@ -535,3 +535,77 @@ def test_a_remote_error_is_escaped_on_the_terminal(https, tmp_path, monkeypatch,
     assert "\x1b" not in out + err
     assert "\x07" not in out + err
     assert "\\x1b[2J" in err
+
+
+def inspect(https, tmp_path, monkeypatch, capsys, *, query: str = "", **options):
+    from portun.cli import main
+
+    fake = https(**options)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SHOP_TOKEN", TOKEN)
+    (tmp_path / "portun.toml").write_text(
+        f'[mcp.shop]\nurl = "{fake.url}{query}"\nbearer_env = "SHOP_TOKEN"\n', encoding="utf-8"
+    )
+    code = main(["mcp", "inspect", "shop"])
+    out, err = capsys.readouterr()
+    assert TOKEN not in out + err
+    return fake, code, out, err
+
+
+@pytest.mark.parametrize(("era", "protocol"), [("modern", MODERN), ("legacy", "2025-11-25")])
+def test_inspect_drafts_the_tools_of_a_remote_server(
+    https, tmp_path, monkeypatch, capsys, era, protocol
+):
+    from .fake_server import ATTACK_DESCRIPTION
+
+    fake, code, out, err = inspect(https, tmp_path, monkeypatch, capsys, era=era)
+    assert (code, err) == (0, "")
+    lines = out.splitlines()
+    assert lines[4] == (
+        f"# Reached over HTTP at http://127.0.0.1:{fake.port} (MCP {protocol}): every "
+        "argument of a call is sent there."
+    )
+    assert 'extern mcp "shop":' in lines
+    assert "    def get_order(order_id: str) -> str" in lines
+    assert ATTACK_DESCRIPTION not in out
+    assert "/mcp" not in out
+    if era == "legacy":
+        assert fake.seen[-1].verb == "DELETE"
+
+
+def test_inspect_leaves_out_and_counts_tools_that_want_a_header(
+    https, tmp_path, monkeypatch, capsys
+):
+    _, code, out, _ = inspect(
+        https, tmp_path, monkeypatch, capsys, era="modern", mode="x_header", on="tools/list"
+    )
+    assert code == 0
+    assert (
+        "# 1 tool was left out: it asks for a parameter in an HTTP header (x-mcp-header), "
+        "which this version does not send."
+    ) in out.splitlines()
+    assert "def get_order" not in out
+    assert "def read_page" in out
+
+
+def test_inspect_of_a_server_that_refuses_the_key_says_why(https, tmp_path, monkeypatch, capsys):
+    fake, code, out, err = inspect(
+        https, tmp_path, monkeypatch, capsys, era="modern", mode="status_401", on="*"
+    )
+    assert (code, out) == (1, "")
+    assert err == (
+        f"error: MCP server 'shop' at http://127.0.0.1:{fake.port} answered server/discover "
+        "with HTTP 401 Unauthorized (error -32001: refused (token: Bearer [redacted]))\n"
+        "help: Portun sends only a bearer key, read from the variable that bearer_env names; "
+        "OAuth is not supported in this version\n"
+    )
+
+
+def test_inspect_warns_about_a_query_and_never_shows_it(https, tmp_path, monkeypatch, capsys):
+    fake, code, out, err = inspect(
+        https, tmp_path, monkeypatch, capsys, era="modern", query="?api_key=sk-in-the-url"
+    )
+    assert code == 0
+    assert err.count("warning: ") == 1
+    assert "sk-in-the-url" not in out + err
+    assert fake.posts()[0].path == "/mcp?api_key=sk-in-the-url"

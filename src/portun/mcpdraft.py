@@ -90,12 +90,24 @@ def _declaration(tool: Tool, used: set[str]) -> list[str] | None:
     return lines
 
 
-def draft(server: str, tools: Mapping[str, Tool], *, unusable: int = 0, duplicates: int = 0) -> str:
+def draft(
+    server: str,
+    tools: Mapping[str, Tool],
+    *,
+    unusable: int = 0,
+    duplicates: int = 0,
+    headers: int = 0,
+    reached: tuple[str, str] | None = None,
+) -> str:
     """The draft for ``server``: a header that says what is left to decide, then the block.
 
     ``unusable`` entries of the server's list could not be read as a tool at all (an invalid
     name, no input schema), and ``duplicates`` names were listed more than once; ``tools``
-    holds neither, and the header counts them with the tools it cannot write."""
+    holds neither, and the header counts them with the tools it cannot write.
+
+    For a server at a url (ADR-0087), ``reached`` is its origin and protocol version: the
+    draft says where every argument goes. ``headers`` tools asked for a parameter in an HTTP
+    header; they are left out and counted."""
     command = f"{LANGUAGE_NAME.lower()} mcp inspect {server}"
     check = f"{LANGUAGE_NAME.lower()} check"
     header = [
@@ -105,6 +117,12 @@ def draft(server: str, tools: Mapping[str, Tool], *, unusable: int = 0, duplicat
         f"# or sends its arguments on. Until then `{check}` reports E218 for each tool.",
         "# Every result is untrusted and private here; mark one public only if anyone may read it.",
     ]
+    if reached is not None:
+        origin, protocol = reached
+        header.append(
+            f"# Reached over HTTP at {origin} (MCP {protocol}): every argument of a call is "
+            "sent there."
+        )
     used: set[str] = set()
     blocks: list[list[str]] = []
     skipped = unusable
@@ -132,6 +150,16 @@ def draft(server: str, tools: Mapping[str, Tool], *, unusable: int = 0, duplicat
         header.append(
             f"# {duplicates} tool names were listed more than once and left out: which of them "
             "the server would run cannot be known."
+        )
+    if headers == 1:
+        header.append(
+            "# 1 tool was left out: it asks for a parameter in an HTTP header (x-mcp-header), "
+            "which this version does not send."
+        )
+    elif headers:
+        header.append(
+            f"# {headers} tools were left out: they ask for parameters in HTTP headers "
+            "(x-mcp-header), which this version does not send."
         )
     if not blocks:
         return "\n".join([*header, "# The server lists no tool that can be declared."]) + "\n"

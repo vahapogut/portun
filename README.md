@@ -246,8 +246,8 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
 
 - [**Guide for language models**](docs/llm-guide.md): the whole language in one file of under
   500 lines. Give it to a coding agent and it can write Portun and fix its own errors.
-- [**MCP tools**](docs/mcp.md): declare the tools of an MCP server (stdio) and call them from
-  a program, with the same checks as any call. The model never sees them; the server's
+- [**MCP tools**](docs/mcp.md): declare the tools of an MCP server (stdio, or Streamable HTTP
+  on `main`) and call them from a program, with the same checks as any call. The model never sees them; the server's
   descriptions and hints decide nothing. Example: [`examples/mcp_agent`](examples/mcp_agent).
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).
@@ -326,8 +326,8 @@ After v0.1 (placeholder, subject to change):
   ([ADR-0084](docs/DECISIONS.md)) and no code.
 - **Benchmarks:** measure security and utility on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
   and publish the numbers next to CaMeL and FIDES.
-- Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, MCP
-  servers over HTTP, and an MCP gateway.
+- Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, an
+  OAuth flow for MCP servers over HTTP, and an MCP gateway.
 
 ## Development
 

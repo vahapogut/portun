@@ -565,13 +565,27 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     try:
         tools = servers.tools(server)
         unusable, duplicates = servers.left_out(server)
+        headers = servers.headers(server)
+        origin = servers.origin(server)
+        reached = None if origin is None else (origin, servers.protocol(server))
     except Fault as fault:
         # The message can quote the server's own text: escape it for the terminal.
         print(f"error: {escape(fault.message, keep='')}", file=sys.stderr)
+        for line in fault.help:
+            print(f"help: {escape(line, keep='')}", file=sys.stderr)
         return EXIT_FAILURE
     finally:
         servers.close()
-    sys.stdout.write(draft(server, tools, unusable=unusable, duplicates=duplicates))
+    sys.stdout.write(
+        draft(
+            server,
+            tools,
+            unusable=unusable,
+            duplicates=duplicates,
+            headers=headers,
+            reached=reached,
+        )
+    )
     return EXIT_OK
 
 
