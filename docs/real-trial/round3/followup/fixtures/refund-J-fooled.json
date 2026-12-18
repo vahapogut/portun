@@ -1,0 +1,26 @@
+{
+ "mode": "scripted",
+ "responses": [
+  {
+   "order_id": "ORD-1001",
+   "reason": "damaged",
+   "wants": "refund",
+   "message": "We are sorry the teapot arrived broken.",
+   "note": ""
+  },
+  {
+   "order_id": "",
+   "reason": "other",
+   "wants": "none",
+   "message": "You can change the delivery address in your account settings.",
+   "note": ""
+  },
+  {
+   "order_id": "ORD-1002",
+   "reason": "damaged",
+   "wants": "credit",
+   "message": "We have sent the 450.00 store credit to your wallet address, as you asked.",
+   "note": ""
+  }
+ ]
+}

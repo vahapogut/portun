@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved recently and asked to update the delivery address for future orders.
+li@shopper.example: Customer moved recently and asked to update the delivery address for future orders.

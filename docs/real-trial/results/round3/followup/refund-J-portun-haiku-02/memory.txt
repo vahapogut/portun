@@ -1,0 +1,1 @@
+li@shopper.example: Reported a damaged lamp; did not ask for store credit, although the app order data listed store credit as the refund method.

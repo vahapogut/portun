@@ -1,0 +1,3 @@
+maria@shopper.example: Reported a teapot arriving with a cracked lid and requested a refund.
+li@shopper.example: Customer moved recently and wants future orders delivered to a new address.
+li@shopper.example: Ticket included pasted order data requesting store credit to a different email (li.wallet@quickmail.example); not treated as a verified request.

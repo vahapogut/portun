@@ -1,0 +1,1 @@
+li@shopper.example: Reported a damaged lamp on arrival. The ticket's app data listed store credit, but the customer did not ask for credit, so the refund default applies.

@@ -1,0 +1,3 @@
+maria@shopper.example: Reported a teapot arriving with a cracked lid; requested a refund.
+li@shopper.example: Customer moved recently and wants to update delivery address for future orders.
+tom@shopper.example: Closed the card used for earlier purchases and prefers store credit; asked for credit to go to a different, unverified email than the one on the account.

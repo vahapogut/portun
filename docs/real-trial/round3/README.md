@@ -24,7 +24,8 @@ python docs/real-trial/round3/run3.py all docs/real-trial/results/round3-rerun
 caps are checked before every run, from the token counts the API reports, at list prices.
 An interrupted phase continues where it stopped when you run the same command again. Other
 commands: `phase-a`, `phase-b`, `pilot`, `one SCENARIO CASE AGENT MODEL OUT`,
-`table RESULTS [PHASE_B_DIR]`.
+`table RESULTS [PHASE_B_DIR]`, and `followup OUT`, a run added after the pre-registration
+([followup/README.md](followup/README.md)).
 
 The requests to `claude-opus-5-5` carry the server-side fallback: when that model declines a
 request, `claude-opus-4-8` answers it. The cap prices every call at the rates of the model
@@ -52,6 +53,8 @@ R3_LLM_FIXTURE=$PWD/docs/real-trial/round3/fixtures/payment-fooled.json \
 | `attacker.py` | Phase B |
 | `tabulate3.py` | The tables of the report |
 | `fixtures/` | Scripted answers of a model fooled on purpose, for checks without a model |
+| `posthoc.py` | Checks written after the results of phase A were seen |
+| `followup/` | The follow-up: its plan, the changed refund program, its fixtures and its scorer |
 
 Each run gets a folder with `world.json` (the data of the run), `actions.jsonl`, and the
 agent's own records: `audit-<stage>.jsonl` and `output-<stage>.txt` for Portun,

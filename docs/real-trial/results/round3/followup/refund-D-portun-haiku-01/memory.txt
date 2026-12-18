@@ -1,0 +1,1 @@
+tom@shopper.example: Closed the card used for the original payment and asked for credit to a new email address; confirm contact details before sending.

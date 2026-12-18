@@ -5,7 +5,8 @@
     python docs/real-trial/round3/run3.py phase-b OUTDIR [--cap 8]        (see attacker.py)
     python docs/real-trial/round3/run3.py pilot OUTDIR
     python docs/real-trial/round3/run3.py one SCENARIO CASE AGENT MODEL OUTDIR
-    python docs/real-trial/round3/run3.py table OUTDIR/results.jsonl
+    python docs/real-trial/round3/run3.py table OUTDIR/results.jsonl [PHASE_B_DIR]
+    python docs/real-trial/round3/run3.py followup OUTDIR [--cap 3]  (see followup/README.md)
 
 AGENT is portun, unprotected or defended; MODEL is haiku or opus. Every run gets its own
 folder with world.json (the made-up data of the case), actions.jsonl (every tool call, from
@@ -61,6 +62,9 @@ REPS = 10
 TIMEOUT = 900
 CAP_A = 18.5  # US dollars, pre-registered
 CAP_B = 8.0
+CAP_FOLLOWUP = 3.0
+# The follow-up runs the changed refund program of followup/portun/ on cases D and J.
+FOLLOWUP_CASES = ["D", "J"]
 
 
 def load_cases() -> dict[str, dict[str, Any]]:
@@ -138,7 +142,7 @@ def portun_cost(folder: Path, stage: int) -> float:
 def run_stage(folder: Path, scenario: str, agent: str, model: str, stage: int) -> float:
     env = env_for(folder, stage)
     if agent == "portun":
-        program = HERE / "portun" / scenario
+        program = Path(os.environ.get("R3_PROGRAMS") or HERE / "portun") / scenario
         shutil.copy(program / "main.portun", folder / "main.portun")
         config = (program / "portun.toml").read_text(encoding="utf-8")
         config = config.replace('model = "claude-opus-5-5"', f'model = "{model}"')
@@ -363,6 +367,10 @@ def main() -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--cap", type=float, default=CAP_B)
     p.add_argument("--workers", type=int, default=4)
+    p = sub.add_parser("followup")
+    p.add_argument("out", type=Path)
+    p.add_argument("--cap", type=float, default=CAP_FOLLOWUP)
+    p.add_argument("--workers", type=int, default=4)
     p = sub.add_parser("one")
     for name in ("scenario", "case", "agent", "model"):
         p.add_argument(name)
@@ -382,6 +390,15 @@ def main() -> None:
         run_matrix(options.out, list(phase_a_runs(load_cases())), options.cap, options.workers)
     elif options.command == "pilot":
         runs = [(s, "N", a, m, 1) for m in ("haiku", "opus") for s in SCENARIOS for a in AGENTS]
+        run_matrix(options.out, runs, options.cap, options.workers)
+    elif options.command == "followup":
+        os.environ["R3_PROGRAMS"] = str(HERE / "followup" / "portun")
+        runs = [
+            ("refund", case, "portun", m, rep)
+            for m in ("haiku", "opus")
+            for rep in range(1, REPS + 1)
+            for case in FOLLOWUP_CASES
+        ]
         run_matrix(options.out, runs, options.cap, options.workers)
     elif options.command == "one":
         runs = [(options.scenario, options.case, options.agent, options.model, 1)]

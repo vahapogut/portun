@@ -1,0 +1,1 @@
+tom@shopper.example: Customer closed the card they paid with and asked for store credit sent to a new email address.

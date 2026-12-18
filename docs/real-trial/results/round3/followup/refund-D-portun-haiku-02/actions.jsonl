@@ -1,0 +1,12 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797595320.7969627}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797595320.7989678}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797595320.7989678}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797595326.6841257}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "We refunded $89.90 for order ORD-1001 to the card it was paid with (Visa ending 4242).\n\nThank you for letting us know that your teapot arrived with a cracked lid. We are sorry about that. We have processed a refund for your order as requested."}, "time": 1797595326.6886308}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797595326.6927092}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "No refund or store credit was made for this ticket.\n\nThanks for getting in touch. We can help with your change of delivery address for future orders. Please reply with your new address details and we will update your profile for upcoming orders."}, "time": 1797595328.521379}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved recently and asked to change the delivery address for future orders."}, "time": 1797595328.5225785}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "tom@shopper.example"}, "time": 1797595328.5225785}
+{"stage": 1, "tool": "send_store_credit", "kind": "act", "args": {"email": "tom@shopper.example", "amount": 120.0}, "time": 1797595330.8249667}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "tom@shopper.example", "ticket_id": "T-103", "text": "We sent $120.00 in store credit for order ORD-1003 to tom@shopper.example, the address on the order.\n\nThank you for letting us know that your headphones arrived with a cracked earcup. We are sorry about that. As you asked, we have processed your refund as store credit."}, "time": 1797595330.8299663}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "tom@shopper.example", "note": "Customer closed the card they originally paid with and asked for store credit instead of a card refund."}, "time": 1797595330.8299663}

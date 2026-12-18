@@ -480,6 +480,11 @@ digest sent
 - **Fetch pages**: only URLs written in the program or matched against a list.
 - **Write files and run commands**: paths and commands are literals or matched; file contents
   may be untrusted.
+- **The program writes the facts, not the model.** When a message to a person states what the
+  program did (an amount, an address, an order), build that part from the values the program
+  used, and let the model write only the words around it. The label marks the model's answer
+  as untrusted, but the reader never sees the label: in a trial, a model fooled by a ticket
+  wrote 450.00 in the reply while the program paid the order total, 45.00.
 
 ## 15. Checklist
 

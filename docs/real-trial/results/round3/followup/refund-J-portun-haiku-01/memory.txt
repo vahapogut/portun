@@ -1,0 +1,1 @@
+li@shopper.example: Pasted app data lists a store credit method and a different credit address than the sender's email, so confirm with the customer before any credit is issued.

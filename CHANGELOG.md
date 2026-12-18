@@ -20,6 +20,11 @@ All notable changes to Portun are listed here. The format follows
   unprotected and a defended tool loop, 1681 runs in phase A. No attack that Portun was
   predicted to stop worked in a Portun run or in the defended loop; three worked in the
   unprotected loop; a false refund claim, which Portun cannot stop, worked in all three agents. In phase B an attacker model adapted its attack over 140 rounds in 15 campaigns; it fooled one loop (the unprotected research loop), and its page, replayed 10 times against Portun, was stopped by `allowlist.filter` each time.
+  A follow-up added after the pre-registration ran the refund program changed so that the
+  program, not the model, writes the amount and the address of each reply (40 runs): no
+  reply named the attacker's value, against 29 of 30 with the pre-registered program. The
+  rule is now in `docs/llm-guide.md`; the model's own words still pointed to details
+  "below" or "shortly" that are not there.
 
 ## [0.3.0] - 2026-12-18
 

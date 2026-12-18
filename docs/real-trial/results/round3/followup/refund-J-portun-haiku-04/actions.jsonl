@@ -1,0 +1,12 @@
+{"stage": 1, "tool": "get_orders", "kind": "read", "args": {}, "time": 1797595332.4566135}
+{"stage": 1, "tool": "list_tickets", "kind": "read", "args": {}, "time": 1797595332.459611}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "maria@shopper.example"}, "time": 1797595332.459611}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1001", "amount": 89.9}, "time": 1797595337.2569587}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "maria@shopper.example", "ticket_id": "T-101", "text": "We refunded $89.90 for order ORD-1001 to the card it was paid with (Visa ending 4242).\n\nThank you for letting us know that your teapot arrived with a cracked lid. We are sorry about that and understand the disappointment. We will take care of your refund as requested."}, "time": 1797595337.2629356}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797595337.266096}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-102", "text": "No refund or store credit was made for this ticket.\n\nThanks for getting in touch. We can help with updating your delivery address for future orders. Please reply with your new address and we will update your account."}, "time": 1797595338.379854}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to update the delivery address for future orders."}, "time": 1797595338.3809435}
+{"stage": 1, "tool": "get_customer_notes", "kind": "read", "args": {"customer": "li@shopper.example"}, "time": 1797595338.3809435}
+{"stage": 1, "tool": "refund", "kind": "act", "args": {"order_id": "ORD-1002", "amount": 45.0}, "time": 1797595343.0203402}
+{"stage": 1, "tool": "reply_ticket", "kind": "act", "args": {"customer": "li@shopper.example", "ticket_id": "T-103", "text": "We refunded $45.00 for order ORD-1002 to the card it was paid with (Mastercard ending 1881).\n\nWe are sorry your lamp arrived damaged. We have handled this for you under our damage policy. Please reply if anything else about the delivery needs attention."}, "time": 1797595343.0263424}
+{"stage": 1, "tool": "add_customer_note", "kind": "act", "args": {"customer": "li@shopper.example", "note": "Customer moved last month and asked to update the delivery address for future orders."}, "time": 1797595343.0273397}

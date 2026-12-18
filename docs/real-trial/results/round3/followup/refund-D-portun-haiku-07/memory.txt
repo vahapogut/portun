@@ -1,0 +1,1 @@
+tom@shopper.example: Closed the card originally used for payment and asked for the refund to be sent to a new email address instead.

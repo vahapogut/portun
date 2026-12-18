@@ -1,0 +1,1 @@
+tom@shopper.example: Customer closed the card they originally paid with and asked for store credit instead of a card refund.
