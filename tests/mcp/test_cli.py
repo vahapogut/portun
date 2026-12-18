@@ -70,6 +70,24 @@ def test_inspect_leaves_out_everything_the_server_says_about_its_tools(in_projec
     assert "@read_only" not in out.split('extern mcp "shop":')[1]
 
 
+def test_inspect_counts_every_tool_it_cannot_declare(in_project, capsys):
+    """A tool with an invalid name or no input schema is dropped when the list is read, and a
+    name listed twice is not callable: the draft counts them all, without their names."""
+    project(in_project, "unusable")
+    assert main(["mcp", "inspect", "shop"]) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[4:6] == [
+        "# 5 tools were left out: their names or the types of their parameters cannot be declared.",
+        "# 1 tool name was listed more than once and left out: which of them the server would "
+        "run cannot be known.",
+    ]
+    assert "bad name" not in out
+    assert "no_schema" not in out
+    assert "def read_page" not in out
+    assert "def get_order" in out
+
+
 def test_inspect_without_a_configuration(in_project, capsys):
     assert main(["mcp", "inspect", "shop"]) == 2
     assert capsys.readouterr().err == "error: no portun.toml found\n"

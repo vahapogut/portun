@@ -292,6 +292,9 @@ extern mcp "notes":
   starting with a letter (`E111`). A server that `portun.toml` does not configure is `E219`.
 - Every tool has exactly one of `@read_only` (it only reads) and `@sink(...)` (it changes
   something or sends its arguments on); a tool with neither, or both, is `E218`.
+- A parameter of a `@read_only` tool receives a private value only when it is declared
+  `private[T]`; otherwise the call is `S021` ([ADR-0086](DECISIONS.md)). `private[...]` on any
+  other parameter is `E206`.
 - A result is `untrusted`: `@source(trusted, ...)` is `E212`, and both words are needed
   (`E216`).
 - `@tool("<name>")` gives the tool's name when it differs from the function's (letters,
@@ -480,7 +483,7 @@ Route(to='team@example.com', tags=['weekly'])
 | a record name | a record value |
 | `trusted[T]` | the parameter only accepts trusted values (parameters of `def` and extern functions) |
 | `dest[T]` | the destination of an `external` sink (exactly one per `external` sink, nowhere else) |
-| `private[T]` | the value is private (record fields and extern return types only) |
+| `private[T]` | the value is private (record fields and extern return types); on a parameter of a `@read_only` MCP tool, the parameter accepts private data (ADR-0086) |
 
 The qualifiers `trusted`, `dest` and `private` take exactly one type argument and must be the
 outermost type. Union types (`A | B`) are `E113`; any other misuse is `E206`.

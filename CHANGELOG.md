@@ -20,6 +20,14 @@ All notable changes to Portun are listed here. The format follows
   `extern.script` answers for MCP tools in tests; `portun test` never starts a server. The
   client uses only the standard library. Example: `examples/mcp_agent`. The VS Code grammar
   highlights `extern mcp`, `@read_only` and `@tool`.
+- A `@read_only` MCP tool receives private data only in a parameter declared `private[T]`
+  (ADR-0086); any other private argument is refused by the checker and the runtime (`S021`).
+  The arguments of a tool go to its server, which may pass them on.
+
+### Fixed
+
+- `portun mcp inspect` counts every tool it leaves out of the draft: also those with an
+  invalid name or no input schema, and names that the server lists more than once.
 
 ### Documentation
 

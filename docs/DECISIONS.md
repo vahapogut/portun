@@ -2214,3 +2214,39 @@ never made here: they go to the maintainers first.
   since no model gets a tool and a server cannot ask Portun's model for anything; I5 is
   untouched; `S020` is a security error (I7); the checker and the runtime agree on the same
   declarations (I8); `portun run` checks first (I9).
+
+## ADR-0086: A read-only MCP tool takes private data only where its declaration says so
+
+- **Status:** accepted.
+- **Context:** I2 stops private data at `public` sinks. A `@read_only` MCP tool (ADR-0085) is
+  not a sink, so any value could be passed to it, private ones too. But its arguments go to
+  another process, and `@read_only` only claims that the tool changes nothing: a search tool
+  or a page fetcher that changes nothing still sends its arguments on, to a search engine or
+  a web server. A program that searched for a customer's address with such a tool leaked the
+  address, and nothing in the declaration showed that it could.
+- **Decision:**
+  1. A parameter of a `@read_only` MCP tool receives a private value only when it is declared
+     `private[T]`: `def lookup(email: private[str]) -> Customer`. Otherwise the call is
+     refused, by the checker and by the runtime, with `S021` (a new code, "private value
+     reaches an MCP tool"), and the runtime logs it as a blocked `read`.
+  2. `private[T]` on a parameter is a claim, like `@source` and `@read_only`: the server keeps
+     what it receives to itself. It is written on the parameter, where a reviewer sees it.
+     The type inside is the one compared with the server's schema (`S020`).
+  3. `private[...]` stays refused on every other parameter (`E206`): on a Python function,
+     and on an MCP sink. An `external` sink already takes private data where its `dest[...]`
+     says it goes; a `public` sink never does (I2).
+  4. The documentation leads with the rule that decides most cases: a tool whose arguments
+     leave the server (a search, a web request, a message) is `@sink(external)`, or
+     `@sink(public)` when anyone can read what it sends; `@read_only` is for a tool that
+     reads from the server's own data.
+- **Alternatives not taken:** Treating every read-only tool as a public sink would refuse a
+  private customer id sent to the helpdesk that owns the customer, with no way to say that
+  this is fine. Treating it as an external sink would need a destination for a lookup.
+  Leaving it as it was keeps the leak, hidden behind a word that sounds safe.
+- **Limits.** The rule covers arguments, not control flow: whether a read-only tool is called
+  can still depend on private data, as for every call that is not a public sink. A wrong
+  `private[T]` is believed. ADR-0085 point 1 listed `private[...]` among the parameter types
+  of a tool; until this decision it was refused on parameters (`E206`).
+- **Consequences.** New code `S021`, a security error (I7). No invariant is weakened; I2's
+  protection reaches the arguments of read-only MCP tools, and the checker and the runtime
+  apply the same rule to the same declarations (I8).

@@ -71,6 +71,7 @@ ERROR_CODES: dict[str, str] = {
     "S018": "extern declaration does not match the Python function",
     "S019": "declaration says less than the standard library function does",
     "S020": "MCP tool does not match its declaration",
+    "S021": "private value reaches an MCP tool",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",

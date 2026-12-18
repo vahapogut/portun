@@ -119,6 +119,15 @@ def tools(mode: str, changed: bool) -> list[dict[str, Any]]:
         listed = [tool for tool in listed if tool["name"] != "send_email"]
     if mode == "duplicate":
         listed.append(dict(get_order))
+    if mode == "unusable":
+        schema = {"type": "object", "properties": {}}
+        listed += [
+            {"name": "bad name!", "inputSchema": schema},
+            {"name": "x" * 129, "inputSchema": schema},
+            {"name": "no_schema"},
+            "not a tool",
+            dict(listed[1]),
+        ]
     return listed
 
 

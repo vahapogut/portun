@@ -64,6 +64,7 @@ from portun.declarations import (
     SinkKind,
     check_declarations,
     match_call,
+    private_argument,
     type_text,
     unknown_value,
 )
@@ -1814,6 +1815,10 @@ class Interpreter:
                         f'human.approve({text}, reason="...")'
                     ],
                 )
+                raise self._blocked(error, call.span, info.name, values, **blocked)
+            if info.read_only and not param.accepts_private and value.label.private:  # ADR-0086
+                label, help = private_argument(param)
+                error = self._security("S021", expr.span, label, origin=value.label, help=help)
                 raise self._blocked(error, call.span, info.name, values, **blocked)
         if sink is not None:
             # ADR-0068: the call also depends on every assert that ran or could have run.

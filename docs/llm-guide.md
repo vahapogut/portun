@@ -177,7 +177,7 @@ extern python "crm":
   `public` (anyone can read it: never receives private data), `dangerous` (commands, code:
   every argument must be trusted).
 - Parameter types: `trusted[T]` and `dest[T]` (the destination of an external sink) only accept
-  trusted values. `private[T]` marks a record field or return value as private.
+  trusted values. `private[T]` marks a private field or result, or (MCP) a parameter for private data.
 - `allow_untrusted_control=True` lets a sink be called inside a loop or branch over untrusted
   data. Use it only when every argument that matters is already trusted or checked. Never on a
   `dangerous` sink. To act on each item of an untrusted list without it, loop over
@@ -434,7 +434,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than the shipped one: load it with `use`, or copy it from `portun explain std.http` |
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
-| `S020` | an `extern mcp` tool must match what its server lists (names, required parameters, types): start from `portun mcp inspect <server>` |
+| `S020` / `S021` | an `extern mcp` tool must match what its server lists: start from `portun mcp inspect <server>`. A `@read_only` tool takes private data only in a `private[T]` parameter; a tool that sends its arguments on (search, web request) is `@sink(external)` |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` | pass the value into the function and return the new value |

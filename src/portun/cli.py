@@ -549,13 +549,14 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     servers = MCPServers(config.mcp, config_path.parent)
     try:
         tools = servers.tools(server)
+        unusable, duplicates = servers.left_out(server)
     except Fault as fault:
         # The message can quote the server's own text: escape it for the terminal.
         print(f"error: {escape(fault.message, keep='')}", file=sys.stderr)
         return EXIT_FAILURE
     finally:
         servers.close()
-    sys.stdout.write(draft(server, tools))
+    sys.stdout.write(draft(server, tools, unusable=unusable, duplicates=duplicates))
     return EXIT_OK
 
 

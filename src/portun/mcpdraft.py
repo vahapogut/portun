@@ -90,8 +90,12 @@ def _declaration(tool: Tool, used: set[str]) -> list[str] | None:
     return lines
 
 
-def draft(server: str, tools: Mapping[str, Tool]) -> str:
-    """The draft for ``server``: a header that says what is left to decide, then the block."""
+def draft(server: str, tools: Mapping[str, Tool], *, unusable: int = 0, duplicates: int = 0) -> str:
+    """The draft for ``server``: a header that says what is left to decide, then the block.
+
+    ``unusable`` entries of the server's list could not be read as a tool at all (an invalid
+    name, no input schema), and ``duplicates`` names were listed more than once; ``tools``
+    holds neither, and the header counts them with the tools it cannot write."""
     command = f"{LANGUAGE_NAME.lower()} mcp inspect {server}"
     check = f"{LANGUAGE_NAME.lower()} check"
     header = [
@@ -103,7 +107,7 @@ def draft(server: str, tools: Mapping[str, Tool]) -> str:
     ]
     used: set[str] = set()
     blocks: list[list[str]] = []
-    skipped = 0
+    skipped = unusable
     for tool in tools.values():
         lines = _declaration(tool, used)
         if lines is None:
@@ -118,6 +122,16 @@ def draft(server: str, tools: Mapping[str, Tool]) -> str:
         header.append(
             f"# {skipped} tools were left out: their names or the types of their parameters "
             "cannot be declared."
+        )
+    if duplicates == 1:
+        header.append(
+            "# 1 tool name was listed more than once and left out: which of them the server "
+            "would run cannot be known."
+        )
+    elif duplicates:
+        header.append(
+            f"# {duplicates} tool names were listed more than once and left out: which of them "
+            "the server would run cannot be known."
         )
     if not blocks:
         return "\n".join([*header, "# The server lists no tool that can be declared."]) + "\n"

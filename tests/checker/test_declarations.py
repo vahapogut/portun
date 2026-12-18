@@ -107,7 +107,8 @@ CASES = [
     (
         "def f(x: private[str]):\n    pass\n",
         "E206",
-        "`private[...]` is only allowed on record fields and extern return types",
+        "`private[...]` is only allowed on record fields, extern return types and the "
+        "parameters of `@read_only` MCP tools",
         1,
         10,
     ),

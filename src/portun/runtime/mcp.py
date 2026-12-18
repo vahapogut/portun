@@ -404,10 +404,12 @@ def _tool(item: object) -> Tool | None:
     return Tool(name, schema, output)
 
 
-def _list_tools(connection: _Connection) -> dict[str, Tool | None]:
-    """Every page of ``tools/list``. A name listed twice maps to None: which of the two
-    the server would run cannot be known, so neither is called."""
+def _list_tools(connection: _Connection) -> tuple[dict[str, Tool | None], int]:
+    """Every page of ``tools/list``, and how many entries could not be a tool (an invalid
+    name, no input schema, not an object). A name listed twice maps to None: which of the
+    two the server would run cannot be known, so neither is called."""
     found: dict[str, Tool | None] = {}
+    unusable = 0
     cursor: str | None = None
     for _ in range(MAX_PAGES):
         result = connection.request("tools/list", None if cursor is None else {"cursor": cursor})
@@ -418,11 +420,13 @@ def _list_tools(connection: _Connection) -> dict[str, Tool | None]:
             )
         for item in tools:
             tool = _tool(item)
-            if tool is not None:
+            if tool is None:
+                unusable += 1
+            else:
                 found[tool.name] = None if tool.name in found else tool
         next_cursor = result.get("nextCursor")
         if next_cursor is None:
-            return found
+            return found, unusable
         if not isinstance(next_cursor, str):
             raise Fault(
                 "R320", f"MCP server '{connection.name}' answered tools/list with an invalid cursor"
@@ -647,6 +651,8 @@ class MCPServers:
         self.environ = dict(os.environ if environ is None else environ)
         self._connections: dict[str, _Connection] = {}
         self._listings: dict[str, dict[str, Tool | None]] = {}
+        self._unusable: dict[str, int] = {}
+        """How many entries of each server's last list could not be a tool."""
         self._verified: dict[tuple[str, str], str] = {}
         """The fingerprint of every tool that was compared with its declaration."""
         self._changed: set[tuple[str, str]] = set()
@@ -669,7 +675,7 @@ class MCPServers:
     def _listing(self, server: str, *, again: bool = False) -> dict[str, Tool | None]:
         connection = self._connection(server)
         if server not in self._listings or again:
-            listing = _list_tools(connection)
+            listing, self._unusable[server] = _list_tools(connection)
             self._listings[server] = listing
             for key, fingerprint in self._verified.items():
                 if key[0] != server:
@@ -682,6 +688,12 @@ class MCPServers:
     def tools(self, server: str) -> dict[str, Tool]:
         """The tools the server lists (a name listed twice is left out)."""
         return {name: tool for name, tool in self._listing(server).items() if tool is not None}
+
+    def left_out(self, server: str) -> tuple[int, int]:
+        """What ``tools`` leaves out of the server's list: the entries that cannot be a tool,
+        and the names listed more than once. ``portun mcp inspect`` counts both."""
+        listing = self._listing(server)
+        return self._unusable[server], sum(tool is None for tool in listing.values())
 
     def protocol(self, server: str) -> str:
         return self._connection(server).protocol

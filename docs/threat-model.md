@@ -200,6 +200,10 @@ What the declarations add against a server that lies or changes:
 - **The effect is the declaration's.** Each tool is declared `@read_only` or as a sink
   (`E218`); a server cannot make a tool that sends data look like a read. A declaration that
   calls a sending tool `@read_only` is believed, like any declaration.
+- **Arguments go to the server.** A read-only tool receives private data only in a parameter
+  declared `private[T]` (`S021`, ADR-0086): the server may pass on what it receives, so the
+  claim that it does not is written where a reviewer sees it. A tool whose arguments leave the
+  server is a sink.
 - **The tool must be the declared one.** Before the first statement the declared tools are
   compared with the server's list (names, required parameters, types), and the list is read
   again before every call: a tool that changed is not called (`S020`), so a server cannot swap

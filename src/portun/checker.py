@@ -92,6 +92,7 @@ from portun.declarations import (
     RecordInfo,
     SinkKind,
     match_call,
+    private_argument,
     type_text,
 )
 from portun.diagnostics import (
@@ -1248,6 +1249,17 @@ class Checker:
                         "publish only public data, or ask a person:  "
                         f'human.approve({text}, reason="...")'
                     ],
+                )
+            if info.read_only and not param.accepts_private and value.label.private:  # ADR-0086
+                label, help = private_argument(param)
+                self._report(
+                    "S021",
+                    expr.span,
+                    label=label,
+                    value=value,
+                    component="privacy",
+                    final=self._text(expr),
+                    help=help,
                 )
         name_span = call.func.span
         if sink is not None:

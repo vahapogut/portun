@@ -128,6 +128,10 @@ class ParamInfo:
     default: object = None
     """The declared default (a literal, see ``parser.is_literal_default``), passed to Python
     when a call leaves the argument out."""
+    accepts_private: bool = False
+    """True for a ``private[...]`` parameter of a ``@read_only`` MCP tool (ADR-0086). Any other
+    parameter of such a tool refuses private data (``S021``): its arguments go to the server,
+    which may pass them on."""
 
 
 @dataclass(slots=True)
@@ -376,7 +380,8 @@ class _DeclarationChecker:
                     name_span(param.span, param.name),
                 )
             else:
-                self._check_type(param.annotation, "extern_param", outermost=True)
+                where = "read_only_param" if info.read_only else "extern_param"
+                self._check_type(param.annotation, where, outermost=True)
         if fn.returns is not None:
             self._check_type(fn.returns, "extern_return", outermost=True)
             info.returns_private = fn.returns.name == "private"
@@ -392,6 +397,8 @@ class _DeclarationChecker:
                     has_default=param.default is not None,
                     requires_trusted=dangerous or qualifier is not None,
                     default=_literal_value(param.default),
+                    accepts_private=info.read_only
+                    and _qualifier(param.annotation, ("private",)) == "private",
                 )
             )
         self.decls.externs[fn.name] = info
@@ -704,12 +711,17 @@ class _DeclarationChecker:
     def _qualifier_error(name: str, where: str, outermost: bool) -> str | None:
         if not outermost:
             return f"`{name}[...]` must be the outermost type"
-        if name == "trusted" and where not in ("param", "extern_param"):
+        if name == "trusted" and where not in ("param", "extern_param", "read_only_param"):
             return "`trusted[...]` is only allowed on function parameters"
-        if name == "dest" and where != "extern_param":
+        if name == "dest" and where not in ("extern_param", "read_only_param"):
             return "`dest[...]` is only allowed on a parameter of an `external` sink"
-        if name == "private" and where not in ("field", "extern_return"):
-            return "`private[...]` is only allowed on record fields and extern return types"
+        if name == "private" and where not in ("field", "extern_return", "read_only_param"):
+            # ADR-0086: on a parameter, `private[...]` says that a read-only MCP tool may
+            # receive private data. Anywhere else it would claim nothing a check could use.
+            return (
+                "`private[...]` is only allowed on record fields, extern return types and "
+                "the parameters of `@read_only` MCP tools"
+            )
         return None
 
     # ------------------------------------------------------------------ statements
@@ -1107,6 +1119,22 @@ def _all_bindings(body: list[A.Stmt]) -> set[str]:
             case _:
                 names.update(bound_names([stmt]))
     return names
+
+
+def private_argument(param: ParamInfo) -> tuple[str, list[str]]:
+    """The label and the help of ``S021`` (ADR-0086): a private value for a parameter of a
+    ``@read_only`` MCP tool that does not accept one. The checker and the runtime both use it,
+    so the two report the same text."""
+    written = type_text(param.annotation)
+    return (
+        f"parameter `{param.name}: {written}` of a read-only MCP tool cannot receive private data",
+        [
+            f"if the server keeps the value to itself, declare it `{param.name}: "
+            f"private[{written}]`",
+            "if the tool sends its arguments on (a search, a web request), it is a sink: "
+            "`@sink(external)`",
+        ],
+    )
 
 
 def _qualifier(annotation: A.TypeExpr | None, names: tuple[str, ...]) -> str | None:

@@ -42,6 +42,15 @@ in a program; nothing a program computes reaches it.
 
 ## Declaring tools
 
+Start with one question for each tool: where do its arguments go? **A tool whose arguments
+leave the server is a sink**, whatever its name and its hints say: a web request, a message,
+a web search, a call to another service. Declare it `@sink(external)`, with the parameter that
+says where they go as `dest[...]` (the `url` of a fetch, the `to` of a message), or
+`@sink(public)` when they go to a fixed third party or anyone may read them (the query of a web
+search). Only a tool that reads the server's own data and changes nothing is `@read_only`, and
+it takes private data only in a parameter declared `private[T]` (`S021`): the server receives
+every argument, and Portun cannot see what it does with them.
+
 The tools of a server are declared in an `extern mcp` block named after its section. With
 the configuration above:
 
@@ -55,10 +64,11 @@ extern mcp "notes":
     @source(untrusted, private)
     def search(query: str) -> list[str]
 
+    # A title can be private: the notes server keeps it to itself.
     @read_only
     @tool("read-note")
     @source(untrusted, private)
-    def read_note(title: str) -> Note
+    def read_note(title: private[str]) -> Note
 
     @sink(external)
     def share_note(title: str, to: dest[str]) -> None
@@ -76,10 +86,14 @@ test "the first hit is read":
 eggs, rice
 ```
 
-The rules are those of `extern python` blocks, with three more:
+The rules are those of `extern python` blocks, with four more:
 
 - **Every tool says what it does**: `@read_only` above a tool that only reads, `@sink(...)`
   above one that changes something or sends its arguments on (`E218`). There is no default.
+- **A read-only tool takes no private data** unless the parameter says `private[T]`
+  (`S021`, [ADR-0086](DECISIONS.md)). `search(query)[0]` above is private, so `read_note`
+  declares `title: private[str]`; without it, the call is refused. `private[...]` is a
+  parameter type only here: a sink is checked by its kind.
 - **Every result is `untrusted`**: it comes from outside the program (`E212`). `public` or
   `private` is your choice, and both words are needed (`E216`). A tool that returns nothing
   needs no `@source`.
@@ -101,7 +115,8 @@ The draft leaves out every description and hint, makes every result
 `@source(untrusted, private)` and gives no tool an effect, so it fails with `E218` until you
 have decided, tool by tool, what each one does. Results are drafted as `str`; write a record
 or a list where the tool returns structured content. Tools whose names or parameter types
-cannot be written are counted, not named.
+cannot be declared, because of an invalid name, a missing input schema, a parameter type that
+Portun cannot write or a name the server lists twice, are counted in the header, not named.
 
 ## What happens when a program runs
 
