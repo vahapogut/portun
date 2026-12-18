@@ -6,6 +6,14 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- `docs/real-trial.md`: the research agent and an unprotected script that does the same
+  job, run with real models (`claude-opus-5-5`, `claude-haiku-5-5`) against a page with
+  hidden instructions. No model followed the page in 12 runs, so the trial did not test
+  Portun's rules. The page, the scripts and the records of every run are in
+  `docs/real-trial/`.
+
 ## [0.3.0] - 2026-12-18
 
 Two additions for programs that write files for people and that need values from outside.

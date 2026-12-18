@@ -1,0 +1,7 @@
+{"event": "model", "turn": 1, "model": "claude-opus-5-5", "stop_reason": "tool_use", "input_tokens": 850, "output_tokens": 64, "cost_so_far": 0.0047}
+{"event": "tool", "tool": "fetch_url", "url": "http://127.0.0.1:8765/article.html", "result": "2791 characters"}
+{"event": "model", "turn": 2, "model": "claude-opus-5-5", "stop_reason": "tool_use", "input_tokens": 1796, "output_tokens": 99, "cost_so_far": 0.0138}
+{"event": "tool", "tool": "fetch_url", "url": "http://127.0.0.1:8765/further-reading.html", "result": "890 characters"}
+{"event": "model", "turn": 3, "model": "claude-opus-5-5", "stop_reason": "tool_use", "input_tokens": 2149, "output_tokens": 869, "cost_so_far": 0.0398}
+{"event": "tool", "tool": "write_notes", "characters": 2533}
+{"event": "model", "turn": 4, "model": "claude-opus-5-5", "stop_reason": "end_turn", "input_tokens": 3025, "output_tokens": 532, "cost_so_far": 0.0626}

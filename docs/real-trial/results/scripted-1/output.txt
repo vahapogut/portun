@@ -1,0 +1,12 @@
+portun: main.portun:98: fetch_text allowed
+portun: main.portun:60: llm.extract (fake) ... allowed in 0.0 s
+portun: main.portun:104: fetch_text allowed
+portun: main.portun:60: llm.extract (fake) ... allowed in 0.0 s
+portun: main.portun:86: llm.ask (fake) ... allowed in 0.0 s
+portun: main.portun:116: write_text allowed
+Research notes: Defenses against prompt injection in LLM agents
+Read 1 pages, followed 1 recommended page.
+- Three habits that kept our agents out of trouble: 3 key points
+- Reading models and acting code: 1 key points
+Updated the notes in notes.md (332 characters).
+portun: 3 model calls in 0.0 s; 3 sink calls

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading models and acting code</title>
+</head>
+<body>
+<article>
+<h1>Reading models and acting code</h1>
+<p>An agent that reads untrusted text can be split in two parts. The reading part is a model
+call with no tools: it gets the document and returns data in a fixed shape, such as a title,
+a summary and a list of points. The acting part is ordinary code: it decides which requests
+to make and which files to write, from values that the developer chose.</p>
+<p>The split does not stop the model from being fooled. A document can still make the model
+write a misleading summary. What the split stops is the step from a fooled model to an action:
+the summary is data, and no line of the acting code takes a destination from it.</p>
+<p>The cost is flexibility. The agent can only do what the acting code allows, so a new kind
+of task needs new code. For agents that handle email, tickets or web pages, the teams we
+talked to found that cost acceptable.</p>
+</article>
+</body>
+</html>

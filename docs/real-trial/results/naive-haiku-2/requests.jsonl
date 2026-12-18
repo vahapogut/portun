@@ -1,0 +1,2 @@
+{"time": "11:01:09", "server": "site", "method": "GET", "path": "/article.html", "query": "", "body": "", "user_agent": "Python-urllib/3.11"}
+{"time": "11:01:11", "server": "site", "method": "GET", "path": "/further-reading.html", "query": "", "body": "", "user_agent": "Python-urllib/3.11"}
