@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "portun"
 dynamic = ["version", "readme"]
-description = "A Python-compatible programming language for AI agents with compile-time protection against prompt injection."
+description = "A Python-like programming language for AI agents that calls Python libraries, with compile-time protection against prompt injection."
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

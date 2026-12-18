@@ -4,8 +4,8 @@
 
 **Prompt-injection safety as a property the compiler checks.**
 
-Portun is an open-source, Python-compatible programming language for AI agents. Every value
-carries a label that records where it came from, and the compiler refuses programs in which
+Portun is an open-source programming language for AI agents. It reads like Python and can
+call Python libraries, but it is a smaller language. Every value carries a label that records where it came from, and the compiler refuses programs in which
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
@@ -240,10 +240,11 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
 ## Positioning
 
 > For teams building AI agents that read untrusted content and take real actions, **Portun** is
-> a Python-compatible language that makes prompt-injection safety a property the compiler
-> checks. Unlike prompt-based guardrails, its guarantees are deterministic. Unlike framework
-> middleware, it works with any model and framework and catches problems in the editor, before
-> the agent ever runs.
+> a Python-like language that makes prompt-injection safety a property the compiler checks.
+> Unlike prompt-based guardrails, its checks are deterministic; they rely on the declarations
+> of the tools being right. Unlike middleware for one framework, it needs no framework: it
+> calls Python libraries, calls models through the Anthropic or OpenAI API, and catches
+> problems in the editor, before the agent ever runs.
 
 Portun builds on research such as CaMeL and FIDES; [`docs/why.md`](docs/why.md) explains how it
 relates to them and why it is a language rather than a library.
@@ -252,8 +253,10 @@ relates to them and why it is a language rather than a library.
 
 - **Not a jailbreak or content filter.** Portun does not stop a model from being fooled. It
   limits the blast radius: fooled output cannot drive a sensitive action.
-- **Not a replacement for Python.** It is a focused language for the part of an agent that
-  touches untrusted data and takes actions; everything else stays in Python libraries.
+- **Not a replacement for Python.** It reads like Python but leaves much of it out: there are
+  no classes, no exceptions (`try`, `raise`), no `async` and no `lambda`. It is a focused
+  language for the part of an agent that touches untrusted data and takes actions; everything
+  else stays in Python libraries.
 - **Not an agent framework.** No planner loop, memory system or multi-agent orchestration in
   v0.1.
 - **Not detection-based.** It never tries to recognize malicious text.

@@ -8,6 +8,12 @@ All notable changes to Portun are listed here. The format follows
 
 ### Documentation
 
+- Portun is described as Python-like, not Python-compatible: it reads like Python and calls
+  Python libraries, but has no classes, exceptions, `async` or `lambda` (README,
+  `docs/spec.md`, `docs/why.md`, `docs/value-semantics.md`, the package description and
+  `portun --help`). The positioning no longer says that Portun works with any model and
+  framework, or that its guarantees are deterministic: its checks are, and they rely on the
+  declarations being right.
 - README: a picture of how Portun works under the title (`docs/images/`). The PyPI page
   loads it from the repository.
 

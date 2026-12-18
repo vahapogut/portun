@@ -163,7 +163,7 @@ prompt-injection safety a *compile-time property of the program* that is:
 - enforced again at runtime (defense in depth);
 - independent of any model or agent framework;
 - auditable, with every declassification logged;
-- able to use the whole Python ecosystem through a controlled boundary.
+- able to call Python libraries through a controlled boundary.
 
 That combination is what Portun sets out to provide. What it does not have is as plain: no
 formal proof, no benchmark numbers yet (section 10), and no support for a plan that the model
@@ -203,10 +203,11 @@ writes during the run (section 8).
 ## 7. Positioning
 
 > For teams building AI agents that read untrusted content and take real actions, **Portun** is
-> a Python-compatible language that makes prompt-injection safety a property the compiler
-> checks. Unlike prompt-based guardrails, its guarantees are deterministic. Unlike framework
-> middleware, it works with any model and framework and catches problems in the editor, before
-> the agent ever runs.
+> a Python-like language that makes prompt-injection safety a property the compiler checks.
+> Unlike prompt-based guardrails, its checks are deterministic; they rely on the declarations
+> of the tools being right. Unlike middleware for one framework, it needs no framework: it
+> calls Python libraries, calls models through the Anthropic or OpenAI API, and catches
+> problems in the editor, before the agent ever runs.
 
 ## 8. What Portun is not
 

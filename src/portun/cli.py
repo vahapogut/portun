@@ -517,8 +517,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=LANGUAGE_NAME.lower(),
         description=(
-            f"{LANGUAGE_NAME}: a Python-compatible language for AI agents "
-            "with compile-time protection against prompt injection."
+            f"{LANGUAGE_NAME}: a Python-like language for AI agents that calls Python "
+            "libraries, with compile-time protection against prompt injection."
         ),
     )
     parser.add_argument("-V", "--version", action="version", version=version_string())

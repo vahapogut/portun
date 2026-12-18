@@ -4,9 +4,9 @@ In Portun, lists, dicts, tuples and records are **values**, like numbers and str
 Storing one somewhere (assigning it, passing it to a function, putting it in another list)
 stores a copy. Two variables never share the same list.
 
-This is the main place where Portun behaves differently from Python. Everything else in the
-core language follows Python, and most Python code that does not depend on shared lists
-runs unchanged.
+This is the main place where Portun behaves differently from Python in the code it accepts.
+Portun leaves much of Python out (classes, exceptions, `async`, `lambda`: see
+[E113](errors/E113.md)); code written with what it has otherwise behaves much as in Python.
 
 Every example on this page is run by the test suite (`tests/docs/`), and its output is
 checked.

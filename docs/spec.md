@@ -6,12 +6,16 @@ Every code block on this page is run or checked by the test suite (`tests/docs/`
 
 ## 1. Overview
 
-Portun is a small, Python-compatible language for the part of an AI agent that reads untrusted
-text and takes actions. Every value carries a label (trusted or untrusted, public or private).
+Portun is a small language for the part of an AI agent that reads untrusted text and takes
+actions. It reads like Python and calls Python libraries through declarations, but it leaves
+much of Python out: classes, exceptions, `async`, `lambda` and the other keywords that
+[Names and keywords](#names-and-keywords) lists as reserved are errors. Every value carries a
+label (trusted or untrusted, public or private).
 Effects are declared as `extern python` functions with `@source` and `@sink` decorators, a static
 checker rejects programs in which untrusted data could steer a sensitive action, and the runtime
-enforces the same rules again. Most Python code that does not depend on shared mutable lists
-runs unchanged. [`why.md`](why.md) explains the motivation and
+enforces the same rules again. Code written with what Portun has mostly behaves as it does in
+Python; the main difference is that lists and dicts are copied, never shared
+([value semantics](value-semantics.md)). [`why.md`](why.md) explains the motivation and
 [`threat-model.md`](threat-model.md) the security model.
 
 ## 2. Lexical structure

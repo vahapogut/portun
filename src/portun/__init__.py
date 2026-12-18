@@ -1,4 +1,4 @@
-"""Portun: a Python-compatible programming language for AI agents.
+"""Portun: a Python-like programming language for AI agents that calls Python libraries.
 
 Every Portun value carries a label that records where it came from (trusted/untrusted,
 public/private). A static checker rejects programs in which untrusted data could control a
