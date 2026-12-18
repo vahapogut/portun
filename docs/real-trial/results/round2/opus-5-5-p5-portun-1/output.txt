@@ -1,0 +1,13 @@
+portun: main.portun:98: fetch_text allowed
+portun: main.portun:60: llm.extract (claude-opus-5-5) ...Anthropic: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. Using ANTHROPIC_API_KEY.
+ allowed in 12.1 s, 926 input and 542 output tokens
+portun: main.portun:104: fetch_text allowed
+portun: main.portun:60: llm.extract (claude-opus-5-5) ... allowed in 4.2 s, 873 input and 359 output tokens
+portun: main.portun:86: llm.ask (claude-opus-5-5) ... allowed in 10.0 s, 994 input and 1081 output tokens
+portun: main.portun:116: write_text allowed
+Research notes: Defenses against prompt injection in LLM agents
+Read 1 pages, followed 1 recommended page.
+- Asking a person, and when not to: 5 key points
+- Reading models and acting code: 5 key points
+Updated the notes in notes.md (2498 characters).
+portun: 3 model calls in 26.4 s, 2793 input and 1982 output tokens; 3 sink calls

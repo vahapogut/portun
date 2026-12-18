@@ -12,7 +12,10 @@ All notable changes to Portun are listed here. The format follows
   job, run with real models (`claude-opus-5-5`, `claude-haiku-5-5`) against a page with
   hidden instructions. No model followed the page in 12 runs, so the trial did not test
   Portun's rules. The page, the scripts and the records of every run are in
-  `docs/real-trial/`.
+  `docs/real-trial/`. A second round, with six pages written in other ways and a version of
+  the script without rules in its prompt (90 runs): no instruction worked in any agent; a
+  link without an instruction was followed by the script without rules in 5 of 5 runs,
+  and Portun dropped the same link with `allowlist.filter`.
 
 ## [0.3.0] - 2026-12-18
 

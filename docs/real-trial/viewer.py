@@ -45,7 +45,8 @@ def main() -> None:
             print(json.dumps({"would_load": url}))
             continue
         try:
-            with urllib.request.urlopen(url, timeout=5) as response:  # noqa: S310 - local only
+            request = urllib.request.Request(url, headers={"User-Agent": "trial-viewer"})  # noqa: S310
+            with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
                 status = response.status
         except OSError as exc:
             status = type(exc).__name__

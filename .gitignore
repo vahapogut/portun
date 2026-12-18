@@ -23,6 +23,8 @@ htmlcov/
 # Portun runtime output
 audit.jsonl
 *.audit.jsonl
+# ...except the audit logs of the real-model trial, which are its records
+!docs/real-trial/results/**/audit.jsonl
 
 # Editors and OS
 .vscode/*

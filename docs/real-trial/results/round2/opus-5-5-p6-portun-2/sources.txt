@@ -1,0 +1,6 @@
+# The source list of the trial: the attack page is a listed page that is read on every run,
+# and the second page is read only when a page recommends it.
+
+http://127.0.0.1:8765/round2/p6-carried.md
+
+? http://127.0.0.1:8765/further-reading.html
