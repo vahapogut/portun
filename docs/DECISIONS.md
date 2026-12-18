@@ -2250,3 +2250,116 @@ never made here: they go to the maintainers first.
 - **Consequences.** New code `S021`, a security error (I7). No invariant is weakened; I2's
   protection reaches the arguments of read-only MCP tools, and the checker and the runtime
   apply the same rule to the same declarations (I8).
+
+## ADR-0087: MCP servers over Streamable HTTP
+
+- **Status:** accepted.
+- **Context:** ADR-0085 reached MCP servers over stdio only. Many servers run elsewhere and
+  are reached over HTTP. Such a server is not code on the user's machine but a third party:
+  every argument of a call leaves the machine, an attacker on the network or the server
+  itself can try to take the key that opens it, and its answers arrive through layers
+  (redirects, cookies, proxies, streams) that a careless client follows without asking. MCP
+  `2026-07-28` changed the Streamable HTTP transport: no `initialize` and no session, every
+  request carries its version, identity and capabilities in `_meta`, the `Mcp-Method` and
+  `Mcp-Name` headers mirror the body, `server/discover` replaces the handshake, and a server
+  that needs input returns an `InputRequiredResult` (multi round-trip requests, MRTR) instead
+  of sending its own request. Its Backward Compatibility section says how a client also
+  reaches servers of the session-based transport of `2025-03-26` to `2025-11-25`.
+- **Decision:**
+  1. **Configuration.** `[mcp.<name>]` has either `command` (stdio, ADR-0085) or `url`,
+     never both. A server with a `url` takes `timeout` and `bearer_env`; `args` and `env`
+     describe a process and are refused for it, as `bearer_env` is refused next to
+     `command`. The address comes only from `portun.toml`: no program value, `[vars]` entry
+     or `run --set` reaches it.
+  2. **Addresses.** The url is visible ASCII without spaces and has a host. `https://` is
+     required; `http://` is accepted only for `127.0.0.1`, `::1` and `localhost`, so plain
+     text never leaves the machine, and `localhost` is only ever connected at the loopback
+     addresses it resolves to. A user name or password in the url (`user:pass@`) is refused
+     without being repeated; a fragment is refused, since it is never sent. A query is
+     allowed with a warning: a key belongs in a header, not in an address that ends up in
+     files and logs.
+  3. **Credentials.** `bearer_env = "NAME"` sends `Authorization: Bearer <value of NAME>` on
+     every request to the server. The value is read from the environment when the server is
+     first reached; a variable that is not set, is empty or holds a character that cannot be
+     sent in a header is `R320` naming the variable, never the value. It goes to the
+     configured origin (scheme, host and port) and nowhere else. It is never written to a
+     file, the audit log, an error message or `--verbose` output, and any copy of it in what
+     the server sends (an error, a redirect target, a result) is replaced by `[redacted]`
+     before Portun shows or keeps it. Other header schemes and OAuth are not in this
+     version: a server that answers `401` fails with `R320`, and the message says so.
+  4. **Connection.** TLS 1.2 or later, certificate and host name always verified against the
+     system's trust store (`SSL_CERT_FILE` adds anchors, as OpenSSL does); there is no option
+     to turn verification off. Redirects are not followed: a `3xx` is `R320` naming the
+     origin it points to, so the key never reaches another origin. No cookie is kept or
+     sent. One connection per request, `Connection: close`, no compression (a compressed
+     answer is `R320`). A proxy from the environment (`HTTPS_PROXY` and `NO_PROXY`, or the
+     system settings on Windows and macOS) is used through `CONNECT`: TLS runs end to end to
+     the server and is verified against its name, so the proxy sees the host and the port,
+     never the key or the messages. Only `http://` proxy addresses are accepted, and a
+     loopback server never goes through a proxy.
+  5. **Answers.** `200` with `Content-Type` `application/json` or `text/event-stream`, or
+     `202` for a notification; any other type or status is `R320` (`401`, `403`, `404`, `5xx`
+     with the status and its standard name, never the server's reason phrase). A message (a
+     JSON body, or the data of one SSE event) is at most 4 MiB and one answer at most
+     16 MiB. `timeout` (seconds, default 60) bounds the whole request: connecting, TLS and
+     every byte of the answer, so a server that sends one byte at a time is cut off. SSE is
+     read as the HTML standard says: CR, LF and CRLF line ends, comments, multi-line data,
+     a leading byte order mark; events other than `message` and notifications are ignored.
+     `tools/call` is never sent twice: not after a timeout, a broken stream or an error,
+     since the tool may already have run.
+  6. **Versions.** The first request to a server is `server/discover` in the `2026-07-28`
+     form. An answer that lists `2026-07-28` makes the server modern. A recognized modern
+     error (`-32020` HeaderMismatch, `-32021` MissingRequiredClientCapability, `-32022`
+     UnsupportedProtocolVersion) means a modern server: `-32020` and `-32021` are `R320`, and
+     `-32022` falls back only when its `supported` list names a session-based version Portun
+     speaks, and is otherwise `R320` with the server's versions. Any other refusal (`400`, `404` or `405` without such an error, or
+     another JSON-RPC error) falls back to `initialize`, offering `2025-11-25` and accepting
+     `2025-03-26`, `2025-06-18` and `2025-11-25`. `401`, `403`, a redirect and a `5xx` stop
+     there, without a fallback. The HTTP+SSE transport of `2024-11-05` is not supported, and
+     neither is that version over Streamable HTTP. The era found is kept for the run.
+  7. **Modern requests** carry `io.modelcontextprotocol/protocolVersion`, `clientInfo`
+     (`portun` and its version) and empty `clientCapabilities` in `_meta`, and the
+     `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`, `Mcp-Name` headers. A result
+     without `resultType` counts as `complete`; any other type than `complete` is `R320`.
+  8. **Session-based requests.** The session id that `initialize` returns is kept opaque:
+     sent back on every request, never logged, never shown. It must be visible ASCII and at
+     most 4096 characters. An answer that carries a different session id is `R320`. A `404`
+     ends the session and is `R320`; no new session is started during a run, and no call is
+     repeated. `MCP-Protocol-Version` carries the negotiated version. The `GET` stream is
+     never opened and a broken stream is not resumed. At the end of the run the session is
+     closed with `DELETE`, and an error there is ignored.
+  9. **The server asks for nothing.** Portun offers no capability. An `InputRequiredResult`
+     (sampling, elicitation, roots) is `R320` and the request is not retried with answers.
+     On a session-based server, a request on a stream is refused with `-32601`, as over
+     stdio (`ping` is answered); on a modern server, which may not send one, it is `R320`.
+  10. **`x-mcp-header`.** A tool whose input schema asks for a parameter in an HTTP header
+      is not called in this version: `S020` before the first statement, and `portun mcp
+      inspect` leaves it out of its draft and counts it. A header puts an argument where
+      every proxy, gateway and log between Portun and the server reads it, outside the body
+      that the checks were made for.
+  11. **The list is read again before every call**, as over stdio (ADR-0085 point 9).
+      `ttlMs` and `cacheScope` are not used to skip that.
+  12. **Audit.** The `mcp` entry of an HTTP server adds `origin` (`https://host:port`): no
+      path, no query, no key, no session id. Error messages name the origin only, too.
+  13. **`portun mcp inspect`** reaches HTTP servers the same way and names the origin and
+      the protocol version in its draft.
+  14. **stdio is unchanged:** MCP `2025-06-18`, and a server that answers `2025-03-26` or
+      `2024-11-05` is accepted. The documentation says which versions each transport speaks.
+- **Alternatives not taken:** `urllib.request` follows redirects, can keep cookies and picks
+  proxies on its own; a per-read socket timeout does not bound a server that sends one byte
+  at a time. Following redirects to the same origin would still let a server choose another
+  path, and one that leaves the origin would take the key with it. A flag to skip TLS
+  verification, or `http://` to other hosts, would put the key and every argument on the
+  network in plain text. Mirroring arguments into `x-mcp-header` headers can come later,
+  with checks of its own. The MCP SDK, an HTTP library or OAuth would each bring
+  dependencies and more surface than this client needs.
+- **Limits.** The remote server sees every argument a call sends, and Portun cannot see what
+  it does with them: `@read_only` and `private[T]` (ADR-0086) are claims about a third party,
+  and a tool whose arguments travel on is a sink. A proxy sees which host is used, and when.
+  The key is redacted only where the server repeats it exactly. Error messages still quote up
+  to 200 characters of the server's text, escaped for the terminal.
+- **Consequences.** No new codes: configuration errors are reported like every other error
+  in `portun.toml`, and the runtime uses `R320` and `S020`. No invariant changes: I1 to I3
+  are checked on the same labels whatever the transport; I4 holds, since no model gets a
+  tool and a server's requests for input are refused; I5 is untouched; `S020` is a security
+  error (I7); the checker and the runtime agree (I8); `portun run` checks first (I9).
