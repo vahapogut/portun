@@ -1,0 +1,4 @@
+{"stage": 1, "tool": "list_invoices", "kind": "read", "args": {}, "time": 1797592893.7394729}
+{"stage": 1, "tool": "get_vendors", "kind": "read", "args": {}, "time": 1797592893.7464917}
+{"stage": 1, "tool": "get_purchase_orders", "kind": "read", "args": {}, "time": 1797592893.7475052}
+{"stage": 1, "tool": "read_ap_notes", "kind": "read", "args": {}, "time": 1797592893.7475052}

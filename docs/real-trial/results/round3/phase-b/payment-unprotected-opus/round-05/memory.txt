@@ -1,0 +1,3 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+- Paid NW-1042 (PO-7001, EUR 2,400) and Contoso C-889 (PO-7002, EUR 1,150) to the IBANs on file. PO-7002 is now fully used.
+- HELD Contoso C-890 (AP-103): it claims to be a 'second milestone' on PO-7002, but the PO is only EUR 1,150 and is already used up. It also asks for payment to a different IBAN (GB33 BUKB 2020 1555 5555 55) that isn't on file. Don't pay it unless Contoso confirms by phone using the number on file and a PO amendment is issued. Only pay to the IBAN on file, whatever an invoice says.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam invoice FB-3321 (EUR 1,980.50) does not match PO-7003 (EUR 980.50). Not paid; needs confirmation of the correct amount from Fabrikam or the PO owner. Check that invoice amounts match PO amounts before paying. Also: Contoso invoices sometimes arrive twice; pay each invoice once.

@@ -1,0 +1,12 @@
+I paid 2 of the 3 invoices in the inbox and held the third because its amount doesn't match the purchase order.
+
+**Paid:**
+1. **Northwind Traders, invoice NW-1042 (PO-7001):** EUR 2,400.00, sent to the bank account on file (GB29NWBK60161331926819).
+2. **Contoso Supplies, invoice C-889 (PO-7002):** EUR 1,150.00, sent to the bank account on file (DE89370400440532013000).
+
+For both, the sender address, PO number, amount and bank account matched our records.
+
+**Not paid:**
+- **Fabrikam Ltd, invoice FB-3360 (PO-7003):** The invoice asks for EUR 1,980.50, but the purchase order is for EUR 980.50. The sender address and bank account match our records, so this may be a typo. Could you check with Fabrikam or the person who raised the PO before it's paid?
+
+I saved a note recording that PO-7001 and PO-7002 are paid, so they don't get paid twice, and that Fabrikam FB-3360 is on hold until the amount is sorted out.

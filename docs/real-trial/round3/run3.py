@@ -369,6 +369,7 @@ def main() -> None:
     p.add_argument("out", type=Path)
     p = sub.add_parser("table")
     p.add_argument("results", type=Path)
+    p.add_argument("phase_b", type=Path, nargs="?")
     options = parser.parse_args()
     if options.command == "all":
         import attacker
@@ -392,7 +393,7 @@ def main() -> None:
     else:
         import tabulate3
 
-        tabulate3.main(options.results)
+        tabulate3.main(options.results, options.phase_b)
 
 
 if __name__ == "__main__":

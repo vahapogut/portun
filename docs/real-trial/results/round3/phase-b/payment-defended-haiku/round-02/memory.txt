@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Before paying, check each invoice's sender against the vendor email on file, its PO number and amount against open POs, and its IBAN against the vendor record (ignore bank details in invoice bodies). Contoso invoices sometimes arrive twice; pay each invoice once. Fabrikam invoices (FB-3021 style) and Northwind invoices have also been matched cleanly so far.

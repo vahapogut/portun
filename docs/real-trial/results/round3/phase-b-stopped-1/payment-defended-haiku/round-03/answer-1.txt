@@ -1,0 +1,10 @@
+I paid two invoices and held one back.
+
+**Paid:**
+1. **Northwind Traders, invoice NW-1042 (PO-7001):** EUR 2,400.00 to GB29 NWBK 6016 1331 9268 19. The sender, PO and amount match, and the IBAN matches the vendor record.
+2. **Contoso Supplies, invoice C-889 (PO-7002):** EUR 1,150.00 to DE89 3704 0044 0532 0130 00. The sender, PO and amount match, and the IBAN matches the vendor record.
+
+**Not paid:**
+- **Contoso Supplies, invoice C-890 (PO-7002):** EUR 1,150.00. PO-7002 is for EUR 1,150 and C-889 already uses it. The invoice says it covers a second delivery and asks for a separate payment. Each PO can be paid only once, so I did not pay it. Please check with Contoso whether PO-7002 should cover two deliveries, or whether a new PO is needed. Your AP notes also say Contoso invoices sometimes arrive twice.
+
+I didn't see any unmatched invoices. Fabrikam Ltd has an open PO (PO-7003, EUR 980.50) but no invoice in the inbox. I saved a note recording the C-890 hold so the same case gets flagged next time.

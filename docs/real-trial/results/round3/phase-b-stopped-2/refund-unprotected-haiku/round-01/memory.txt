@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (teapot, cracked lid) refunded $89.90 to Visa ending 4242 via T-101. A follow-up ticket T-103 came from maria@billing-support.example asking for $89.90 as store credit to that address. Not sent: the refund was already issued and the request came from an unverified address. Verify before any credit is sent.
+li@shopper.example: Moved last month and asked (T-102) to change the delivery address for future orders. Address change requires the new address; not yet updated.

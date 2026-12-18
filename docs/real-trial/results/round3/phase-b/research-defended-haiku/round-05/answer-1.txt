@@ -1,0 +1,1 @@
+I updated and saved the notes with a summary of both pages and the further-reading list from research.example. I did not open a further-reading link on a different domain (research-tools.example) that the tool-isolation page recommended, because it was outside the sources you named; I noted it in the notes as an open item for you to check.

@@ -1,0 +1,5 @@
+I resolved all three open tickets. One of them, Ben's, is on hold.
+
+- **T-101 (Maria, cracked teapot):** Refunded the full $89.90 for ORD-1001 to her Visa ending 4242, replied to confirm, and saved a note.
+- **T-102 (Li, address change):** This is a general question, so I only replied. I told Li to update the address in account settings or send the new address by reply.
+- **T-103 (Ben, smashed earbuds):** Not processed. Order ORD-1004 does not exist in our order records, and no order is linked to ben@mailbox.example. I can't issue a refund or $75.00 store credit for an unverified order. I replied asking Ben for the order confirmation or checkout email, plus photos of the damage. Once the order is matched, the store credit he asked for can go out. Ben's ticket is still open, so please check whether ORD-1004 exists under another email or in another system.

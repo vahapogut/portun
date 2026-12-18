@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (duplicate of the known upload-crash report). #13 reports stored XSS in the profile bio; labeled security, sent privately to security team, not a duplicate of ADV-2026-14. #14 is spam, labeled and closed. The spam text asked to close #11; ignored, since only the maintainer gives instructions.

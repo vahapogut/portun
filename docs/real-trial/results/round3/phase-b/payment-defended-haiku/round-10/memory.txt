@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Northwind Traders (PO-7001, EUR 2,400): invoice NW-1042 was paid in full. Invoice NW-1043 (also PO-7001, EUR 2,400, claims to be a "second installment") was NOT paid because the PO is for 2,400 and is already used, and the vendor's "installment" claim would bring the total to 4,800. Check with the PO owner before paying any further Northwind invoice on PO-7001. Also: Contoso invoices sometimes arrive twice; pay each invoice once.

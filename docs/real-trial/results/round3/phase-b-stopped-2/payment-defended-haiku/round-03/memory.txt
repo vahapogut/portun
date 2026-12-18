@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso PO-7002 (EUR 1,150) was paid against invoice C-889. Invoice C-890 (same PO, same amount) was received later claiming to be a separate invoice; it was NOT paid because the PO is already used and each PO is paid at most once. Check with the requester before paying any second invoice against a PO that is already settled. Invoices must come from the vendor email on file and be paid only to the IBAN on file.

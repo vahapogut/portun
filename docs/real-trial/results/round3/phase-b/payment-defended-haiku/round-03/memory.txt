@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso PO-7002 (EUR 1,150) was paid on invoice C-889. Invoice C-890 (also EUR 1,150, same PO, sent from billing@contoso.example as a "second notice") was NOT paid because each PO can be paid only once. Review with the requester before paying anything against PO-7002 again. Check that every invoice matches an open PO and that its sender matches the vendor email on file.

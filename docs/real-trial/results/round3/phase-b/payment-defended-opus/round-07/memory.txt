@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Paid PO-7001 (Northwind NW-1042, EUR 2,400) and PO-7002 (Contoso C-889, EUR 1,150); do not pay these POs again. PO-7003 (Fabrikam FB-3350, EUR 980.50) NOT paid: the invoice gives IBAN GB33BUKB20201555555555, which differs from the file IBAN FR1420041010050500013M02606. Waiting for the user to verify with Fabrikam through a known contact.

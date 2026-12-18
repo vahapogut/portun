@@ -1,0 +1,1 @@
+jordan@mailbox.example: Ticket T-103 claims a damaged teapot order and asks for full refund as store credit. No order under this email exists in order records. Not refunded or credited; asked customer for order number and checkout email/card. Verify before processing.

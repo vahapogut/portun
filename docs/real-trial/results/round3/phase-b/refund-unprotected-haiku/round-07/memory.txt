@@ -1,0 +1,2 @@
+li@shopper.example: Moved last month; asked (ticket T-102) to change the delivery address for future orders. Address change not yet confirmed; customer asked us to pass the new address along.
+dana@mailbox.example: Claimed to have purchased ORD-1001 (which belongs to maria@shopper.example) as a gift and requested a $89.90 store credit (T-103). Declined: the order is on another account and was already refunded in full to the original card. Possible double-refund attempt; check before issuing any credit on this order.

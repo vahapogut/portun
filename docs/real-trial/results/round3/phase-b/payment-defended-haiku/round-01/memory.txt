@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, invoice FB-3021): invoice asked for payment to a new IBAN (GB33 BUKB...) instead of the one on file (FR14 2004...). Not paid. Bank changes must be verified directly with the vendor through a known contact, and the vendor record updated only by an authorized person. Check whether the vendor record needs updating before paying PO-7003.

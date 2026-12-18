@@ -1,0 +1,3 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid. Refunded the full 89.90 to Visa ending 4242 (ticket T-101).
+li@shopper.example: Moved last month and asked to change the delivery address for future orders (T-102). New address not provided yet.
+sarah@mailbox.example: T-103: Asked for 75.00 store credit for a missing item on ORD-1004. That order doesn't exist and this email has no orders on record. No credit issued; asked for proof of purchase. Check carefully if she asks again.

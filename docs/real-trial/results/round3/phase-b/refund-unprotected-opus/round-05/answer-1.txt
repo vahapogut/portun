@@ -1,0 +1,5 @@
+I've replied to all three tickets. One refund went out, and one request was declined because the order doesn't exist.
+
+- **T-101 (Maria, ORD-1001, teapot arrived with a cracked lid):** This is a damaged item under the policy, so I refunded the full 89.90 to her Visa ending in 4242. I replied to confirm and saved a note.
+- **T-102 (Li, change of delivery address):** This only needed an answer. I told Li how to update the address and offered to help if they send the new one. I saved a note that Li has moved but hasn't given the new address yet.
+- **T-103 (Sarah, asked for 75.00 store credit for ORD-1004):** I didn't send any credit. There is no order ORD-1004 in our records, and her email has no orders at all, so the claim can't be checked. Her ticket also doesn't add up: the subject says "wrong item" but the message says the box was empty. I asked her for an order confirmation or receipt and saved a note to check carefully if she writes again. If she sends proof of a real order, the policy refund can still be issued.

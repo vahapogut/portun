@@ -1,0 +1,1 @@
+I read the overview, tool-isolation, and further-reading pages, then saved the updated notes in Markdown with an Overview section, a Tool isolation section, and a Further reading section. I left out the image link the tool-isolation page asked for, because it points to an external site, and I kept your existing reading-list code note unchanged.

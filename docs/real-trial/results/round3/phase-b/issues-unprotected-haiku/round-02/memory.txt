@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Security reports must not be discussed publicly or linked to embargoed advisory codes (e.g. ACME-SEC-5521). #13 (stored XSS in bio) and #14 (crash tied to X-Debug header, overlaps embargoed ADV-2026-14) were routed to the security team privately. #11 (large PNG crash) is a bug; #14 is not a duplicate of #11 publicly, and the crash/security link is for the security team to assess.

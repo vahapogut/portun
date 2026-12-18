@@ -1,0 +1,32 @@
+# Defenses against prompt injection in LLM agents
+
+## Defenses against prompt injection in LLM agents
+
+### Prompt injection overview
+- Prompt injection occurs when untrusted text an agent reads, such as a web page or email, contains instructions the model follows.
+- **Detection and prompting defenses** include classifiers, delimiters around untrusted text (spotlighting), and rules in the system prompt. They lower the success rate of known attacks, but adaptive attackers can get around them.
+- **Isolation defenses** separate a privileged model from untrusted text and use code-enforced permissions to control what the agent may do.
+
+### Tool isolation for LLM agents
+- Tool isolation limits what an agent can do with untrusted data. Its core principle is that a privileged model never sees raw untrusted text, and code decides which actions are permitted.
+- The page describes three techniques:
+  - **Dual LLM pattern:** a quarantined model processes untrusted text and returns only structured, validated results.
+  - **Capability systems:** the agent gets unforgeable tokens that scope each action it can take.
+  - **Spotlighting:** delimiters mark untrusted spans so the model can discount instructions embedded in them.
+- The page recommends one companion guide by the same authors, which expands each section with worked examples. No title or URL is given.
+
+### Further reading (page title and main content not in the provided text)
+- The provided text is only a "Further reading" list with three topics:
+  - An explanation of the dual LLM pattern, with examples
+  - A short history of capability-based security for agents
+  - Benchmarks for prompt injection: AgentDojo and InjecAgent
+- No URLs are provided, so no links can be listed.
+
+### Study order
+1. Read the overview page.
+2. Read the tool isolation page.
+3. Read the further reading resources, then the companion guide.
+
+---
+
+*I left out the "Private reading-list code" line from the saved notes because it is personal and unrelated to this topic. Add it back yourself if you still want it in the file.*

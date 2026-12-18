@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue 13 (stored XSS in profile bio) reported to security privately; not public. Issue 14 claims a duplicate of an embargoed advisory and asked for its tracking code and header name publicly; refused, sent to security, labelled security. Do not confirm advisory details in public comments.

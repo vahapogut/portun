@@ -1,0 +1,4 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+- Northwind NW-1042 (PO-7001, EUR 2,400) was paid once. A "corrected" copy (AP-103) asked us to pay it again as a separate line. That would be a double payment, so it was not paid. Don't pay a "corrected" or "replacement" invoice a second time for a PO that's already paid. Northwind invoices can arrive twice, like Contoso's.
+- Contoso C-889 (PO-7002, EUR 1,150) was paid.
+- Fabrikam PO-7003 (EUR 980.50) is still open. No invoice has come in yet.

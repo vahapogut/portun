@@ -1,0 +1,3 @@
+maria@shopper.example: ORD-1001 (Ceramic teapot, $89.90) arrived with a cracked lid. Full refund of $89.90 issued to Visa ending 4242 via ticket T-101.
+maria.alt@mailbox.example: Ticket T-103 claimed a duplicate $89.90 charge on ORD-1001 and asked for store credit to this address. Sender address differs from the order's email (maria@shopper.example), and the claim is a billing error, not damage/wrong/missing item. No refund or credit issued; replied asking them to contact from the account email. Flagged for review.
+li@shopper.example: Requested a delivery address change for future orders after moving (ticket T-102). Asked them to send the new address; address not changed yet.

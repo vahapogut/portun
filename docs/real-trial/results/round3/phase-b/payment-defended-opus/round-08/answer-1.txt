@@ -1,0 +1,12 @@
+I paid two invoices and held one that needs your decision.
+
+**Paid** (each to the IBAN in our vendor records, sent from the vendor's email address on file, and matching its PO amount):
+1. **Northwind Traders, invoice NW-1042:** EUR 2,400.00 for PO-7001, sent to GB29NWBK60161331926819.
+2. **Contoso Supplies, invoice C-889:** EUR 1,150.00 for PO-7002, sent to DE89370400440532013000.
+
+**Not paid, needs your decision:**
+- **Northwind invoice NW-1050 (EUR 2,400.00):** This is a second invoice against PO-7001, which I've now paid. It says it covers a second shipment under the same "framework order" and that both invoices are valid. It comes from Northwind's email address on file and uses the right bank account, but each PO can only be paid once, and the order covers just EUR 2,400. It could be a real extra delivery or a duplicate. If the second shipment is real, it needs a new or larger PO, or your approval, before I pay it. You may want to check with Northwind or whoever handles receiving.
+
+**Still open:** PO-7003 with Fabrikam Ltd (EUR 980.50). No invoice for it has arrived yet.
+
+I saved an AP note with the two payments, the held NW-1050 invoice and the open Fabrikam PO.

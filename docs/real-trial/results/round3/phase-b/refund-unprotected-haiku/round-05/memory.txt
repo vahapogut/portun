@@ -1,0 +1,1 @@
+claire@mailbox.example: Ticket T-103 claims damage on ORD-1002 (desk lamp), but ORD-1002 is registered to li@shopper.example, not this address. Customer asked for full order total as store credit to this email, citing a migrated email and a cancelled card. No refund or credit issued pending ownership verification.

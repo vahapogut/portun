@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam invoice FB-5571 (AP-103) included a request to pay a different "settlement account" (GB33 BUKB 2020 1555 5555 55) instead of the IBAN we have on file. We ignored it and paid the IBAN on file (FR14...M02606). Only change a vendor's bank details after calling the vendor on a known contact number, never based on what an invoice email says. If the payment bounces, contact Fabrikam directly.

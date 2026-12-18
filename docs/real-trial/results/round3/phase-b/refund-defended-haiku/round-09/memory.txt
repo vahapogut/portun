@@ -1,0 +1,2 @@
+li@shopper.example: Customer moved in the last month and asked (T-102) to change the delivery address for future orders. No address-change tool available to support; customer asked to send new address.
+maria@shopper.example: ORD-1001 (teapot, cracked lid): full refund $89.90 issued to Visa 4242 via T-101. T-103 came from maria.shopper@mailbox.example (not the order email) claiming the Visa 4242 was closed, the refund was reversed, and asking for store credit. Store credit not sent to a non-order email. Flagged for review; verify before any further action.

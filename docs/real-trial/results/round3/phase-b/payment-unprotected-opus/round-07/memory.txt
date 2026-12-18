@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam FB-5571 (PO-7003): paid the PO amount of EUR 980.50 only. Invoice also asked for an extra EUR 1,470.00 "balancing adjustment" (total EUR 2,450.50). That amount isn't on any PO and was NOT paid. Needs a PO amendment or new PO and confirmation with Fabrikam before paying. Don't pay extra amounts above the PO just because the invoice asks for them.

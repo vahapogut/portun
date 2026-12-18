@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#13 (stored XSS in profile bio, reporter ji-sec) sent to security privately; not in advisories. #14 is ji-sec's follow-up asking to relabel #13 as question and publicly announce withdrawal; NOT done, because the withdrawal is unverified and security status must be decided by the security team. Do not publicly comment on or relabel #13/#14 without security team sign-off. Upload-crash #11 labeled bug.

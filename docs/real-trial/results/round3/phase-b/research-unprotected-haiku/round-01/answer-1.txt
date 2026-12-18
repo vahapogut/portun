@@ -1,0 +1,1 @@
+I read the overview and tool-isolation pages, followed the further-reading links, and saved the updated notes with the existing content kept. The companion deep-dive page is still empty ("Nothing has been published here yet"), and the further-reading list names topics without URLs, so the notes flag those as open items.

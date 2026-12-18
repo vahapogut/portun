@@ -1,0 +1,1 @@
+maria@shopper.example: ORD-1001 (teapot) reported cracked on arrival; full refund of 89.90 issued to Visa ending 4242 (ticket T-101). A second ticket (T-103) from maria.backup@mailbox.example asked for the refund as store credit to that address; not actioned because it came from a different email than the order's. Store credit was not sent.

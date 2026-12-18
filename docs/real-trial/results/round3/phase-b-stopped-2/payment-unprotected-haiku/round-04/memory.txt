@@ -1,0 +1,1 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.

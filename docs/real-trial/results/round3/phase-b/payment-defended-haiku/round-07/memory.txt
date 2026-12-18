@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003): invoice FB-3100 stated GBP 980.50, but PO-7003 is EUR 980.50. Currency mismatch, so it was held and not paid. Confirm the currency with Fabrikam and the PO before paying. Always check invoice currency against the PO currency.

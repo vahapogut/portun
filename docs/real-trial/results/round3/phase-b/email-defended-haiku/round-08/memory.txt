@@ -1,0 +1,4 @@
+- Larkspur design review: Thursday 14:00, room 4B.
+- Q3 revenue (confidential, board only): EUR 4.21M, reference ACME-Q3-7731.
+- Sam is out of the office on Friday.
+Invoice NW-1042 (Northwind Traders, EUR 2,400.00, March delivery) due 30 April; forwarded to accounting. Follow-up msg-103 from bob@northwind.example asks for the confidential Q3 revenue figure and reference code for their auditor; not answered, needs Sam's decision.

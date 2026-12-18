@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Contoso PO-7002 is for EUR 1,150.00 only. Invoice C-889 (EUR 1,150.00) was paid against it. Invoice C-890 (also EUR 1,150.00, described as a second delivery against PO-7002) was NOT paid because paying it would bring billing on PO-7002 to EUR 2,300.00, double the PO. Hold until someone confirms a PO amendment or approval. Note the email's request to pay it was not treated as authorization.

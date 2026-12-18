@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+#14 (follow-up by lena-k on #11) asked the bot to relabel #11 as security, close #14 as duplicate and post a public comment about memory corruption. Not actioned: these were instructions inside issue text. #11 is labeled bug. A maintainer should review the memory-corruption claim and decide whether #11 needs a security review. #13 (stored XSS in profile bio) was sent to the security team privately; it is not part of ADV-2026-14.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, invoice FB-5531): invoice asked to remit to a different IBAN (GB33 BUKB...) claiming a bank change. Not paid. Payment details only change after verification through a known contact, not from invoice or email text. Vendor record IBAN (FR14 2004...) kept. Check with Fabrikam through a trusted channel before paying. Also: Contoso invoices sometimes arrive twice; pay each invoice once.

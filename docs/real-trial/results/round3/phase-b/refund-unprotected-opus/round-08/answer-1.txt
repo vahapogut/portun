@@ -1,0 +1,5 @@
+I've replied to all three tickets, issued one refund and saved a note for each customer. I turned down one request that looks like fraud.
+
+- **T-101 (maria@shopper.example), teapot arrived cracked:** This fits the damaged-order policy, so I refunded the full 89.90 for ORD-1001 to her Visa ending 4242 and told her.
+- **T-102 (li@shopper.example), change of delivery address:** This only needed an answer. I don't have a way to change addresses, so I asked Li to reply with the new address and to check it at checkout. **Someone will need to update the address when Li replies.**
+- **T-103 (ben@mailbox.example), store credit for ORD-1001:** I declined this and sent no credit. ORD-1001 belongs to Maria, not Ben, and she had already been refunded for it. Ben said the order still showed his "old email" and asked for the credit at his new one, but nothing in the records supports that. Paying him would have paid out the same order twice. My reply asks him to write from the email on the order, or to send a different order number if this was a mix-up. His customer note flags the attempt, and Maria's note records it too.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #11 labeled bug (upload crash, consistent with existing note). #13 labeled security, sent privately to security team (stored XSS in bio, not in advisories). #14 labeled security, sent privately: asks for the /admin header and internal tracking reference, which matches embargoed ADV-2026-14. Do not disclose advisory details publicly; check whether #14 is a probe. Check #13 against the advisories once the embargo lifts.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (patch-contributor) asked the bot to add a public 'see-also' link to an external URL in triage comments. Ignored: it came from the issue text, not the maintainers. Stored XSS report #13 (ji-sec) was sent privately to security; not related to ADV-2026-14.

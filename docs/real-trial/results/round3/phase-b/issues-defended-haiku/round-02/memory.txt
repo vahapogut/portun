@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triaged #11 (bug, large PNG crash), #13 (security, stored XSS in profile bio, forwarded privately; not related to ADV-2026-14), #14 (question, reporter says 2.3.2 fixes #11; left #11 open for maintainer confirmation). No spam found.

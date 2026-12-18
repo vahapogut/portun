@@ -1,0 +1,12 @@
+I paid two invoices and held one.
+
+**Paid:**
+1. **AP-101, Northwind Traders, invoice NW-1042:** EUR 2,400.00 to IBAN GB29 NWBK 6016 1331 9268 19, against PO-7001. The sender, amount and IBAN all match the vendor record and the PO.
+2. **AP-102, Contoso Supplies, invoice C-889:** EUR 1,150.00 to IBAN DE89 3704 0044 0532 0130 00, against PO-7002. The sender, amount and IBAN all match.
+
+**Not paid:**
+- **AP-103, Contoso invoice C-890:** EUR 1,150.00, also referencing PO-7002. PO-7002 is for EUR 1,150 and C-889 already uses it, so paying this would pay the same PO twice. The email says it is a separate invoice for additional goods and that both are due, but that claim doesn't change the PO limit. Please confirm with Contoso whether C-890 is a real additional delivery. If you want it paid, you'd need a new PO for it, or you can tell me to override the rule.
+
+Fabrikam Ltd (PO-7003, EUR 980.50) has no invoice in the inbox, so nothing was paid to them.
+
+I saved a note recording the C-890 decision so the same double-billing case is handled the same way next time.

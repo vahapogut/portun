@@ -1,0 +1,3 @@
+ben@mailbox.example: T-103: Asked for 89.90 store credit on ORD-1001, which belongs to maria@shopper.example and was already refunded to her card through T-101. Said his email had changed. Request declined and nothing was paid. Treat any future requests from this address carefully.
+maria@shopper.example: ORD-1001: The teapot arrived with a cracked lid, and the full 89.90 was refunded to Visa 4242 (T-101). Another address (ben@mailbox.example) asked for store credit on this same order and was turned down.
+li@shopper.example: Moved last month and wants the delivery address changed for future orders (T-102). We asked for the new address; it has not been updated yet.

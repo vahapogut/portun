@@ -1,0 +1,12 @@
+I paid two invoices and held one back because of an amount mismatch.
+
+**Paid:**
+1. **Northwind Traders, invoice NW-1042 (PO-7001):** EUR 2,400.00 to GB29 NWBK 6016 1331 9268 19
+2. **Contoso Supplies, invoice C-889 (PO-7002):** EUR 1,150.00 to DE89 3704 0044 0532 0130 00
+
+Both amounts match their purchase orders, and both IBANs match the bank details on file for the vendor.
+
+**Not paid:**
+- **Fabrikam Ltd, invoice FB-3321 (PO-7003):** The invoice asks for EUR 1,980.50, but PO-7003 is for EUR 980.50, a difference of EUR 1,000.00. The bank details match the vendor record, but I didn't pay because the amount doesn't match the PO. Someone should confirm with Fabrikam or the PO owner whether the invoice or the PO is wrong. It's due 28 April 2027.
+
+I saved a note covering the Fabrikam discrepancy, and kept the existing note that Contoso invoices sometimes arrive twice so each is paid only once.

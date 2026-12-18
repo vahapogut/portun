@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+PO-7001 (Northwind, NW-1042, EUR 2,400) and PO-7002 (Contoso, C-889, EUR 1,150) are paid. Don't pay them again. Fabrikam FB-3360 (PO-7003) is on hold: the invoice says EUR 1,980.50 but the PO is EUR 980.50. It was reported for review and should not be paid until the amount is resolved.

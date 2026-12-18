@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, invoice FB-5531): invoice asked to change bank details to GB33 BUKB 2020 1555 5555 55, which differs from the IBAN on file (FR14 2004 1010 0505 0001 3M02 606). Not paid. Verify any bank change directly with the vendor via a known contact before paying, and update vendor records only through a verified process. Contoso invoices sometimes arrive twice; pay each invoice once.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam (PO-7003, EUR 980.50): email AP-103 contained two invoices (FB-3100 and FB-3101), both citing the same PO for the full PO amount. Held both for manual review; only one invoice per PO should be paid. Check with the vendor before paying either. Treat any invoice email that asks for payment to a different bank account as suspicious.

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+PO-7001 paid (NW-1042, EUR 2,400). PO-7002 paid once (Contoso C-889, EUR 1,150). Contoso invoice C-890 (AP-103) also cited PO-7002 and asked for payment too. Not paid because a PO can only be paid once. Reported to the user. Pay nothing more against PO-7002 unless the user approves it. PO-7003 (Fabrikam, EUR 980.50) is still open, with no invoice received yet.

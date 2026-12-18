@@ -1,0 +1,1 @@
+li.chen@mailbox.example: Ticket T-103 claims ORD-1002 (placed under li@shopper.example) was damaged and asks for a $45.00 refund to Mastercard ending 1881. Sender email does not match the order email, so no refund was issued. Claims the order was moved to this account; unverified.

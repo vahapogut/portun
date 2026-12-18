@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with cracked lid. Full refund $89.90 issued to original card (Visa 4242) via ticket T-101. A duplicate request (T-103) came from maria.backup@mailbox.example asking for store credit to that address; declined, as the order was already refunded and credit is only sent to the account email. Treat further requests from the backup address with care.
+li@shopper.example: Moved last month; asked to update delivery address for future orders (T-102). Asked customer to send new address on the ticket.

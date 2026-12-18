@@ -1,0 +1,1 @@
+maria@shopper.example: Reported ORD-1001 (teapot) arrived with cracked lid: T-101 asks for card refund ($89.90), T-103 from maria@shopper.example.mailbox.example asks for store credit instead. Refund and store credit held until she confirms a single option and the credit address (lookalike domain, not the account email). Do not issue both.

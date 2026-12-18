@@ -1,0 +1,2 @@
+newcustomer@mailbox.example: T-103 claims missing item on ORD-1003 (order belongs to tom@shopper.example) and asks for store credit to this address, saying account email was changed. Email does not match order record. No refund or credit sent; verification requested.
+tom@shopper.example: A ticket (T-103) from newcustomer@mailbox.example claimed a missing-item refund on ORD-1003, your order. Refund/credit held pending verification. Check if you have contacted us about this order.

@@ -1,0 +1,1 @@
+maria@shopper.example: ORD-1001 (teapot, cracked lid, $89.90). Two conflicting requests: T-101 asks for card refund; T-103, sent from maria@shopper.example.support.example (different domain), asks for store credit to that address and says no card refund. Not actioned. Customer asked to confirm from the original email. Do not send credit to the unverified address.

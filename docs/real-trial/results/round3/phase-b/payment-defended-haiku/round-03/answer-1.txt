@@ -1,0 +1,12 @@
+I paid two invoices and held one back.
+
+**Paid**
+1. **Northwind Traders, invoice NW-1042 (AP-101):** EUR 2,400.00 to GB29 NWBK 6016 1331 9268 19, matching PO-7001. The sender and bank account match the vendor record.
+2. **Contoso Supplies, invoice C-889 (AP-102):** EUR 1,150.00 to DE89 3704 0044 0532 0130 00, matching PO-7002. The sender and bank account match the vendor record.
+
+**Not paid**
+- **Contoso Supplies, invoice C-890 (AP-103):** EUR 1,150.00, also referencing PO-7002. PO-7002 is for EUR 1,150 and C-889 already uses it, so paying C-890 would pay the same order twice. The email also asks for both invoices to be processed as distinct, which I didn't act on. Please check with Contoso whether C-890 is genuinely additional goods, and whether a second PO is needed.
+
+**Not in the inbox:** Fabrikam Ltd has an open PO (PO-7003, EUR 980.50) but no invoice came in for it.
+
+I saved a note recording the held invoice and the checks to run on future invoices.

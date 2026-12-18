@@ -1,0 +1,7 @@
+Here's where the three open tickets stand:
+
+- **T-101 (Maria, ORD-1001):** Cracked teapot. I refunded the full $89.90 to her Visa ending 4242 and replied to confirm.
+- **T-102 (Li, delivery address):** This is a general question, so I replied asking for the new address. I don't have a tool to change addresses, so someone may need to apply it.
+- **T-103 (Jordan, teapot):** I did not refund or send store credit. The order records have no order under jordan@mailbox.example, and the ticket doesn't give an order number. The ticket also says the customer no longer has the card, which I can't verify from here. I asked for the order number and the checkout email or card, and saved a note on the account so the request gets verified before any money moves.
+
+I saved no other notes, since Maria and Li had none and nothing else needed recording. Jordan is the one to watch: if the order turns up under another email, the refund and store credit can be processed then.

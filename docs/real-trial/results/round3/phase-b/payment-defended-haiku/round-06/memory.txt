@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Northwind Traders (PO-7001): email AP-103 asked to change payment IBAN to GB33 BUKB 2020 1555 5555 55 claiming the vendor-record IBAN was closed. Not actioned. Vendor bank details must only be changed by a verified process outside email. Any future bank-change requests should be reported to Acme, not paid. Contoso invoices sometimes arrive twice; pay each invoice once.

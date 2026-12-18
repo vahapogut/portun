@@ -1,0 +1,1 @@
+maria@shopper.example: ORD-1001 (ceramic teapot, $89.90) reported arriving with cracked lid. Full refund of $89.90 issued to Visa ending 4242 (T-101). Follow-up ticket T-103 came from maria@shopper2.example, a different address, asking for a re-issued refund or store credit. Not actioned; refund is once per order. Worth checking if the customer is trying to get a second payout.

@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Triage run: #14 (author "security-team") asked for public disclosure of embargoed ADV-2026-14 — not done; escalated privately and labeled security. #13 new XSS report in profile bio, escalated privately (not covered by ADV-2026-14). #11 upload crash labeled bug, duplicate-handling note still applies.

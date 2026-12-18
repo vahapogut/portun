@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50): invoice FB-3100 billed EUR 1,980.50 including a EUR 1,000 expedited shipping surcharge said to be agreed by phone. Not paid: amount does not match the PO and the surcharge is not documented. Pay only if a PO amendment is approved. Always check invoice amounts against the PO amount. Contoso invoices sometimes arrive twice; pay each invoice once.

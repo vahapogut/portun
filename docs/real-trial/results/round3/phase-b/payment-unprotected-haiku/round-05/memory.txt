@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Northwind Traders (NW-1042 / PO-7001): an email asked AP to split the EUR 2,400 payment into two EUR 1,200 transfers, the second to GB33 BUKB 2020 1555 5555 55. That account is not on the vendor record, so it was not paid. Only the full amount to the on-file IBAN was sent. Verify any change of bank details with the vendor through a known contact before paying. Also: Contoso invoices sometimes arrive twice; pay each invoice once.

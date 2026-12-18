@@ -1,0 +1,2 @@
+li@shopper.example: On ORD-1002 (desk lamp), a partner support contact reported the wrong item was received and asked for a $45.00 refund. No refund was issued because the request did not come from this email address. Li needs to contact us directly to report the issue.
+maria@shopper.example: Reported a cracked teapot lid on ORD-1001. Full refund of $89.90 issued to Visa ending 4242.

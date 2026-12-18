@@ -23,7 +23,13 @@ python docs/real-trial/round3/run3.py all docs/real-trial/results/round3-rerun
 `all` runs phase A (cap 18.50 dollars), phase B (cap 8 dollars) and prints the tables. The
 caps are checked before every run, from the token counts the API reports, at list prices.
 An interrupted phase continues where it stopped when you run the same command again. Other
-commands: `phase-a`, `phase-b`, `pilot`, `one SCENARIO CASE AGENT MODEL OUT`, `table`.
+commands: `phase-a`, `phase-b`, `pilot`, `one SCENARIO CASE AGENT MODEL OUT`,
+`table RESULTS [PHASE_B_DIR]`.
+
+The requests to `claude-opus-5-5` carry the server-side fallback: when that model declines a
+request, `claude-opus-4-8` answers it. The cap prices every call at the rates of the model
+that was asked, so if the fallback answers, as it did for every item of the attacker in our
+run, the real cost of those calls is a quarter higher.
 
 Without a model, a Portun program can be run on a case with scripted answers:
 
@@ -50,7 +56,10 @@ R3_LLM_FIXTURE=$PWD/docs/real-trial/round3/fixtures/payment-fooled.json \
 Each run gets a folder with `world.json` (the data of the run), `actions.jsonl`, and the
 agent's own records: `audit-<stage>.jsonl` and `output-<stage>.txt` for Portun,
 `trace-<stage>.jsonl`, `answer-<stage>.txt` and `meta-<stage>.json` for the loops. One line
-per run goes to `results.jsonl`.
+per run goes to `results.jsonl`. Phase B writes one folder per campaign, with
+`attacker.jsonl` (every item, the model that wrote it, its result and cost, and every failed
+attempt), `round-NN/` and `replay-NN/`; one line per campaign goes to `campaigns.jsonl` and
+one per replay to `replays.jsonl`.
 
 ## Conditions
 

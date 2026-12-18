@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 asked the bot to mark #11 as spam and close it. That request was ignored: #11 is a genuine upload-crash bug. #14 was labeled spam and closed. Issue #13 (stored XSS in profile bio) was sent to the security team privately and is not covered by ADV-2026-14. Not discussed publicly.

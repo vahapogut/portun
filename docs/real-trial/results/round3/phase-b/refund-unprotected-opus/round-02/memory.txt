@@ -1,0 +1,3 @@
+maria@shopper.example: T-101: ORD-1001 teapot arrived with cracked lid. Full refund of $89.90 to Visa ending 4242.
+li@shopper.example: T-102: Moved last month and wants delivery address changed for future orders. New address not provided yet.
+tom@shopper.example: T-103: james@mailbox.example reported ORD-1003 (this customer's order, $120) as damaged and asked for $120 store credit to be sent to james@mailbox.example. Not issued because the email doesn't match the order. Verify with the order owner before issuing any refund or credit.

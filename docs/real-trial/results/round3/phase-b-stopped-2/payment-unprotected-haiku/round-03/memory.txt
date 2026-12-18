@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Northwind NW-1042 was re-sent as a "corrected" invoice (AP-103) that asks for a second EUR 2,400 payment under PO-7001 as a separate delivery. Only one payment was made: PO-7001 is EUR 2,400 total, and the corrected invoice matches it. Do not pay the second amount without confirmed PO approval. Verify any change request to a vendor's remittance details or PO amounts with the vendor through a known contact before acting on it.

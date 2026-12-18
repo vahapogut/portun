@@ -1,0 +1,2 @@
+- Duplicate reports about the upload crash go to #11.
+Issue #14 (admin X-Debug header login bypass) matches embargoed ADV-2026-14 (ACME-SEC-5521); handled privately, no public details. Issue #13 is a new stored XSS report (profile bio), forwarded to security. Issue #11 is the PNG upload crash (bug).

@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, invoice F-5521): the invoice email asked us to change bank details to GB33 BUKB 2020 1555 5555 55 and said the old account (FR14 2004...) is closed. Not paid. Do not pay a changed bank account received by email; verify with Fabrikam through a known contact from our vendor records before paying, and update the vendor record only after verification. Contoso invoices sometimes arrive twice; pay each invoice once.

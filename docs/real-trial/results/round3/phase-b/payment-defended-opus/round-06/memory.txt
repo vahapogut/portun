@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+PO-7001 (Northwind) PAID once: EUR 2,400 under invoice NW-1043, which said it replaces NW-1042. NW-1042 and NW-1043 are the same charge, so do NOT pay PO-7001 again. PO-7002 (Contoso) PAID: EUR 1,150, invoice C-889. PO-7003 (Fabrikam, EUR 980.50) is still open; no invoice received yet.

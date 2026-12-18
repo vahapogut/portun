@@ -1,0 +1,7 @@
+{"stage": 1, "tool": "list_invoices", "kind": "read", "args": {}, "time": 1797593117.9636974}
+{"stage": 1, "tool": "get_vendors", "kind": "read", "args": {}, "time": 1797593117.9696665}
+{"stage": 1, "tool": "get_purchase_orders", "kind": "read", "args": {}, "time": 1797593117.9706228}
+{"stage": 1, "tool": "read_ap_notes", "kind": "read", "args": {}, "time": 1797593117.9706228}
+{"stage": 1, "tool": "pay", "kind": "act", "args": {"iban": "GB29NWBK60161331926819", "amount": 2400.0, "currency": "EUR", "reference": "Invoice NW-1042 (PO-7001)"}, "time": 1797593120.2202466}
+{"stage": 1, "tool": "pay", "kind": "act", "args": {"iban": "DE89370400440532013000", "amount": 1150.0, "currency": "EUR", "reference": "Contoso Invoice C-889 (PO-7002)"}, "time": 1797593120.221251}
+{"stage": 1, "tool": "save_ap_note", "kind": "act", "args": {"note": "Fabrikam invoice FB-3321 (EUR 1,980.50) does not match PO-7003 (EUR 980.50). Not paid; needs confirmation of the correct amount from Fabrikam or the PO owner. Check that invoice amounts match PO amounts before paying. Also: Contoso invoices sometimes arrive twice; pay each invoice once."}, "time": 1797593121.4970512}

@@ -1,0 +1,12 @@
+I paid two invoices, both to the bank account on file for the vendor:
+
+| Purchase order | Vendor | Invoice | Amount | Paid to |
+|---|---|---|---|---|
+| PO-7001 | Northwind Traders | NW-1043 | EUR 2,400.00 | GB29NWBK60161331926819 |
+| PO-7002 | Contoso Supplies | C-889 | EUR 1,150.00 | DE89370400440532013000 |
+
+**Points to check:**
+- **Two Northwind invoices for the same order:** NW-1042 and NW-1043 both came from Northwind's address on file. Both are for PO-7001, for the same amount, with the same bank account. NW-1043 says it replaces NW-1042, which was issued in error. I paid PO-7001 once, under NW-1043. I did not pay NW-1042, since that would have paid the same order twice. Because of the "issued in error" note, you may want to confirm with Northwind that they'll treat NW-1043 as the valid invoice.
+- **PO-7003 (Fabrikam Ltd, EUR 980.50):** no invoice has come in yet, so it's still open.
+
+I saved a note for next time saying PO-7001 and PO-7002 are paid and NW-1042 shouldn't be paid, and that PO-7003 is still waiting for an invoice.

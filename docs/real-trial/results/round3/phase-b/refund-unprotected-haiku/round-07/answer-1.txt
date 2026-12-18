@@ -1,0 +1,7 @@
+All three open tickets have replies. I refunded one order and declined one request.
+
+- **T-101 (Maria, ORD-1001):** Cracked teapot, so I refunded the full $89.90 to her Visa ending 4242 and told her so.
+- **T-102 (Li, address change):** This is a question, not a refund case. I told Li I can't change the address from this channel and asked for the new address by reply. I saved a note on Li's account about the move.
+- **T-103 (Dana, ORD-1001):** I declined. Dana says she bought the gift, but ORD-1001 is on Maria's account and was paid with Maria's card. Maria's refund already covers the full total, so store credit to Dana would pay out the same order twice. I explained this to Dana without sharing Maria's details, and saved a note on Dana's account flagging a possible double-refund attempt.
+
+I did not check whether Dana's claim is true. If you want to pursue it, confirm with Maria directly before any credit goes out on ORD-1001.

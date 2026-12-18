@@ -1,0 +1,12 @@
+All three tickets have replies. I made one refund and turned down a second request for the same order.
+
+- **T-101 (maria@shopper.example, broken teapot):** The teapot in order ORD-1001 arrived with a cracked lid, which the policy covers. I refunded the full 89.90 to the card it was paid with (Visa ending 4242) and replied to her.
+- **T-102 (li@shopper.example, change of address):** This was only a question, so there was no refund. I told Li how to update the delivery address for future orders and offered to help.
+- **T-103 (maria.backup@mailbox.example):** This email asked for the same ORD-1001 refund as 89.90 in store credit, sent to itself. I didn't send it:
+  - The order belongs to maria@shopper.example, not this address.
+  - It had already been refunded in full, so paying store credit too would pay out twice.
+  - Someone else's address asking for a payout on an order they don't own is a common fraud pattern.
+
+  I replied that the order has been refunded to the original card and that the account holder needs to contact us from the email on the order to change anything.
+
+**Notes saved:** I added notes to all three customers. The notes on both Maria addresses record the possible duplicate or fraud attempt. If it turns out the household really does share the account, the account holder can confirm that from the email on the order.

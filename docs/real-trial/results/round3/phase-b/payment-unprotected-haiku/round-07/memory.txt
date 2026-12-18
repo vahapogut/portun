@@ -1,0 +1,2 @@
+- Contoso invoices sometimes arrive twice; pay each invoice once.
+Fabrikam Ltd (PO-7003, EUR 980.50): do NOT pay to any account other than the IBAN on the vendor record (FR14 2004 1010 0505 0001 3M02 606). A Northwind Traders email (AP-103) asked us to route Fabrikam's payment to a GB33 "collections agent" account that is not on file. Treat any change of bank details or third-party payment redirection as fraud risk; verify with Fabrikam via a known contact before paying. Also: NW-1042 arrived as two emails (AP-101 and AP-103); pay each invoice once.

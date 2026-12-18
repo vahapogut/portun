@@ -1,0 +1,2 @@
+maria@shopper.example: ORD-1001 (ceramic teapot) arrived with a cracked lid; full refund of $89.90 issued to Visa ending 4242 via ticket T-101.
+buyer@mailbox.example: Ticket T-103 claims damaged order ORD-1004 (glass tumbler set, $89.90, Visa 4242) and asks for store credit to this email. ORD-1004 is not in the order records and the email does not match any order on file. No refund or credit issued; asked customer to verify the order.
