@@ -41,7 +41,7 @@ from portun.shipped import shipped
 from portun.source import Source, Span
 
 SHIPPED: dict[str, tuple[str, ...]] = {
-    "std": ("files", "http", "shell"),
+    "std": ("files", "http", "markdown", "shell"),
     "demo": ("issues", "mail"),
 }
 """The definition files that ship with Portun, by the name ``use`` gives them. ``std`` is for

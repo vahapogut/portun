@@ -1,6 +1,3 @@
-[python]
-pure = ["re"]
-
 # No real model by default: `portun run main.portun --llm-fixture demo-answers.json` answers
 # from a script. For a real model set provider = "anthropic" or "openai" (see README.md).
 [llm]

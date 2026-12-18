@@ -29,6 +29,7 @@ MAIN = """\
 # `use` loads declarations: what a function returns and what it may be given.
 #   portun explain demo.mail   prints the ones loaded here
 #   use std.http, std.files, std.shell   the web, files and commands (portun explain std.http)
+#   use std.markdown                     defuse: text a Markdown viewer can show safely
 
 use demo.mail
 

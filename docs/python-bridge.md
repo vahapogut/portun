@@ -227,6 +227,7 @@ starts with the first import, so module state lasts for one run (one test, with
 
 Portun ships declarations for common effects, backed by modules in `portun.std` and
 `portun_demo`. A program loads them: `use std.http`, `use std.files`, `use std.shell`,
+`use std.markdown`,
 `use demo.mail`, `use demo.issues`. They are read from the installed package, so an upgrade
 changes what every program is checked against, and `portun explain std.http` prints one. A
 project keeps its own declarations in a file and loads it with `use "defs/crm.portun"`
@@ -244,6 +245,7 @@ project keeps its own declarations in a file and loads it with `use "defs/crm.po
 | | `post(url: dest[str], data)` | untrusted, private (`external` sink) | the server chooses the status code that is returned |
 | | all four | | a redirect to another server (another host or port) is not followed: the call stops and the error names that server ([ADR-0078](DECISIONS.md)) |
 | `shell.portun` | `run(cmd)` | untrusted, private (`dangerous` sink) | a command prints what files, the network and other programs give it; started without a shell (ADR-0052), after a person approved it |
+| `markdown.portun` | `defuse(text, listed: trusted[list[str]])` | the labels of its arguments (declared `trusted, public`) | it reads nothing, so it adds no label and lowers none: `text` without HTML, images, link definitions, and Markdown links to addresses outside `listed`. A bare address stays as text, and some viewers show it as a link ([ADR-0082](DECISIONS.md)) |
 | `mail.portun` | `read_inbox(limit)` | untrusted, private | anyone can send an email |
 | | `my_contacts()` | trusted, private | the user's own address book: what senders are checked against. An address book that others can add to must be declared untrusted |
 | | `send_email(to: dest[str], subject, body)` | none (`external` sink) | an in-memory demo outbox |
@@ -257,6 +259,12 @@ for less: a missing `untrusted` or `private`, a sink that is gone or of another 
 missing `trusted[...]` or `dest[...]`, parameters with other names or in another order, or a
 function that the table does not have (ADR-0073). Asking for more is allowed. These modules
 cannot be imported or listed under `[python] pure`.
+
+`defuse` is the one shipped function that is no source. An extern result always has the
+labels of the arguments joined with the declared ones, so `trusted, public` on a function
+that only computes means "nothing added": defused untrusted text is still refused where a
+trusted value is required, and defused private text at a public sink. The test suite runs
+it inside the pure-call window to show that it touches no file, network or process.
 
 A result is trusted only when nobody but the developer can decide it (ADR-0071). The label is
 a claim about everything that can ever be behind the function: data that a program reads back

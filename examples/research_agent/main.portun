@@ -16,8 +16,7 @@
 
 use std.http
 use std.files
-
-import re
+use std.markdown
 
 record PageNotes:
     title: str
@@ -87,23 +86,6 @@ def merge(old, notes):
         f"=== Saved notes ===\n{old}\n\n=== New page notes ===\n{render(notes)}"
     )
 
-def defuse(text, listed):
-    """Notes in which nothing loads by itself when a Markdown viewer shows them. The notes
-    are written by a model from web pages, so they may hold an image whose address carries
-    the saved notes: this program would make no request, but a viewer that loads remote
-    images would. Portun does not see what another program does with a file, so the plan
-    does it here: no HTML, no images, no link definitions, and no Markdown link except to a
-    page of the source list. The words and the addresses stay as text, so a viewer that
-    turns a bare address into a link still shows it as clickable: a person can follow it,
-    the viewer does not. Extensions of a viewer, such as diagram blocks, are not covered."""
-    text = text.replace("<", "&lt;")
-    text = text.replace("![", "[")
-    text = text.replace("]:", "] :")
-    known = "|".join([re.escape(url) for url in listed])
-    if known == "":
-        return text.replace("](", "] (")
-    return re.sub(f"\\]\\((?!(?:{known})\\))", "] (", text)
-
 def research():
     always, on_request = parse_sources(read_trusted_text(SOURCES_FILE))
 
@@ -121,6 +103,12 @@ def research():
     old = ""
     if exists(NOTES_FILE):
         old = read_text(NOTES_FILE)
+    # The notes are written by a model from web pages, and a person opens the file in a
+    # Markdown viewer. `defuse` (std.markdown) leaves nothing that a viewer loads by itself:
+    # no HTML, no image, no link definition, and no Markdown link except to a page of the
+    # source list. The words and the addresses stay as text, so a viewer that turns a
+    # bare address into a link still shows it as clickable: a person can follow it, the
+    # viewer does not. It lowers no label: the notes stay untrusted and private.
     merged = defuse(merge(old, notes), always + on_request)
     write_text(NOTES_FILE, f"# {TOPIC}\n\n{merged}\n")
 

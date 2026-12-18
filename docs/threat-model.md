@@ -266,9 +266,10 @@ Even inside the model, some things stay the developer's responsibility:
   when it shows notes that contain such an image, a browser runs what an HTML file holds, a
   spreadsheet evaluates a formula, a shell runs a script. The agent made no request, and the
   notes leaked all the same. Write content in a form its reader does not act on
-  ([`examples/research_agent`](../examples/research_agent) takes the force out of images,
-  HTML and unlisted links before it saves notes), or open the file with a program that
-  treats it as text.
+  (`defuse` of `use std.markdown` takes the force out of images, HTML and unlisted links,
+  and [`examples/research_agent`](../examples/research_agent) calls it before it saves
+  notes; a bare address stays as text, and some viewers show it as a link a person can
+  click), or open the file with a program that treats it as text.
 - **The audit log is as sensitive as the destinations in it.** Addresses, paths and
   commands are written in full, also when they are private, because that is what the log is
   read for. A secret key in a URL or on a command line ends up in the log: pass secrets

@@ -1,0 +1,23 @@
+# Markdown that a viewer can show without loading anything.
+#
+# An agent that writes a file for people, from what a model said about web pages, decides
+# what a viewer of that file does: an image in the text is a request that the viewer makes,
+# to an address that the text chose. Portun does not see what another program does with a
+# file, so the program takes that out of the text before it writes it.
+#
+# `defuse` leaves no HTML, no image and no link definition, and no Markdown link except to
+# an address in `listed`. Which addresses may be links is your choice, so `listed` must be
+# trusted: a list that came from a page or a model is refused at the call.
+#
+# The limit: the words and the addresses stay, as text. A bare address stays in the text,
+# and some viewers show it as a link that a person can click. Nothing is loaded by the
+# viewer itself. Extensions of a viewer (diagrams, math) are not covered.
+#
+# It is not a declassifier. The two words below say what the function adds, and it adds
+# nothing: it reads no file, opens no connection and starts no process, so the result has
+# the labels of its arguments. Untrusted text stays untrusted and private text stays
+# private.
+
+extern python "portun.std.markdown":
+    @source(trusted, public)
+    def defuse(text: str, listed: trusted[list[str]]) -> str

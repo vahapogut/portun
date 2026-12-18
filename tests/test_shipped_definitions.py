@@ -14,9 +14,15 @@ program wrote to a file, or that a command printed, came back as a trusted value
 
 from __future__ import annotations
 
+import importlib
 import re
+import socket
+import subprocess
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -25,6 +31,7 @@ from portun.declarations import ExternInfo, check_declarations
 from portun.driver import check_source
 from portun.loading import read_program
 from portun.parser import parse
+from portun.runtime.sandbox import PureWindow, PythonError, WindowViolation
 from portun.source import Source
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,8 +76,29 @@ TABLE = [
         "external, allow_untrusted_control",
         "to: dest, subject, body",
     ),
+    Row(
+        "markdown",
+        "portun.std.markdown",
+        "defuse",
+        "trusted, public",
+        "-",
+        "text, listed: trusted",
+    ),
     Row("shell", "portun.std.shell", "run", "untrusted, private", "dangerous", "cmd"),
 ]
+
+ADDS_NOTHING: dict[str, list[tuple[Any, ...]]] = {
+    "defuse": [
+        ("![x](https://evil.example/) <b> [p]: u [a](https://a.example/)", ["https://a.example/"]),
+        ("[x](y)", []),
+    ],
+}
+"""The shipped functions that read nothing: they only compute from their arguments
+(ADR-0082), with the calls that prove it. `trusted, public` says that the function adds no
+label of its own, so the result has the labels of the arguments. A name is in this table
+only if the function is no sink and every call here runs inside the pure-call window,
+where a file, the network or a process is a violation
+(``test_a_function_that_adds_nothing_has_no_effects``)."""
 
 TRUSTED_RESULTS = {"read_trusted_text", "my_contacts"}
 """The shipped functions whose result is trusted. Each is a claim that needs a reason
@@ -137,7 +165,7 @@ def test_the_table_lists_every_shipped_function_with_its_labels():
 def test_every_shipped_result_is_untrusted_unless_the_table_says_why_not():
     """When unsure, a result is untrusted. The exceptions are named, not found by accident."""
     trusted = {row.function for row in shipped_rows(DEFS) if row.result.startswith("trusted")}
-    assert trusted == TRUSTED_RESULTS
+    assert trusted == TRUSTED_RESULTS | set(ADDS_NOTHING)
 
 
 def test_a_trusted_read_is_announced_by_its_name_and_a_comment():
@@ -156,7 +184,57 @@ know whether an address is open to everyone, so `fetch` and `post` do not make i
 
 def test_every_shipped_result_is_private_unless_the_table_says_why_not():
     public = {row.function for row in shipped_rows(DEFS) if row.result.endswith("public")}
-    assert public == PUBLIC_RESULTS
+    assert public == PUBLIC_RESULTS | set(ADDS_NOTHING)
+
+
+def _shipped_function(name: str) -> tuple[Row, Callable[..., Any]]:
+    row = next(row for row in shipped_rows(DEFS) if row.function == name)
+    return row, getattr(importlib.import_module(row.module), name)
+
+
+@pytest.mark.parametrize("name", sorted(ADDS_NOTHING))
+def test_a_function_that_adds_nothing_has_no_effects(name: str):
+    """The claim behind `trusted, public` on a function that is no source: it reads no
+    file, opens no connection and starts no process, so nothing but its arguments can be
+    in the result. The pure-call window (I6) refuses each of those."""
+    row, function = _shipped_function(name)
+    assert row.sink == "-"
+    assert ADDS_NOTHING[name]
+    for arguments in ADDS_NOTHING[name]:
+        outside = function(*arguments)
+        assert PureWindow().run(function, *arguments) == outside
+
+
+def _reads(path: str) -> str:
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _connects() -> None:
+    socket.socket().close()
+
+
+def _starts() -> None:
+    subprocess.run([sys.executable, "-c", "pass"], check=False)
+
+
+@pytest.mark.parametrize("effect", ["file", "network", "process"])
+def test_the_window_would_catch_a_function_that_has_effects(effect: str, tmp_path):
+    """The test above proves something only if the window refuses these."""
+    note = tmp_path / "note.txt"
+    note.write_text("x", encoding="utf-8")
+    calls = {"file": (_reads, str(note)), "network": (_connects,), "process": (_starts,)}
+    function, *arguments = calls[effect]
+    with pytest.raises((WindowViolation, PythonError, PermissionError)):
+        PureWindow().run(function, *arguments)
+
+
+def test_a_function_that_adds_nothing_says_so_in_a_comment():
+    text = (DEFS / "markdown.portun").read_text(encoding="utf-8")
+    before = text[: text.index('extern python "portun.std.markdown"')]
+    before = " ".join(before.replace("#", "").split())
+    assert "It is not a declassifier." in before
+    assert "the result has the labels of its arguments" in before
 
 
 def test_a_public_fetch_is_announced_by_its_name_and_a_comment():
@@ -204,7 +282,9 @@ def test_portun_init_loads_the_shipped_labels(tmp_path, monkeypatch, capsys):
     assert by_function(loaded) == mail
 
 
-@pytest.mark.parametrize("name", ["std.files", "std.http", "std.shell", "demo.issues", "demo.mail"])
+@pytest.mark.parametrize(
+    "name", ["std.files", "std.http", "std.markdown", "std.shell", "demo.issues", "demo.mail"]
+)
 def test_what_use_loads_has_the_labels_of_the_table(name):
     result = check_source(Source(f"use {name}\n"))
     assert result.diagnostics == []

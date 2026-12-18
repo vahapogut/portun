@@ -178,7 +178,7 @@ def test_an_unknown_shipped_name_is_refused(line, message, help):
     result = check_source(Source(line + "\n"))
     [diagnostic] = result.diagnostics
     assert (diagnostic.code, diagnostic.message) == ("E215", message)
-    assert diagnostic.help == ["std has: files, http, shell", "demo has: issues, mail"]
+    assert diagnostic.help == ["std has: files, http, markdown, shell", "demo has: issues, mail"]
     assert result.module is None
 
 
@@ -648,7 +648,9 @@ def test_fmt_formats_a_file_of_declarations(tmp_path, capsys, monkeypatch):
     assert (tmp_path / "defs" / "crm.portun").read_text(encoding="utf-8") == CRM
 
 
-@pytest.mark.parametrize("name", ["std.http", "std.files", "std.shell", "demo.mail", "demo.issues"])
+@pytest.mark.parametrize(
+    "name", ["std.http", "std.files", "std.markdown", "std.shell", "demo.mail", "demo.issues"]
+)
 def test_explain_prints_a_shipped_definition(capsys, name):
     code, out, _ = cli(capsys, "explain", name)
     assert code == EXIT_OK
@@ -662,7 +664,7 @@ def test_explain_refuses_an_unknown_shipped_name(capsys):
     assert (code, out) == (EXIT_USAGE, "")
     assert err == (
         "error: 'std.mail' does not ship with Portun\n"
-        "std has: files, http, shell\n"
+        "std has: files, http, markdown, shell\n"
         "demo has: issues, mail\n"
     )
 
@@ -673,7 +675,10 @@ def test_every_shipped_file_has_a_name():
     on_disk = sorted(item.name.removesuffix(".portun") for item in folder.iterdir())
     named = sorted(name for names in loading.SHIPPED.values() for name in names)
     assert named == on_disk
-    assert loading.SHIPPED == {"std": ("files", "http", "shell"), "demo": ("issues", "mail")}
+    assert loading.SHIPPED == {
+        "std": ("files", "http", "markdown", "shell"),
+        "demo": ("issues", "mail"),
+    }
 
 
 def test_a_failing_test_names_the_loaded_file(tmp_path, capsys, monkeypatch):

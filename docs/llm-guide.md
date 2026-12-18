@@ -136,10 +136,11 @@ returns and what it may be given. `use` loads declarations, at the top of the fi
 ```portun
 use std.http               # fetch, fetch_text, fetch_public, post
 use std.files              # exists, read_text, read_trusted_text, write_text
+use std.markdown           # defuse(text, listed): no HTML, images or unlisted links
 use demo.issues            # list_issues, post_comment (an in-memory demo, like demo.mail)
 ```
 
-- `std` (`http`, `files`, `shell`) and `demo` (`mail`, `issues`) ship with Portun and follow
+- `std` (`http`, `files`, `markdown`, `shell`) and `demo` (`mail`, `issues`) ship with Portun and follow
   the installed version. `portun explain std.http` prints a definition with its labels.
 - `use "defs/crm.portun"` loads a file of your project: a plain string, relative to the
   file, inside the project, no `..`. Such a file holds only `record` and `extern` blocks.

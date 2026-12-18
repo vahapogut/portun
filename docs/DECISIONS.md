@@ -1963,3 +1963,34 @@ never made here: they go to the maintainers first.
     breaks and terminal sequences, are written as escapes (`\n`, `\x1b`).
 - **Consequences.** A program that took the model name from a file read with `read_text`,
   or from a mail, stops being accepted until it matches the name against a list.
+
+## ADR-0082: A shipped function that takes the force out of Markdown
+
+- **Status:** accepted.
+- **Context:** Portun follows a value to the sink and no further. A file of notes that a
+  model wrote from web pages is opened in a Markdown viewer, and a viewer that loads remote
+  images sends whatever an image address carries. The research agent had its own `defuse`
+  for this, with a regular expression and `re` under `[python] pure`. Every agent that
+  writes Markdown for people needs the same step, and a copy in each program is a copy that
+  can be wrong.
+- **Decision:**
+  - `use std.markdown` loads `defuse(text: str, listed: trusted[list[str]]) -> str`, backed
+    by `portun.std.markdown`. `<` is escaped, `![` loses its mark, `]:` is split, and `](`
+    is split unless what follows is exactly an address of `listed` and a closing bracket.
+  - It is declared `@source(trusted, public)`. The label of an extern result is the join of
+    the labels of its arguments and the declared ones, in the checker and at run time, so
+    these two words add nothing: the result is as untrusted and as private as `text` and
+    `listed` are. It is not a declassifier (I5 is unchanged), and no value becomes trusted.
+  - `listed` is `trusted[list[str]]`. Which addresses stay links is the developer's
+    choice; a list from a page or a model is refused at the call (`S001`).
+  - `trusted, public` on a shipped function is a claim (ADR-0071). For a function that is
+    no source the claim is "it reads nothing". The test suite keeps a table of such
+    functions, and a name is in it only if the function is no sink and runs inside the
+    pure-call window, where a file, the network or a process is a violation.
+  - Loaded files still hold only declarations (ADR-0077). Allowing `def` there was the
+    alternative; it is a larger change to the language for one function.
+- **Limits, stated in the definition file:** the words and the addresses stay as text. A
+  bare address stays, and some viewers show it as a link that a person can click; the
+  viewer itself loads nothing. Extensions of one viewer (diagrams, math) are not covered.
+- **Consequences.** The research agent drops its copy and the `re` module. A program that
+  declares `portun.std.markdown` itself is compared with the shipped definition (`S017`).

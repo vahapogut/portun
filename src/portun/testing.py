@@ -87,6 +87,11 @@ class FakeWorld:
     """What each command prints; a command that is not listed prints nothing."""
 
     def resolve(self, module: str, name: str) -> Callable[..., Any]:
+        if module == "portun.std.markdown":
+            # It reads and writes nothing, so there is nothing to fake: the real function.
+            from portun.std import markdown
+
+            return getattr(markdown, name)
         functions: dict[str, Callable[..., Any]] = {
             "read_inbox": self.read_inbox,
             "my_contacts": self.my_contacts,

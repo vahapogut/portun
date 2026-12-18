@@ -243,7 +243,7 @@ def shipped() -> list[tuple[str, str]]:
 
 
 def test_the_number_of_shipped_functions():
-    assert len(shipped()) == 14
+    assert len(shipped()) == 15
 
 
 @pytest.mark.parametrize(("module", "name"), shipped(), ids=[f"{m}.{n}" for m, n in shipped()])

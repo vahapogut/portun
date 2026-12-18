@@ -37,6 +37,7 @@ def test_every_definition_file_checks_cleanly():
         "http.portun",
         "issues.portun",
         "mail.portun",
+        "markdown.portun",
         "shell.portun",
     ]
     for path in found:

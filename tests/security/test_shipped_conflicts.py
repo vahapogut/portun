@@ -220,7 +220,7 @@ def test_the_message_for_a_module_without_definitions(module: str):
     assert diagnostic.label == "it cannot be declared as an extern module"
     assert diagnostic.help == [
         "the modules with shipped definitions are: portun.std.files, portun.std.http, "
-        "portun.std.shell, portun_demo.issues, portun_demo.mail"
+        "portun.std.markdown, portun.std.shell, portun_demo.issues, portun_demo.mail"
     ]
     assert (diagnostic.span.line, diagnostic.span.col) == (1, 15)
 
@@ -337,12 +337,13 @@ def test_without_the_shipped_definitions_the_check_fails_closed():
     )
 
 
-def test_the_real_definitions_are_found_and_cover_five_modules():
+def test_the_real_definitions_are_found_and_cover_six_modules():
     shipped = owndefs.shipped_definitions()
     assert shipped is not None
     assert sorted(shipped.modules) == [
         "portun.std.files",
         "portun.std.http",
+        "portun.std.markdown",
         "portun.std.shell",
         "portun_demo.issues",
         "portun_demo.mail",

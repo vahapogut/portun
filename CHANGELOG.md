@@ -6,6 +6,20 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `use std.markdown` loads `defuse(text, listed)`: text without HTML, images and link
+  definitions, and without Markdown links to addresses outside `listed`, for a file that a
+  person opens in a Markdown viewer. It is the function the research agent had as its own
+  copy. It lowers no label: the result has the labels of its arguments, and `listed` must
+  be trusted. A bare address stays as text, and some viewers show it as a link
+  ([ADR-0082](docs/DECISIONS.md)).
+
+### Changed
+
+- `examples/research_agent` uses `defuse` from `std.markdown` and no longer lists `re` as a
+  pure module.
+
 ## [0.2.1] - 2026-12-18
 
 A small release: the page on PyPI gets the current README, and the tests of a new project

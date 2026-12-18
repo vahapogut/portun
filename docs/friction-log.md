@@ -360,6 +360,10 @@ address that the renderer makes clickable: the viewer sends nothing, a person wh
 does. Extensions that belong to one viewer, such as diagram blocks, were not tried. These
 numbers are a record of that trial; the test suite has no Markdown renderer.
 
+**Later.** `defuse` ships with the language as `use std.markdown`, and the agent no longer
+has its own copy or the `re` module ([ADR-0082](DECISIONS.md)). The behaviour and the
+limit are the same.
+
 **What it says about the language.** Portun stops at the sink. "Local" describes where the
 bytes go, not what reads them next, and a developer who sees `portun check` pass has no
 hint that the file's format matters. A handful of string replacements, repeated in every agent
