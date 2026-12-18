@@ -14,6 +14,10 @@ All notable changes to Portun are listed here. The format follows
   `portun --help`). The positioning no longer says that Portun works with any model and
   framework, or that its guarantees are deterministic: its checks are, and they rely on the
   declarations being right.
+- README: "Tested with real models", a short summary of the trial (1,973 runs): the attacks
+  rarely worked on these models and the loop with rules held too; where the model inside
+  Portun was fooled the money still went to the right place; the weakness found (wrong facts
+  in a reply) and its fix. The trial's pages are in the source distribution.
 - README: a picture of how Portun works under the title (`docs/images/`). The PyPI page
   loads it from the repository.
 

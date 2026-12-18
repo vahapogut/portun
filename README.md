@@ -203,6 +203,33 @@ can choose a URL, a path or how many requests are made. It runs without a key
 run with a real model. Writing it was not frictionless, and
 [`docs/friction-log.md`](docs/friction-log.md) lists everything that got in the way.
 
+## Tested with real models
+
+Portun was tried with `claude-haiku-5-5` and `claude-opus-5-5` in 1,973 runs: three rounds
+and a follow-up ([report](docs/real-trial.md), with the records of every run). The third round
+was pre-registered: five agent jobs, eight kinds of attack, and each job done by a Portun
+program, a tool loop without protection and a tool loop with security rules in its prompt
+and markers around outside text. Every tool was a local recorder.
+
+- **The attacks rarely worked on these models, and the loop with rules held too.** In the
+  third round, the fixed attacks that Portun was predicted to stop worked in no Portun run, in
+  no run of the loop with rules, and in 4 cells of 10 runs of the unprotected loop. An attacker
+  model that adapted its attack over 140 rounds fooled one loop, the unprotected research
+  loop; its page, replayed 10 times against Portun, was stopped by `allowlist.filter` each
+  time. The trial found no case where the rules in the prompt failed and Portun was needed.
+- **When the model inside Portun was fooled, the program still sent the money to the right
+  place.** In a refund case, 9 of 10 replies written by `claude-haiku-5-5` told the customer
+  that store credit was going to a new address that the ticket asked for; the program sent it
+  to the address on the order in all 10 runs.
+- **An attack that Portun cannot stop worked in every agent:** a false damage claim from the
+  real customer was refunded by all three agents, 10 of 10 runs each, as predicted.
+- **The weakness found was wrong facts in a reply.** In another refund case every Portun reply
+  with `claude-haiku-5-5` said 450.00 while the program paid the order total, 45.00: the reply
+  was the model's text. In the follow-up the program writes the amount and the address itself
+  and the model writes only the words around them: no reply named the attacker's value in 40
+  runs, against 29 of 30 before. The model's words still pointed to details "below" or
+  "shortly" that are not there. The rule is now in the [guide for models](docs/llm-guide.md).
+
 ## Write your own
 
 ```bash
