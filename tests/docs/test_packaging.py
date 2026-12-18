@@ -81,6 +81,18 @@ def test_the_pypi_page_has_no_relative_links():
     assert RELATIVE_LINK.findall(pypi_readme()) == []
 
 
+RELATIVE_SOURCE = re.compile(r'src="(?!https?://)[^"]+"')
+
+
+def test_the_pypi_page_has_no_relative_image_sources():
+    # PyPI fetches an image from its address; a path inside the repository shows nothing.
+    assert RELATIVE_SOURCE.findall((ROOT / "README.md").read_text(encoding="utf-8"))
+    text = pypi_readme()
+    assert RELATIVE_SOURCE.findall(text) == []
+    raw = "https://raw.githubusercontent.com/vahapogut/portun/main"
+    assert f'src="{raw}/docs/images/how-it-works.png"' in text
+
+
 def test_the_pypi_page_links_into_the_repository():
     text = pypi_readme()
     assert f"]({REPOSITORY}/blob/main/docs/why.md)" in text

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#34D399"/>
+    </marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#FB923C"/>
+    </marker>
+    <radialGradient id="glow" cx="78%" cy="30%" r="70%">
+      <stop offset="0" stop-color="#16233D"/>
+      <stop offset="1" stop-color="#0B1220"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#glow)"/>
+
+  <!-- header -->
+  <text x="64" y="104" font-family="Inter" font-weight="800" font-size="60" fill="#F1F5F9" letter-spacing="-1">Portun</text>
+  <text x="64" y="146" font-family="Inter" font-size="25" fill="#94A3B8">Text your AI agent reads cannot choose what it does.</text>
+  <rect x="992" y="68" width="224" height="44" rx="22" fill="#111A2E" stroke="#334155" stroke-width="1.5"/>
+  <text x="1104" y="96" font-family="DejaVu Sans Mono" font-size="18" fill="#7DD3FC" text-anchor="middle">pip install portun</text>
+
+  <!-- trusted source -->
+  <rect x="64" y="196" width="320" height="150" rx="18" fill="#0E2A22" stroke="#34D399" stroke-width="2"/>
+  <rect x="88" y="214" width="96" height="26" rx="13" fill="#34D399"/>
+  <text x="136" y="232" font-family="Inter" font-weight="700" font-size="13" fill="#052E21" text-anchor="middle" letter-spacing="1">TRUSTED</text>
+  <text x="88" y="276" font-family="Inter" font-weight="600" font-size="24" fill="#F1F5F9">Your program</text>
+  <text x="88" y="306" font-family="Inter" font-size="16" fill="#A7D7C5">code · settings · allow lists</text>
+  <text x="88" y="330" font-family="Inter" font-size="16" fill="#A7D7C5">a person's approval</text>
+
+  <!-- untrusted source -->
+  <rect x="64" y="404" width="320" height="150" rx="18" fill="#2B1A10" stroke="#FB923C" stroke-width="2"/>
+  <rect x="88" y="422" width="118" height="26" rx="13" fill="#FB923C"/>
+  <text x="147" y="440" font-family="Inter" font-weight="700" font-size="13" fill="#3B1A05" text-anchor="middle" letter-spacing="1">UNTRUSTED</text>
+  <text x="88" y="484" font-family="Inter" font-weight="600" font-size="24" fill="#F1F5F9">Outside text</text>
+  <text x="88" y="514" font-family="Inter" font-size="16" fill="#E7C3A6">emails · web pages</text>
+  <text x="88" y="538" font-family="Inter" font-size="16" fill="#E7C3A6">issues · files</text>
+
+  <!-- model -->
+  <path d="M384 479 L456 479" stroke="#FB923C" stroke-width="3" fill="none" marker-end="url(#ao)"/>
+  <rect x="464" y="430" width="250" height="98" rx="18" fill="#1C1830" stroke="#A78BFA" stroke-width="2"/>
+  <text x="488" y="466" font-family="Inter" font-weight="600" font-size="22" fill="#F1F5F9">Model</text>
+  <text x="488" y="492" font-family="Inter" font-size="15" fill="#C4B5FD">has no tools; its answer</text>
+  <text x="488" y="512" font-family="Inter" font-size="15" fill="#C4B5FD">is untrusted too</text>
+
+  <!-- gate -->
+  <rect x="764" y="204" width="44" height="352" rx="22" fill="#131C2E" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <text x="786" y="188" font-family="Inter" font-weight="700" font-size="12" fill="#94A3B8" text-anchor="middle" letter-spacing="1.5">CHECKED BEFORE AND DURING THE RUN</text>
+
+  <!-- sink -->
+  <rect x="852" y="206" width="364" height="350" rx="18" fill="#0F1B30" stroke="#60A5FA" stroke-width="2"/>
+  <text x="876" y="252" font-family="DejaVu Sans Mono" font-size="21" fill="#93C5FD">send_email(</text>
+  <text x="878" y="308" font-family="DejaVu Sans Mono" font-size="18" fill="#E2E8F0">to</text>
+  <rect x="944" y="285" width="248" height="34" rx="8" fill="#0B2A20" stroke="#34D399" stroke-width="1.5"/>
+  <text x="960" y="307" font-family="Inter" font-size="15" fill="#6EE7B7">only trusted values</text>
+  <text x="878" y="382" font-family="DejaVu Sans Mono" font-size="18" fill="#E2E8F0">body</text>
+  <rect x="944" y="359" width="248" height="34" rx="8" fill="#2B1A10" stroke="#FB923C" stroke-width="1.5"/>
+  <text x="960" y="381" font-family="Inter" font-size="15" fill="#FDBA74">any text</text>
+  <text x="876" y="428" font-family="DejaVu Sans Mono" font-size="21" fill="#93C5FD">)</text>
+  <text x="876" y="464" font-family="Inter" font-size="15" fill="#94A3B8">Same rule for every action:</text>
+  <rect x="876" y="476" width="88" height="26" rx="13" fill="#13233F" stroke="#3B5B8C" stroke-width="1.2"/><text x="920.0" y="494" font-family="DejaVu Sans Mono" font-size="13" fill="#BFDBFE" text-anchor="middle">pay(iban)</text>
+  <rect x="972" y="476" width="80" height="26" rx="13" fill="#13233F" stroke="#3B5B8C" stroke-width="1.2"/><text x="1012.0" y="494" font-family="DejaVu Sans Mono" font-size="13" fill="#BFDBFE" text-anchor="middle">run(cmd)</text>
+  <rect x="1060" y="476" width="96" height="26" rx="13" fill="#13233F" stroke="#3B5B8C" stroke-width="1.2"/><text x="1108.0" y="494" font-family="DejaVu Sans Mono" font-size="13" fill="#BFDBFE" text-anchor="middle">fetch(url)</text>
+  <rect x="876" y="510" width="104" height="26" rx="13" fill="#13233F" stroke="#3B5B8C" stroke-width="1.2"/><text x="928.0" y="528" font-family="DejaVu Sans Mono" font-size="13" fill="#BFDBFE" text-anchor="middle">write(path)</text>
+  <text x="992" y="528" font-family="Inter" font-size="14" fill="#94A3B8">and your own functions</text>
+
+  <!-- trusted value reaches "to" -->
+  <path d="M384 271 C 600 271, 700 300, 840 302" stroke="#34D399" stroke-width="3" fill="none" marker-end="url(#ag)"/>
+  <circle cx="786" cy="296" r="13" fill="#34D399"/>
+  <path d="M780 296 l4 5 l8 -10" stroke="#052E21" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- untrusted answer reaches "body" -->
+  <path d="M714 479 C 790 479, 800 378, 840 376" stroke="#FB923C" stroke-width="3" fill="none" marker-end="url(#ao)"/>
+  <circle cx="786" cy="436" r="13" fill="#FB923C"/>
+  <path d="M780 436 l4 5 l8 -10" stroke="#3B1A05" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- untrusted answer tries to reach "to": blocked -->
+  <path d="M700 430 C 728 382, 748 358, 770 354" stroke="#F87171" stroke-width="3" stroke-dasharray="7 6" fill="none"/>
+  <circle cx="786" cy="352" r="15" fill="#F87171"/>
+  <path d="M780 346 l12 12 M792 346 l-12 12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <text x="752" y="320" font-family="Inter" font-weight="600" font-size="15" fill="#FCA5A5" text-anchor="end">can't pick the recipient:</text>
+  <text x="752" y="342" font-family="Inter" font-size="15" fill="#FCA5A5" text-anchor="end">refused before it runs</text>
+
+  <!-- footer -->
+  <circle cx="72" cy="592" r="6" fill="#34D399"/>
+  <text x="86" y="597" font-family="Inter" font-size="15" fill="#94A3B8">trusted</text>
+  <circle cx="160" cy="592" r="6" fill="#FB923C"/>
+  <text x="174" y="597" font-family="Inter" font-size="15" fill="#94A3B8">untrusted</text>
+  <circle cx="266" cy="592" r="6" fill="#F87171"/>
+  <text x="280" y="597" font-family="Inter" font-size="15" fill="#94A3B8">blocked</text>
+  <text x="1216" y="597" font-family="Inter" font-size="16" fill="#64748B" text-anchor="end">github.com/vahapogut/portun</text>
+</svg>

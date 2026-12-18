@@ -1,5 +1,7 @@
 # Portun
 
+<img src="docs/images/how-it-works.png" alt="How Portun works: untrusted text can be content, but it cannot choose the recipient" width="100%">
+
 **Prompt-injection safety as a property the compiler checks.**
 
 Portun is an open-source, Python-compatible programming language for AI agents. Every value

@@ -74,6 +74,11 @@ path = "README.md"
 pattern = '\]\((?!https?://|#|mailto:)([^)\s]+)\)'
 replacement = '](https://github.com/vahapogut/portun/blob/main/\1)'
 
+# An image is fetched from its address, so its source points at the raw file.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'src="(?!https?://)([^"]+)"'
+replacement = 'src="https://raw.githubusercontent.com/vahapogut/portun/main/\1"'
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/portun", "src/portun_demo"]
 
