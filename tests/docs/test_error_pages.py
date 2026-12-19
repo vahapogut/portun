@@ -35,6 +35,15 @@ def test_every_code_has_a_page_and_every_page_a_code():
     assert {p.stem for p in ERRORS.glob("*.md")} == set(ERROR_CODES)
 
 
+def test_the_language_reference_lists_every_code_with_the_title_of_its_page():
+    """Section 13 of docs/spec.md says "Every code": its table links each page once."""
+    spec = (ERRORS.parent / "spec.md").read_bytes().decode("utf-8")
+    table = section(spec, "13. Diagnostics")
+    listed = dict(re.findall(r"\[`([ESR]\d{3})`\]\(errors/\1\.md\) \| ([^|]+?) (?=\|)", table))
+    titles = {code: page(code).splitlines()[0].split(": ", 1)[1] for code in ERROR_CODES}
+    assert listed == titles
+
+
 @pytest.mark.parametrize("code", sorted(ERROR_CODES))
 def test_error_page_structure(code: str):
     text = page(code)

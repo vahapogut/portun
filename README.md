@@ -38,10 +38,11 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.6.0.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.7.0.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, MCP tools (stdio and Streamable HTTP), LLM calls (Anthropic,
 > OpenAI, or a fake provider for tests), approvals answered by a command and named lists of
-> checked values, `portun test`, a language server and a VS Code extension are in place. A review found serious problems within a day of the first
+> checked values, `portun test`, a language server and a VS Code extension are in place;
+> `portun plan`, which has a model write the program, is experimental. A review found serious problems within a day of the first
 > release, and a later trial found one more;
 > 0.2.0 fixes them ([Security](#security)). The plan of an agent is code written ahead of time, and there is
 > no formal proof ([limits](#what-portun-is-not)). See the [changelog](CHANGELOG.md) and the
@@ -151,7 +152,9 @@ with `use "defs/crm.portun"`.
 > reaches MCP servers at a url, over Streamable HTTP, with a bearer key from the environment.
 > 0.6.0 sends approvals to a command named in `portun.toml` and adds
 > [named lists](docs/approvals.md#named-lists): `allowlist.named("payees")`, and
-> `remember="payees"` on `human.approve` for an answer of always.
+> `remember="payees"` on `human.approve` for an answer of always. 0.7.0 adds
+> [`portun plan`](docs/plans.md), experimental: a model writes the program from your request
+> before any data is read, and it runs only if the checker accepts it and you approve it.
 
 Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
 this page, which `portun check examples/invoice_agent/naive.portun` prints.

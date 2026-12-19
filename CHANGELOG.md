@@ -6,9 +6,17 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+Plans written by a model, as an experimental command: `portun plan` asks the model of
+`[llm]` for a Portun program from a request, once, before any data is read, and runs it
+only if the checker accepts it and a person approves it. Nothing was removed or renamed; a
+program written for 0.6.0 runs as before. An approval command written for version 3 of the
+request answers no until it reads version 4.
+
 ### Added
 
-- `portun plan`, experimental (ADR-0084, ADR-0092 to ADR-0096, `docs/plans.md`): a model
+- `portun plan`, experimental (ADR-0084, ADR-0092 to ADR-0097, `docs/plans.md`): a model
   writes a program from a request, once, before any data exists, and it runs only if a
   person approves it. `portun plan --tools TOOLS.portun "request"` (or `--request-file`);
   the tools file of `use` lines and `extern` blocks is all a plan can call, and the command
@@ -33,13 +41,17 @@ All notable changes to Portun are listed here. The format follows
   value of rule 5 and where it comes from, the number of `human.approve` and `human.confirm`
   calls, the limits) and answers `Run this plan? [y/N]`. Rule 5 checks that a value is in the
   request, not what the request says about it ("never write to X" names X too), so every
-  value of the request is shown with each sentence it is in, the value marked (ADR-0097). With `--approvals command` the
-  approval command gets a request of kind `plan`; `--print-only` shows the plan and runs
-  nothing. No option skips the check or the approval.
+  value of the request is shown with each sentence it is in, the value marked (ADR-0097).
+  With `--approvals command` the approval command gets a request of kind `plan`;
+  `--print-only` shows the plan and runs nothing. No option skips the check or the approval.
 - The audit log gets the request, the planner's provider and model, the tools file and the
   files it loads with their SHA-256, the limits, every attempt in full with the checker's
   decision, and the answer, before anything runs.
 - `examples/plans`: a tools file, a named list and a fake planner.
+- `docs/threat-model.md` says what a compromised planner can still do. The attack suite runs
+  against generated plans too, and a hostile fake planner tries to make up an address,
+  build one, declare its own tools, choose another model, pass the limits and get a third
+  attempt: each is refused or stopped.
 
 ### Changed
 
@@ -48,6 +60,9 @@ All notable changes to Portun are listed here. The format follows
   value comes from, `excerpts`) for a request of kind `plan`, and `null` otherwise. A plan is
   never offered always. `examples/approvals/approver/review.py` shows plans and their
   sentences, checks their SHA-256 and answers no to a request of another version.
+- The table of codes in `docs/spec.md` lists every code: `E217` to `E222`, `S020` to `S023`,
+  `R320` and `R321` were missing. A test keeps it complete.
+- The VS Code extension is 0.7.0, to match the package.
 
 ## [0.6.0] - 2026-12-19
 
@@ -761,7 +776,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/vahapogut/portun/releases/tag/v0.7.0
 [0.6.0]: https://github.com/vahapogut/portun/releases/tag/v0.6.0
 [0.5.0]: https://github.com/vahapogut/portun/releases/tag/v0.5.0
 [0.4.0]: https://github.com/vahapogut/portun/releases/tag/v0.4.0

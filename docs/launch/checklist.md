@@ -11,19 +11,19 @@ Nothing in this folder was posted, pushed or released. These steps are yours.
    result. If it finds something, fix it first.
 3. PyPI was checked on 17 December 2026: its install index shows every version before
    0.2.0 (0.1.0 to 0.1.4) as yanked, each with its advisory as the reason. Look once more
-   on the day that the latest version (0.6.0 now) is not yanked. The drafts name
+   on the day that the latest version (0.7.0 now) is not yanked. The drafts name
    both findings and their advisories, and say that the versions before 0.2.0 are yanked.
 4. Check that both advisory pages open when you are signed out:
    https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23 and
    https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg
 5. The README with the first screen and the Security section is on GitHub, and the page
-   on PyPI shows the text of 0.6.0. If you change the README again before you post, the
-   PyPI page keeps the text of 0.6.0 until the next release.
+   on PyPI shows the text of 0.7.0. If you change the README again before you post, the
+   PyPI page keeps the text of 0.7.0 until the next release.
 6. Open the repository signed out, in a private window: the README renders, the first
    screen shows the error, the links work, the CI badge or run is green.
 7. In a clean virtual environment, run the five commands of the first screen and the
    "break it" step. This is what every visitor will do first. Check that it installed
-   0.6.0 or later (`portun version`): the drafts and the README use the syntax of 0.2 (`use
+   0.7.0 or later (`portun version`): the drafts and the README use the syntax of 0.2 (`use
    demo.mail`, `@source` with both words), which 0.1 does not parse.
 
 ## The day

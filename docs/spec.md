@@ -1294,6 +1294,10 @@ as the request gets your trust, so never pass text that someone else wrote.
 
 There is no option that skips the check or the approval. The planner is the provider and the
 model of `[llm]`; without one (and without `--llm-fixture`) the command is a usage error.
+The summary lists every value that reaches a parameter of rule 5 and where it comes from; a
+value of the request is shown with each sentence of the request it is in, because the rule
+checks that the value is there, not what the request says about it
+([Plans](plans.md#what-rule-5-does-not-check)).
 
 `portun check` prints diagnostics on stdout, followed by a summary line in the text format.
 Without a path it checks the entry of the project only, and says so first: which file it
@@ -1385,13 +1389,18 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E209`](errors/E209.md) | name cannot be used as a value | [`E211`](errors/E211.md) | undeclared function |
 | [`E212`](errors/E212.md) | invalid decorator | [`E213`](errors/E213.md) | invalid sink declaration |
 | [`E214`](errors/E214.md) | only allowed in a test | [`E215`](errors/E215.md) | cannot load declarations |
-| [`E216`](errors/E216.md) | extern result without its labels | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter |
+| [`E216`](errors/E216.md) | extern result without its labels | [`E217`](errors/E217.md) | unknown project value |
+| [`E218`](errors/E218.md) | MCP tool without a declared effect | [`E219`](errors/E219.md) | unknown MCP server |
+| [`E220`](errors/E220.md) | unknown allowlist | [`E221`](errors/E221.md) | invalid allowlist |
+| [`E222`](errors/E222.md) | declaration in a generated plan | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter |
 | [`S002`](errors/S002.md) | private value reaches a public sink | [`S003`](errors/S003.md) | sink called under untrusted control flow |
 | [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
 | [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
 | [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
 | [`S016`](errors/S016.md) | value assembled from several allow list choices | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun |
 | [`S018`](errors/S018.md) | extern declaration does not match the Python function | [`S019`](errors/S019.md) | declaration says less than the standard library function does |
+| [`S020`](errors/S020.md) | MCP tool does not match its declaration | [`S021`](errors/S021.md) | private value reaches an MCP tool |
+| [`S022`](errors/S022.md) | value of a plan not named by the person | [`S023`](errors/S023.md) | model of a plan is not the configured one |
 | [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
 | [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
 | [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
@@ -1401,4 +1410,5 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`R313`](errors/R313.md) | not available | [`R314`](errors/R314.md) | approval denied |
 | [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
 | [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
-| [`R319`](errors/R319.md) | LLM call failed |  |  |
+| [`R319`](errors/R319.md) | LLM call failed | [`R320`](errors/R320.md) | MCP server failed |
+| [`R321`](errors/R321.md) | limit of a plan reached |  |  |
