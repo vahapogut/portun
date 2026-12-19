@@ -97,7 +97,11 @@ from portun.labels import (
     SourceRef,
     combine,
 )
+from portun.loading import first_line
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
+from portun.plan.constants import HELP
+from portun.plan.guard import RULE5_NOTE
+from portun.plan.named import model_problem
 from portun.resolver import Resolution, comprehension_names, labelled_conflicts, place_root
 from portun.runtime.approval import ApprovalRequest, Decision, Shown, ask
 from portun.runtime.audit import label_json, value_text
@@ -256,6 +260,8 @@ class Interpreter:
         self.stdout = stdout
         self.decls = declarations
         self.services = services
+        self.plan = services.plan
+        """The rules of a generated plan (ADR-0084), checked at run time; None otherwise."""
         self.handle_label = handle_label
         """The checker's label of every value that comes out of a Python object (ADR-0050)."""
         self._python_used = False
@@ -521,6 +527,20 @@ class Interpreter:
             help=[] if problem is None else [f"denied because {problem}"],
         )
         return PortunApprovalDenied(diagnostic)
+
+    def _plan_limit(self, reached: tuple[str, str, str], span: Span) -> PortunRuntimeError:
+        """``R321``: a generated plan reached a limit of ``[plan]`` (rule 9 of ADR-0084)."""
+        message, label, help = reached
+        diagnostic = Diagnostic(
+            code="R321",
+            message=message,
+            file=self.source.path,
+            span=span,
+            label=label,
+            notes=self._stack_notes(),
+            help=[help],
+        )
+        return PortunRuntimeError(diagnostic)
 
     def _text(self, node: A.Node) -> str:
         span = node.span
@@ -874,6 +894,12 @@ class Interpreter:
             frame.control_pc = frame.control_pc | exits
 
     def exec(self, stmt: A.Stmt, frame: Frame) -> None:
+        if self.plan is not None and not isinstance(stmt, A.ExternBlock | A.RecordDef):
+            # Rule 9 of ADR-0084: the step past the limit is not taken. Declarations do
+            # nothing when they run, so they are not steps.
+            reached = self.plan.step()
+            if reached is not None:
+                raise self._plan_limit(reached, first_line(stmt.span, self.source))
         try:
             self._statements[type(stmt)](stmt, frame)
         except Fault as fault:
@@ -1486,6 +1512,10 @@ class Interpreter:
                 break
             except Fault as fault:
                 raise self._fault_at(fault, gen.iter.span) from None
+            if self.plan is not None:  # every iteration is a step of a plan (ADR-0095)
+                reached = self.plan.step()
+                if reached is not None:
+                    raise self._plan_limit(reached, expr.span)
             # Like a loop: the variable gets the iterable's label, the data-pc is not raised.
             frame.data_pc, frame.control_pc = data_pc, control_pc | iteration
             self.assign(gen.target, Labeled(item, element.revealed(iteration)), frame, fresh=True)
@@ -1814,6 +1844,22 @@ class Interpreter:
                     help=assembled_help(self._text(expr)),
                 )
                 raise self._blocked(error, call.span, info.name, values, **blocked)
+            if (
+                param.requires_trusted
+                and self.plan is not None
+                and not self.plan.named(
+                    value.value, self.services.project.values, self.services.allowlists
+                )
+            ):  # rule 5 of ADR-0084, on the value that arrives (ADR-0093)
+                if param.qualifier is None:
+                    text = f"parameter {ptype} of a dangerous sink"
+                else:
+                    text = f"parameter {ptype}"
+                error = self._security(
+                    "S022", expr.span, f"{text} takes only values the person named", help=list(HELP)
+                )
+                error.diagnostic.notes.insert(0, RULE5_NOTE)
+                raise self._blocked(error, call.span, info.name, values, **blocked)
             if sink is not None and sink.kind is SinkKind.PUBLIC and value.label.private:  # I2
                 text = self._text(expr)
                 error = self._security(
@@ -1870,6 +1916,21 @@ class Interpreter:
                 raise self._blocked(error, call.span, info.name, values, **blocked)
             labels = {name: v.label for name, v in values.items()}
             raw = {name: v.value for name, v in values.items()}
+            if self.plan is not None:  # rule 9: counted before a person is asked
+                reached = self.plan.sink_call()
+                if reached is not None:
+                    self._audit(
+                        "sink",
+                        call.span,
+                        info.name,
+                        "blocked",
+                        labels,
+                        raw,
+                        targets,
+                        code="R321",
+                        **mark,
+                    )
+                    raise self._plan_limit(reached, call.span)
             if sink.kind is SinkKind.DANGEROUS or sink.require_approval:
                 self._current_tool(info, call, values, blocked)
                 shown = tuple(
@@ -2126,6 +2187,8 @@ class Interpreter:
                 approved = False
         if not approved:
             raise self._denied(call.span, answer)
+        if self.plan is not None:  # a value a person approved is one the person named
+            self.plan.approved(value.value)
         return Labeled(copy_value(value.value), BOTTOM)
 
     def _confirm(
@@ -2333,6 +2396,19 @@ class Interpreter:
                     )
                 refused = {k: v for k, v in values.items() if k != "record_type"}
                 raise self._blocked(error, call.span, name, refused, event="llm")
+        if self.plan is not None:
+            if (
+                model_value is not None
+                and "model" in exprs
+                and not self.plan.model_allowed(model_value.value)
+            ):  # rule 6 of ADR-0084: refused before the model is asked
+                label_text, hint = model_problem(self.plan.rules.model)
+                error = self._security("S023", exprs["model"].span, label_text, help=[hint])
+                refused = {k: v for k, v in values.items() if k != "record_type"}
+                raise self._blocked(error, call.span, name, refused, event="llm")
+            reached = self.plan.model_call()
+            if reached is not None:
+                raise self._plan_limit(reached, call.span)
         inputs = {k: v for k, v in values.items() if k != "record_type"}
         labels = {key: v.label for key, v in inputs.items()}
         label = _combined(inputs.values()).stored(frame.data_pc)

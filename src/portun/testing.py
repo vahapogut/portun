@@ -23,13 +23,25 @@ from portun import ast as A
 from portun import loading
 from portun.allowlists import NamedList, in_memory
 from portun.checker import analyze_labels
+from portun.config import PlanLimits
 from portun.declarations import check_declarations
 from portun.diagnostics import Severity
-from portun.driver import STOPPING_ERRORS, CheckResult, RunResult, run_source
+from portun.driver import (
+    STOPPING_ERRORS,
+    CheckResult,
+    RunResult,
+    check_source,
+    check_with,
+    run_source,
+)
 from portun.errors import PortunSecurityError, PortunSyntaxError
 from portun.interpreter import execute
 from portun.labels import BOTTOM, TOP, Label
 from portun.parser import parse
+from portun.plan.guard import PlanGuard
+from portun.plan.planner import Place, Planned, load_tools, write
+from portun.plan.request import Request
+from portun.plan.rules import PlanRules, ToolsFile, compose
 from portun.resolver import resolve
 from portun.runtime.approval import ApprovalHandler, ApprovalRequest, Scripted
 from portun.runtime.audit import MemoryAudit
@@ -86,6 +98,7 @@ class FakeWorld:
     files: dict[str, str] = field(default_factory=dict)
     outputs: dict[str, str] = field(default_factory=dict)
     """What each command prints; a command that is not listed prints nothing."""
+    payments: list[dict[str, Any]] = field(default_factory=list)
 
     def resolve(self, module: str, name: str) -> Callable[..., Any]:
         if module == "portun.std.markdown":
@@ -109,6 +122,7 @@ class FakeWorld:
             "read_text": self.read_text,
             "read_trusted_text": self.read_text,
             "write_text": self.write_text,
+            "pay": self.pay,
         }
         if name not in functions:
             raise Fault("R313", f"the fake world has no function '{name}'")
@@ -158,6 +172,9 @@ class FakeWorld:
     def write_text(self, path: str, text: str) -> None:
         self.files[path] = text
 
+    def pay(self, to: str, amount: float, urgent: bool = False) -> None:
+        self.payments.append({"to": to, "amount": amount, "urgent": urgent})
+
 
 @dataclass
 class ProgramRun:
@@ -194,7 +211,8 @@ def run_unchecked(
         check = CheckResult(source, None, None, [error.diagnostic])
         return RunResult(check, executed=False, diagnostics=check.diagnostics, error=error)
     services = services if services is not None else Services()
-    unloaded = loading.load(module, source)
+    tools = services.plan.rules.tools if services.plan is not None else None
+    unloaded = loading.load(module, source, tools)
     if unloaded:  # without its declarations there is no program to run, checked or not
         check = CheckResult(source, None, None, unloaded)
         return RunResult(check, executed=False, diagnostics=unloaded)
@@ -252,6 +270,7 @@ def run_program(
     variables: Mapping[str, Any] | None = None,
     project_dir: str = ".",
     allowlists: Mapping[str, Iterable[str] | NamedList] | None = None,
+    plan: PlanGuard | None = None,
 ) -> ProgramRun:
     """Run ``text`` with fake services and collect what happened.
 
@@ -292,6 +311,7 @@ def run_program(
             name: named if isinstance(named, NamedList) else in_memory({name: named})[name]
             for name, named in (allowlists or {}).items()
         },
+        plan=plan,
     )
     out = io.StringIO()
     source = Source(text, path=path)
@@ -308,3 +328,122 @@ def run_program(
             close()
     requests = list(getattr(handler, "requests", []))
     return ProgramRun(result, out.getvalue(), requests, audit.entries, world)
+
+
+PLAN_TOOLS = """\
+use demo.mail
+use std.files
+use std.http
+use std.shell
+
+extern python "portun_test_plan_tools":
+    @sink(dangerous)
+    def pay(to: str, amount: float, urgent: bool = False) -> None
+
+    @sink(public)
+    def post_comment(issue_id: int, text: str) -> None
+"""
+"""The tools file of the plans in the tests: mail, files, http and shell, a dangerous sink
+and a public one."""
+
+
+def plan_rules(request: str, model: str | None = None, tools: str = PLAN_TOOLS) -> PlanRules:
+    return PlanRules(Request.from_argument(request), ToolsFile("tools.portun", tools), model)
+
+
+def check_plan(
+    plan: str,
+    request: str,
+    *,
+    model: str | None = None,
+    variables: Mapping[str, Any] | None = None,
+    allowlists: Mapping[str, Iterable[str]] | None = None,
+    tools: str = PLAN_TOOLS,
+) -> CheckResult:
+    """Check ``plan`` as ``portun plan`` checks what its planner wrote: as ``plan.portun``,
+    after the ``use`` line of ``tools.portun`` (:data:`PLAN_TOOLS`)."""
+    rules = plan_rules(request, model, tools)
+    source = Source(compose(plan, rules.tools), path="plan.portun")
+    return check_source(
+        source,
+        variables=dict(variables or {}),
+        allowlists=in_memory(dict(allowlists or {})),
+        plan=rules,
+    )
+
+
+def run_plan(
+    plan: str,
+    request: str,
+    *,
+    check: bool = True,
+    model: str | None = None,
+    limits: PlanLimits | None = None,
+    tools: str = PLAN_TOOLS,
+    **options: Any,
+) -> ProgramRun:
+    """Run ``plan`` as a generated plan, with the rules and limits of one. ``check=False``
+    runs it without the checker, to reach the runtime checks."""
+    rules = plan_rules(request, model, tools)
+    guard = PlanGuard(rules, limits if limits is not None else PlanLimits())
+    text = compose(plan, rules.tools)
+    return run_program(text, check=check, path="plan.portun", plan=guard, **options)
+
+
+@dataclass
+class PlanWriting:
+    planned: Planned
+    prompts: list[str]
+    audit: list[dict[str, Any]]
+
+
+class _Prompts:
+    """A provider that keeps every prompt it is asked, for the tests of the planner."""
+
+    def __init__(self, llm: Any) -> None:
+        self.llm = llm
+        self.name = getattr(llm, "name", type(llm).__name__)
+        self.default_model = getattr(llm, "default_model", None)
+        self.prompts: list[str] = []
+
+    def ask(self, prompt: str, model: str | None) -> str:
+        self.prompts.append(prompt)
+        return self.llm.ask(prompt, model)
+
+
+def write_plan(
+    request: str,
+    responses: list[str] | None = None,
+    *,
+    llm: Any = None,
+    model: str | None = None,
+    limits: PlanLimits | None = None,
+    variables: Mapping[str, Any] | None = None,
+    allowlists: Mapping[str, Iterable[str]] | None = None,
+    tools: str = PLAN_TOOLS,
+) -> PlanWriting:
+    """Ask the planner for a plan as ``portun plan`` does, with the fake provider: answers from
+    ``responses`` in order, or ``llm``."""
+    provider = _Prompts(llm if llm is not None else ScriptedLLM(list(responses or [])))
+    frozen, problems = load_tools("tools.portun", tools, Place("plan.portun"))
+    if problems:
+        raise ValueError(f"the tools of the test have problems: {problems}")
+    rules = PlanRules(Request.from_argument(request), frozen, model or provider.default_model)
+    audit = MemoryAudit()
+    services = Services(
+        llm=provider,
+        audit=audit,
+        project=ProjectValues(dict(variables or {})),
+        allowlists=in_memory(dict(allowlists or {})),
+    )
+    planned = write(
+        rules,
+        place=Place("plan.portun"),
+        llm=provider,
+        model=model,
+        variables=services.project.values,
+        check=lambda source, plan: check_with(source, services, plan),
+        audit=audit,
+        limits=limits if limits is not None else PlanLimits(),
+    )
+    return PlanWriting(planned, provider.prompts, audit.entries)

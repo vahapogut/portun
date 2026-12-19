@@ -17,6 +17,8 @@ ERRORS = Path(__file__).resolve().parents[2] / "docs" / "errors"
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
 NOT_RUNNABLE = {"R315", "R319"}
 """Codes whose example cannot run here: a broken audit log file, a failing real model."""
+PLAN_CODES = {"E222", "S022", "S023", "R321"}
+"""Codes of generated plans (ADR-0084): the example is a tools file, a request and a plan."""
 
 
 def page(code: str) -> str:
@@ -49,10 +51,16 @@ def test_error_page_structure(code: str):
     results = [body for kind, body in FENCE.findall(section(text, "Example")) if kind != "portun"]
     if code in NOT_RUNNABLE:
         assert "text" in example
+    elif code in PLAN_CODES:
+        assert example[:4] == ["portun", "request", "portun", "error"]
     else:
         assert example[:2] in (["portun", "error"], ["portun", "text"])
     assert any(f"error[{code}]" in body for body in results), "show the exact error"
 
     fix = [kind for kind, _ in FENCE.findall(section(text, "Fix"))]
-    if code not in NOT_RUNNABLE:
+    if code in PLAN_CODES:
+        assert fix[:3] in (["request", "portun", "output"], ["request", "portun", "text"]), (
+            "show a fixed plan"
+        )
+    elif code not in NOT_RUNNABLE:
         assert fix[:2] in (["portun", "output"], ["portun", "text"]), "show a fixed program"

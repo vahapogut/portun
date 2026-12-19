@@ -2039,8 +2039,10 @@ never made here: they go to the maintainers first.
 
 ## ADR-0084: Plans written by a model
 
-- **Status:** draft. Not accepted, and nothing of it is implemented. It records the
-  conditions under which the feature may be built.
+- **Status:** accepted. Implemented as the experimental command `portun plan`
+  (`docs/plans.md`), with the decisions of ADR-0092 to ADR-0096; where the work departs
+  from this draft is listed at the end. The text above that list is the draft as it was
+  accepted, so that the departures stay readable.
 - **Context:** Today a person writes the plan of an agent, the Portun program, and a model
   only fills in data. B5 of the roadmap lets a model write the plan from a request. The
   danger is the one Portun exists for: whoever writes the plan decides where data goes.
@@ -2103,6 +2105,48 @@ never made here: they go to the maintainers first.
   scenario of its own; the audit log holds request, attempts and verdicts.
 - **Depends on:** `use` (ADR-0077), result labels (ADR-0072), known standard library
   effects (ADR-0075) and `[vars]` (ADR-0083).
+- **Departures from the draft:** every one keeps or narrows what a plan can do, and none
+  changes I1 to I9.
+  - **Rule 5 has five sources, not two.** Besides a value of `[vars]` and a value written
+    in the request, a value may be an element of a named list (`allowlist.named`), a value
+    that `allowlist.match` or `allowlist.filter` chose among such values, or a value that a
+    person approved with `human.approve` while the plan ran (ADR-0093). Each is a value a
+    person decided on before or during the run; without them a plan could not reply to a
+    contact or pay an approved account. Options that the plan writes for `allowlist.match`
+    do not count, so a plan cannot make a choice its own by writing the list.
+  - **Rule 5 is on the value, not on the constant.** The draft spoke of constants. The
+    checker and the run check the value that reaches the call: a value built with `+` or
+    an f-string from named parts is refused, and so is a part of a named text (ADR-0093).
+  - **"Word for word" is defined** (ADR-0092): the same characters at token boundaries,
+    case and script exact, so `100` is not in `1000` and a look-alike address is another
+    address. A number matches a number of the same value written as a token of its own.
+  - **The tools file.** The declarations come from a file the person names with `--tools`,
+    of `use` lines and `extern` blocks, which may `use` files one level deep; the command
+    puts `use "<tools file>"` before the plan. The planner's prompt holds the text of the
+    tools file and of every file it loads, besides the request, `[vars]` and the guide
+    (ADR-0094). The plan is named `plan.portun` next to the tools file
+    (`generated-plan.portun` if the tools file has that name) and is never written to disk.
+  - **The request file** is any UTF-8 file the person names with `--request-file`, not one
+    under `read_trusted_text`: the command cannot tell who wrote a file, so the help text
+    and the documents say that text passed as the request gets the person's trust. A
+    request with a control character, empty or longer than 20 000 characters is refused.
+  - **Two attempts in all.** Rule 7 says 2 attempts, and so does the code: the first plan
+    and, if the checker refuses it, one more with the checker's messages; a third is never
+    asked for. An answer without a ```` ```portun ```` block counts as an attempt.
+  - **Codes.** `E222` for a declaration in a plan, `S022` for rule 5, `S023` for another
+    model, `R321` for a limit (ADR-0095). The limits are `[plan]` in `portun.toml`:
+    `max_sink_calls` 10, `max_llm_calls` 25, `max_steps` 10000. A sink call is counted
+    before a person is asked about it, and a step is a statement that runs or an iteration
+    of a comprehension; declarations are not steps.
+  - **The audit log** writes every planning step in full, whatever `--audit-content` says,
+    and also the tools file and the files it loads with their SHA-256, the limits, and the
+    person's answer to the plan (ADR-0095, ADR-0096).
+  - **Approval of the plan** goes to the terminal (`Run this plan? [y/N]`, no plan without
+    a terminal) or, with `--approvals command`, to the approval command as a request of
+    kind `plan`, version 3 of the request; a plan is never offered always. `--print-only`
+    shows the plan and runs nothing. No option skips the approval (ADR-0096).
+  - **The model rule** also refuses any `model=` when `[llm]` names no model, and a
+    `model=` that is not a string literal.
 
 ## ADR-0085: The tools of an MCP server are extern functions
 
@@ -2559,3 +2603,198 @@ never made here: they go to the maintainers first.
   the command; Portun only makes them available in the same form for every command. A
   command that checks `version == 1` now answers no, which is the safe failure. Look-alikes
   inside ASCII (`rn` and `m`, `1` and `l`) are still not detected.
+
+## ADR-0092: What "word for word in the request" means
+
+- **Status:** accepted.
+- **Context:** Rule 5 of ADR-0084 lets a generated plan pass a constant to a destination, a
+  trusted parameter or a dangerous sink only if, among other things, the constant occurs
+  word for word in the request. A substring test is not enough: "100" occurs in "1000",
+  `example.com` occurs in `alice@example.com`, and `bob@example.com` occurs in
+  `bob@example.com.evil.org`. A regular-expression word boundary (`\b`) still accepts the
+  last two, because `@` and `.` are boundaries.
+- **Decision:**
+  1. A text constant matches the request when it equals a part of it that starts where a
+     token starts and ends where a token ends. Tokens are separated by white space. A token
+     starts at its first character, or after any opening quotes and brackets in front of it
+     (`"`, `'`, `` ` ``, `(`, `[`, `{`, `<`, `«`, `“`, `‘`). It ends at its last character,
+     or before any closing quotes, closing brackets and sentence punctuation after it
+     (`"`, `'`, `` ` ``, `)`, `]`, `}`, `>`, `»`, `”`, `’`, `.`, `,`, `;`, `:`, `!`, `?`).
+     A constant may span several tokens (`"Q3 report"`). The comparison is exact: case,
+     every code point and every space count, and nothing is normalized. The empty text never
+     matches.
+  2. A number constant matches when the request has a number token of the same value.
+     Number tokens are digits with at most one decimal point, with a sign only right after
+     white space, an opening bracket or the start, and with no letter, digit, `.` or `,`
+     glued to either end (so `1,000` and `v2` hold no number token, and `-50` is minus
+     fifty). Values are compared as decimals, so `1.50` matches `1.5`.
+  3. `True`, `False` and `None` never match the request; they reach such a parameter only
+     as a value of `[vars]` or a value a person approved.
+  4. Text constants are matched only against the request as text, never as numbers, and
+     the reverse: the text `"100"` is a token test, the number `100` a number-token test.
+- **Alternatives:** `\b`, as above. Case-insensitive matching: an address that differs in
+  case is not what the person wrote, and some systems treat case as significant. Unicode
+  normalization: two strings that look the same but differ in code points are exactly
+  the look-alike problem of ADR-0069; with an exact comparison the Cyrillic copy of an
+  address does not match.
+- **Consequences:** A person who writes two addresses joined by a comma and no space has
+  written one token, and neither address matches alone: the stricter reading fails closed.
+  The same functions serve the checker and the runtime (`portun.plan.request`), so the two
+  cannot read the request differently.
+
+## ADR-0093: How rule 5 of ADR-0084 is enforced
+
+- **Status:** accepted.
+- **Context:** Rule 5 decides which values a generated plan may pass to a `dest[...]` or
+  `trusted[...]` parameter or to any parameter of a `dangerous` sink. The labels do not
+  decide it: a string literal of the plan is trusted (I1 lets it through), yet the plan's
+  author is the model. The rule must hold for the value that arrives, not only for the
+  literal in the text, or `f"{name}@evil.com"` and a list of options the plan wrote itself
+  would get around it.
+- **Decision:**
+  1. A value that the plan passes to such a parameter must be one of: (a) a constant that
+     matches the request (ADR-0092); (b) a value of `[vars]` or an element of a list in
+     `[vars]`; (c) an element of a list of `[allowlists]`; (d) a value chosen by
+     `allowlist.match` or `allowlist.filter` from options that are themselves (a) to (c);
+     (e) a value that `human.approve` returned in this run, or any part of one (an element,
+     a key, a field), since the person saw all of it. A list, tuple, dict or record is such
+     a value when every element, key and field value is one. Nothing else is: not a value
+     computed by the plan (an f-string, `+`, a method, a built-in), not the result of a
+     source even if it is trusted, not an answer of the model, and not a sink call that a
+     person allowed (only `human.approve` names a value).
+  2. Only the arguments that the plan passes are checked. A declared default is written by
+     the person in the declarations.
+  3. **At run time**, before every such call and only in a generated plan, the interpreter
+     checks the value that arrives with the same functions that read the request, and
+     stops the run with `S022` (a security error, I7) when it is none of the five. The
+     check is in the interpreter, so a plan the checker missed is still stopped; there is
+     no flag that turns it off.
+  4. **Statically**, `portun.plan.constants` follows each such argument back through the
+     plan. The analysis is separate from the label analysis: it tracks, for every variable,
+     whether each of its possible values is one of the five, whether it may be `None`, and
+     where it comes from. It follows assignments, mutations (`append`, `x[k] = v`, ...;
+     values are copied, ADR-0015, so a mutation is visible at the variable), branches,
+     loops (to a fixed point) and comprehensions; a test `x is None`, `x is not None` or
+     `if x:` narrows `x`, so that the result of `allowlist.match` is accepted after it was
+     checked for `None`. A parameter or the result of a function of the plan counts as
+     computed. Elements of a value are only taken as allowed when the value is a list,
+     tuple, dict or record: characters of an allowed string are not allowed.
+  5. A literal counts statically if it matches the request or equals a `[vars]` value;
+     the checker does not read the list files, so a literal that is only on a named list is
+     refused by the checker and must be chosen with `allowlist.named` or `allowlist.match`.
+     Everything the checker accepts passes the runtime check, as I8 requires of I1 to I3;
+     a disagreement is a bug.
+  6. The summary shown to the person lists, for each such argument, where its values come
+     from.
+- **Alternatives:** A new component of the label: every operation of the label analysis
+  would need a rule for it, and a mistake in any of them would let a computed value
+  through; a separate, small analysis is easier to review. Checking only literals: the
+  attacks of rule 5 are exactly computed values. Counting trusted sources: ADR-0084 lists
+  what a value may be, and a contact list read at run time is not something the person
+  named for this request; a person who wants it puts it in `[allowlists]`.
+- **Consequences:** A plan must pass the values the person named directly, not through its
+  own functions; the planner's prompt says so. A plan that reads `my_contacts()` cannot
+  send to a contact unless the list is also in `[allowlists]`. I1 to I3 still apply on
+  top of rule 5: a value that rule 5 allows must still be trusted.
+
+## ADR-0094: The tools file of a plan, and what the planner sees
+
+- **Status:** accepted.
+- **Context:** `portun plan --tools TOOLS.portun` gives a plan exactly the declarations of a
+  file the person writes. The command puts `use "TOOLS.portun"` in front of the plan. A file
+  loaded with `use` may only declare (ADR-0077), but a tools file that cannot itself `use
+  std.http` would make the person copy shipped definitions, which S017 exists to prevent.
+- **Decision:**
+  1. The tools file of a plan may hold `use` lines besides records and extern blocks. Its
+     `use` lines follow every rule of ADR-0077 (a path relative to the tools file, inside
+     the project, no link; `std` and `demo` from the package) and load files that only
+     declare. This applies to the tools file of `portun plan` only, one level deep.
+  2. The generated program is `use "<tools file>"` on line 1 and the plan from line 2,
+     checked as a file named `plan.portun` next to the tools file
+     (`generated-plan.portun` if the tools file has that name). The file is never written.
+  3. Before the planner is asked, the tools file is checked alone (the program that is only
+     the `use` line). A tools file with errors is a usage error, and no model is called.
+  4. The planner's prompt is the prompt that ships with Portun, the request, the values of
+     `[vars]`, the text of the tools file and of every file it loads, and the language
+     guide (`docs/llm-guide.md`, shipped in the package). The command takes nothing else:
+     its prompt function accepts the request only as a `Request`, which is made from the
+     command line or from a file named on it.
+  5. A request from a file is read like `read_trusted_text`: the command cannot know who
+     wrote it, and passing the file is the person's claim that only they did. The
+     documents and the command's help say that untrusted text given as the request gets
+     the person's trust.
+- **Alternatives:** Let any loaded file `use` others: a wider change to ADR-0077 than plans
+  need. Put the tools file's text into the program instead of a `use` line: the plan's
+  line numbers would depend on the tools file, and the tools file's statements would be
+  program text. Show the planner only the tools file: a tools file that says `use std.http`
+  would hide the declarations the plan may call.
+- **Consequences:** The texts of loaded definition files go to the model provider with the
+  request, as the program's own model calls send data. No page, mail, file content or
+  model output is in the prompt, because none exists before the first statement runs.
+
+## ADR-0095: Attempts, codes, limits and the audit log of a generated plan
+
+- **Status:** accepted.
+- **Context:** ADR-0084 limits the planner's attempts, refuses declarations in a plan,
+  pins the model, limits a run and logs the planning. Each needs a form.
+- **Decision:**
+  1. **Two attempts in all.** A plan that fails the check goes back once, with the
+     checker's messages (positions, labels, help; no data exists yet). An answer without a
+     ```` ```portun ```` block is an attempt too. After the second failure the command
+     stops, prints the last messages and runs nothing. The draft's "the limit is 2
+     attempts" and "the third attempt never happens" are read as two attempts in total.
+  2. **E222** "declaration in a generated plan": a `use`, `extern` block, `import` or `test`
+     anywhere in the plan. It is found before the plan is loaded or checked, and nothing
+     else is reported with it.
+  3. **S022** "value of a plan not named by the person": rule 5 (ADR-0093), from the
+     checker and at run time.
+  4. **S023** "model of a plan is not the configured one": `model=` in a generated plan
+     must be a text literal equal to `[llm] model`, or, without it, the provider's default
+     model; without either, a plan cannot name a model. Checked statically and at run
+     time.
+  5. **R321** "limit of a plan reached": `[plan] max_sink_calls` (default 10),
+     `max_llm_calls` (default 25) and `max_steps` (default 10000) in `portun.toml`. A sink
+     call is counted when it is about to happen, before a person is asked about it; a model
+     call is one `llm.ask` or `llm.extract` (each `llm.extract` may ask again up to `[llm]
+     max_retries` times); a step is a statement executed or one iteration of a
+     comprehension. The call that would exceed a limit is not made and the run stops (fail
+     closed). The limits apply to generated plans only and are shown to the person.
+  6. **Audit.** Before the first statement, the log has `plan` entries: the request (in
+     full, with where it came from), the planner's provider and model, the tools file and
+     its SHA-256, the limits; every attempt with the model's whole answer, the plan taken
+     from it and the checker's verdict and messages; and the answer of the plan approval,
+     or that the plan was only printed. These are written in full whatever
+     `--audit-content` says.
+- **Alternatives:** Three attempts, as the AgentDojo harness had: every attempt is another
+  chance to probe the checker. Counting model requests instead of calls: one `llm.extract`
+  that asks again would stop in the middle of an answer. A step limit by time: not
+  reproducible.
+- **Consequences:** A plan that loops over a large inbox reaches the step limit; the
+  person raises it in `portun.toml`, where it is shown in the summary.
+
+## ADR-0096: A person approves a plan, on the terminal or through the approval command
+
+- **Status:** accepted.
+- **Context:** Rule 8 of ADR-0084: a person sees the plan and a summary before it runs.
+  The approval command (ADR-0089) answers requests about values, not about programs.
+- **Decision:**
+  1. A plan is approved through the approval handler that `--approvals` names, with a
+     request of the new kind `plan`. The terminal shows the plan with line numbers and the
+     summary (the sinks it can call, the rule 5 values and where they come from, the
+     number of `human.approve` and `human.confirm` calls in its text, the limits) and asks
+     `Run this plan? [y/N]`. Without a terminal the answer is no. `--approvals deny`
+     refuses the plan.
+  2. The request to the approval command gets a field `plan` with `text` (the whole
+     program), `sha256`, `request` and `summary`, and `program` names the generated file.
+     The request format becomes version 3 for every request, as in ADR-0091: a command
+     written for version 2 must not take a plan request for one it knows. The example's
+     `review.py` shows plans and answers no to other versions.
+  3. There is no flag that skips the approval. `--print-only` prints the plan and the
+     summary and runs nothing.
+  4. While the plan runs, `human.approve`, `human.confirm` and sink approvals go to the
+     same handler, as for any program; the command never answers them.
+- **Alternatives:** A separate approval channel for plans: a second thing to configure and
+  secure. Keeping version 2 for requests other than plans: a reader of the version could
+  not tell which kinds a command was written for.
+- **Consequences:** An approval command written for version 2 answers no to every request
+  until it is updated, which is the safe failure.

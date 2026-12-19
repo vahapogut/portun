@@ -434,10 +434,10 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
 | `S020` / `S021` | an `extern mcp` tool must match what its server lists: start from `portun mcp inspect <server>`. A `@read_only` tool takes private data only in a `private[T]` parameter; a tool that sends its arguments on (search, web request) is `@sink(external)` |
+| `S022` / `S023` / `E222` / `R321` | in a plan of `portun plan`: write a destination, path, command or amount exactly as the request writes it, read it with `vars.get`, choose it with `allowlist.match` on `allowlist.named`, or ask `human.approve`; never build it with `+` or an f-string; leave out `model=`; write no `use`, `extern`, `import` or `test`; keep loops within the limits |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
-| `E202` | pass the value into the function and return the new value |
-| `E203` | store the value in a variable, change it there |
+| `E202` / `E203` | pass the value into the function and return the new value; store a value in a variable to change it |
 | `E205` | do not reuse the name of a record, extern function or `llm`/`human`/`allowlist`/`extern`/`vars` |
 | `E208` | wrong arguments: records take keyword arguments only, give every field |
 | `E214` | `llm.script`, `human.script` and `extern.script` only work inside a `test` block |

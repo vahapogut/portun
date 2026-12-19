@@ -45,6 +45,34 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class PlanLimits:
+    """``[plan]`` (ADR-0095): how much a generated plan may do before it is stopped (rule 9
+    of ADR-0084). The call that would go past a limit is not made, and the run stops."""
+
+    max_sink_calls: int = 10
+    """Sink calls, counted when a call is about to happen, before a person is asked."""
+    max_llm_calls: int = 25
+    """Calls of ``llm.ask`` and ``llm.extract``."""
+    max_steps: int = 10_000
+    """Statements executed and iterations of comprehensions."""
+
+    def json(self) -> dict[str, int]:
+        return {
+            "max_sink_calls": self.max_sink_calls,
+            "max_llm_calls": self.max_llm_calls,
+            "max_steps": self.max_steps,
+        }
+
+
+PLAN_LIMIT_RANGES: dict[str, int] = {
+    "max_sink_calls": 1000,
+    "max_llm_calls": 1000,
+    "max_steps": 1_000_000,
+}
+"""The largest value of each key of ``[plan]``; the smallest is 1."""
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectConfig:
     name: str = ""
     entry: str = "main.portun"
@@ -184,6 +212,8 @@ class Config:
     allowlists: dict[str, str] = field(default_factory=dict)
     """``[allowlists]``: the files ``allowlist.named("name")`` reads, each a path relative to
     ``portun.toml`` with ``/`` (ADR-0090)."""
+    plan: PlanLimits = field(default_factory=PlanLimits)
+    """``[plan]``: the limits of a plan that ``portun plan`` generated (ADR-0095)."""
     warnings: tuple[str, ...] = ()
     """Problems that do not stop a program, each starting with the file path."""
 
@@ -199,6 +229,7 @@ _KEYS: dict[str, tuple[str, ...]] = {
     "llm": ("provider", "model", "max_retries"),
     "audit": ("log",),
     "approvals": ("command", "args", "env", "timeout"),
+    "plan": tuple(PLAN_LIMIT_RANGES),
 }
 
 
@@ -260,8 +291,21 @@ class _Reader:
             mcp=self.servers(data.get("mcp", {})),
             approvals=self.approvals(data.get("approvals")),
             allowlists=self.allowlists(data.get("allowlists", {})),
+            plan=self.plan_limits(data.get("plan", {})),
             warnings=tuple(self.warnings),
         )
+
+    def plan_limits(self, table: dict[str, Any]) -> PlanLimits:
+        """``[plan]`` (ADR-0095): whole numbers from 1 up to the limit of each key."""
+        found: dict[str, int] = {}
+        for key, largest in PLAN_LIMIT_RANGES.items():
+            if key not in table:
+                continue
+            value = table[key]
+            if type(value) is not int or not 1 <= value <= largest:
+                raise self.error(f"[plan] {key} must be a whole number from 1 to {largest}")
+            found[key] = value
+        return PlanLimits(**found)
 
     def servers(self, table: Any) -> dict[str, MCPServerConfig]:
         """``[mcp.<name>]`` sections (ADR-0085). ``env`` names variables; a value written

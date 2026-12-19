@@ -37,6 +37,7 @@ from portun.config import find_config
 from portun.diagnostics import Diagnostic
 from portun.errors import PortunSyntaxError
 from portun.parser import parse
+from portun.plan.rules import LoadedFile, ToolsFile
 from portun.shipped import shipped
 from portun.source import Source, Span
 
@@ -181,62 +182,117 @@ def _resolve(use: A.Use, source: Source) -> tuple[str, str, str]:
     return shown, shown, shipped_text(use.namespace, use.target)
 
 
-def load(module: A.Module, source: Source) -> list[Diagnostic]:
+def load(
+    module: A.Module,
+    source: Source,
+    tools: ToolsFile | None = None,
+    record: list[LoadedFile] | None = None,
+) -> list[Diagnostic]:
     """Replace every ``use`` of ``module`` by the declarations it names.
+
+    ``tools`` is the tools file of a generated plan (ADR-0094): the program's ``use`` of it
+    loads its text from memory, the text the planner was shown, and only that file may
+    itself ``use`` definition files, one level deep. Files it loads are taken from
+    ``tools.loaded`` when they are there, and every file loaded for it is appended to
+    ``record``.
 
     Returns the problems (``E215``, or the syntax error of a loaded file). With any problem
     the program must not be checked further or run: its declarations are incomplete."""
-    problems: list[Diagnostic] = []
-    seen: dict[str, int] = {}
+    loader = _Loader(source, tools, record)
     body: list[A.Stmt] = []
     for stmt in module.body:
         if not isinstance(stmt, A.Use):
             body.append(stmt)
             continue
-        try:
-            shown, identity, text = _resolve(stmt, source)
-            if identity in seen:
-                written = shown if stmt.namespace else stmt.target
-                raise Refused(
-                    f"'{written}' is loaded twice", label=f"already loaded on line {seen[identity]}"
-                )
-        except Refused as refused:
-            problems.append(
-                Diagnostic(
-                    code="E215",
-                    message=str(refused),
-                    file=source.path,
-                    span=stmt.target_span,
-                    label=refused.label,
-                    help=refused.help,
-                )
-            )
+        if tools is not None and stmt.namespace is None and stmt.target == tools.name:
+            shown = posixpath.join(posixpath.dirname(source.path), tools.name)
+            body += loader.declarations(stmt, (shown, f"tools:{shown}", tools.text), nested=True)
             continue
-        seen[identity] = stmt.span.line
+        body += loader.follow(stmt)
+    module.body = body
+    return annotate(loader.problems, source)
+
+
+class _Loader:
+    def __init__(
+        self, source: Source, tools: ToolsFile | None, record: list[LoadedFile] | None
+    ) -> None:
+        self.source = source
+        self.problems: list[Diagnostic] = []
+        self.seen: dict[str, int] = {}
+        self.cached = {} if tools is None else {f.key: f for f in tools.loaded}
+        self.record = record
+
+    def follow(self, stmt: A.Use, *, cache: bool = False) -> list[A.Stmt]:
+        key = f"{stmt.namespace}.{stmt.target}" if stmt.namespace else stmt.target
+        try:
+            if cache and key in self.cached:
+                found = self.cached[key]
+                resolved = (found.shown, found.identity, found.text)
+            else:
+                resolved = _resolve(stmt, self.source)
+        except Refused as refused:
+            self._refused(stmt, refused)
+            return []
+        if cache and self.record is not None:
+            self.record.append(LoadedFile(key, *resolved))
+        return self.declarations(stmt, resolved)
+
+    def declarations(
+        self, stmt: A.Use, resolved: tuple[str, str, str], *, nested: bool = False
+    ) -> list[A.Stmt]:
+        shown, identity, text = resolved
+        if identity in self.seen:
+            written = shown if stmt.namespace else stmt.target
+            self._refused(
+                stmt,
+                Refused(
+                    f"'{written}' is loaded twice",
+                    label=f"already loaded on line {self.seen[identity]}",
+                ),
+            )
+            return []
+        self.seen[identity] = stmt.span.line
         loaded = Source(text, path=shown)
-        source.loaded[shown] = loaded
-        source.loaded_spans[shown] = stmt.target_span
+        self.source.loaded[shown] = loaded
+        self.source.loaded_spans[shown] = stmt.target_span
         try:
             declarations = parse(loaded)
         except PortunSyntaxError as error:
-            problems.append(_in_file(error.diagnostic, shown))
-            continue
+            self.problems.append(_in_file(error.diagnostic, shown))
+            return []
         _mark(declarations, shown)
+        body: list[A.Stmt] = []
         for inner in declarations.body:
             if isinstance(inner, A.RecordDef | A.ExternBlock):
                 body.append(inner)
-                continue
-            problems.append(
-                Diagnostic(
-                    code="E215",
-                    message=_CONTENT,
-                    file=shown,
-                    span=_first_line(inner.span, loaded),
-                    label=f"this is {_kind(inner)}",
+            elif nested and isinstance(inner, A.Use):
+                # The tools file of a plan may load definition files (ADR-0094, 1); the files
+                # it loads may not, as any loaded file.
+                body += self.follow(inner, cache=True)
+            else:
+                self.problems.append(
+                    Diagnostic(
+                        code="E215",
+                        message=_CONTENT,
+                        file=shown,
+                        span=first_line(inner.span, loaded),
+                        label=f"this is {_kind(inner)}",
+                    )
                 )
+        return body
+
+    def _refused(self, stmt: A.Use, refused: Refused) -> None:
+        self.problems.append(
+            Diagnostic(
+                code="E215",
+                message=str(refused),
+                file=stmt.target_span.file or self.source.path,
+                span=stmt.target_span,
+                label=refused.label,
+                help=refused.help,
             )
-    module.body = body
-    return annotate(problems, source)
+        )
 
 
 def annotate(diagnostics: list[Diagnostic], source: Source) -> list[Diagnostic]:
@@ -245,7 +301,7 @@ def annotate(diagnostics: list[Diagnostic], source: Source) -> list[Diagnostic]:
         span = source.loaded_spans.get(diagnostic.file)
         if span is None or diagnostic.file == source.path:
             continue
-        note = f"loaded by {source.path}, line {span.line}"
+        note = f"loaded by {span.file or source.path}, line {span.line}"
         if note not in diagnostic.notes:
             diagnostic.notes = [*diagnostic.notes, note]
     return diagnostics
@@ -261,7 +317,8 @@ def _kind(stmt: A.Stmt) -> str:
     return "a statement"
 
 
-def _first_line(span: Span, source: Source) -> Span:
+def first_line(span: Span, source: Source) -> Span:
+    """``span``, cut to the end of its first line: where a block statement is shown."""
     if span.end_line == span.line:
         return span
     end = len(source.line_text(span.line)) + 1

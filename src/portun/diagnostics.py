@@ -58,6 +58,7 @@ ERROR_CODES: dict[str, str] = {
     "E219": "unknown MCP server",
     "E220": "unknown allowlist",
     "E221": "invalid allowlist",
+    "E222": "declaration in a generated plan",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",
@@ -74,6 +75,8 @@ ERROR_CODES: dict[str, str] = {
     "S019": "declaration says less than the standard library function does",
     "S020": "MCP tool does not match its declaration",
     "S021": "private value reaches an MCP tool",
+    "S022": "value of a plan not named by the person",
+    "S023": "model of a plan is not the configured one",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",
@@ -95,6 +98,7 @@ ERROR_CODES: dict[str, str] = {
     "R318": "invalid answer from the model",
     "R319": "LLM call failed",
     "R320": "MCP server failed",
+    "R321": "limit of a plan reached",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

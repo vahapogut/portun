@@ -14,6 +14,11 @@ block are the servers the checker knows (``E219``); before any ```toml block, it
 and checks no server name. No MCP server is ever started: a tool answers only in a ``test``
 block, from ``extern.script``.
 
+A ```request block makes the ```portun block after it a plan of ``portun plan`` (ADR-0084): the
+request is the block's text, the tools file is the nearest ```portun block before it in the
+same file whose first line is ``# tools.portun``, and its errors are rendered for a file
+named ``plan.portun``. It runs as a generated plan, with rule 5 and the limits.
+
 Other blocks: ```toml is a valid ``portun.toml``; ```json parses (``, ...`` marks an elided
 excerpt); ```python in the README is an excerpt of an example program (GitHub cannot
 highlight Portun); in ```bash, every ``portun`` command parses with the real CLI, every
@@ -39,9 +44,12 @@ import pytest
 
 from portun.allowlists import NamedList, in_memory
 from portun.cli import build_parser
-from portun.config import load_config
+from portun.config import PlanLimits, load_config
 from portun.diagnostics import render_all
 from portun.driver import check_source, run_source
+from portun.plan.guard import PlanGuard
+from portun.plan.request import Request
+from portun.plan.rules import PlanRules, ToolsFile, compose
 from portun.runtime.approval import DenyAll
 from portun.runtime.audit import MemoryAudit
 from portun.runtime.context import ProjectValues, Services
@@ -61,6 +69,7 @@ DOC_FILES = [
 PURE = ("json", "math", "re", "pathlib")
 
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
+TOOLS_MARK = "# tools.portun\n"
 TEST_BLOCK = re.compile(r'^test "', re.MULTILINE)
 
 
@@ -72,7 +81,8 @@ def run_example(
     ``variables`` is the ``[vars]`` table of the ``toml`` block before the program, as JSON;
     ``servers`` the names of its ``[mcp]`` servers (``null``: no ``toml`` block yet); its
     ``[allowlists]`` are found by ``where``."""
-    source = Source(program, path="example.portun")
+    source = example_source(program, where)
+    rules = plan_rules(where)
     lists = named_lists(where)
     externs, pure = PythonExterns([]), PureModules(PURE, [])
     project = ProjectValues(json.loads(variables), "/home/ada/agent")
@@ -103,6 +113,7 @@ def run_example(
         audit=MemoryAudit(),
         project=project,
         allowlists=lists,
+        plan=None if rules is None else PlanGuard(rules, PlanLimits()),
     )
     result = run_source(source, stdout=out, services=services)
     if result.diagnostics:
@@ -120,8 +131,10 @@ def blocks() -> list[tuple[str, str, str, str, str, str, str, str]]:
         text = doc.read_bytes().decode("utf-8")
         fences = list(FENCE.finditer(text))
         pure, variables, servers, lists = "", "{}", "null", ()
+        tools: str | None = None
         for i, block in enumerate(fences):
             kind, body = block.groups()
+            previous = fences[i - 1].groups() if i > 0 else ("", "")
             if kind == "toml":
                 config = tomllib.loads(body)
                 pure = ",".join(config.get("python", {}).get("pure", []))
@@ -132,12 +145,36 @@ def blocks() -> list[tuple[str, str, str, str, str, str, str, str]]:
             line = text.count("\n", 0, block.start()) + 1
             where = f"{doc.relative_to(ROOT).as_posix()}:{line}"
             ALLOWLISTS[where] = lists
+            if kind == "portun" and previous[0] == "request":
+                if tools is None:
+                    raise ValueError(f"{where}: a plan needs a `# tools.portun` block before it")
+                PLANS[where] = (previous[1].rstrip("\n"), tools)
+            elif kind == "portun" and body.startswith(TOOLS_MARK):
+                tools = body
             found.append((where, kind, body, *following, pure, variables, servers))
     return found
 
 
 ALLOWLISTS: dict[str, tuple[str, ...]] = {}
 """The names in ``[allowlists]`` of the ``toml`` block before each block, by ``where``."""
+PLANS: dict[str, tuple[str, str]] = {}
+"""``(request, tools file)`` of every ```portun block that is a plan, by ``where``."""
+
+
+def plan_rules(where: str) -> PlanRules | None:
+    """The rules of the plan at ``where``, with no model in ``[llm]``; None for a program."""
+    if where not in PLANS:
+        return None
+    request, tools = PLANS[where]
+    return PlanRules(Request.from_argument(request), ToolsFile("tools.portun", tools), None)
+
+
+def example_source(program: str, where: str) -> Source:
+    """The program at ``where``; a plan after the ``use`` line of its tools file."""
+    rules = plan_rules(where)
+    if rules is None:
+        return Source(program, path="example.portun")
+    return Source(compose(program, rules.tools), path="plan.portun")
 
 
 def named_lists(where: str) -> dict[str, NamedList]:
@@ -177,11 +214,12 @@ def test_doc_example(
 ):
     if kind == "text":
         check = check_source(
-            Source(program, path="example.portun"),
+            example_source(program, where),
             pure_modules=PURE,
             variables=json.loads(variables),
             mcp_servers=json.loads(servers),
             allowlists=named_lists(where),
+            plan=plan_rules(where),
         )
         assert check.errors == []
         return
@@ -196,11 +234,12 @@ def test_doc_program_passes_the_checker(
 ):
     declared = PURE + tuple(name for name in pure.split(",") if name)
     check = check_source(
-        Source(program, path="example.portun"),
+        example_source(program, where),
         pure_modules=declared,
         variables=json.loads(variables),
         mcp_servers=json.loads(servers),
         allowlists=named_lists(where),
+        plan=plan_rules(where),
     )
     assert check.errors == []
 

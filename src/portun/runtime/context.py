@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from portun.allowlists import NamedList
 from portun.runtime.approval import ApprovalHandler, DenyAll
@@ -21,6 +21,9 @@ from portun.runtime.llm import DEFAULT_MAX_RETRIES, LLMProvider, NoLLM
 from portun.runtime.mcp import MCPServers, NoMCP
 from portun.runtime.progress import Progress
 from portun.runtime.python_bridge import PureModules
+
+if TYPE_CHECKING:
+    from portun.plan.guard import PlanGuard
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +59,9 @@ class Services:
     """``portun run --verbose``: told about every audit entry after it is written."""
     allowlists: Mapping[str, NamedList] = field(default_factory=dict)
     """``[allowlists]``, read once when the run starts (ADR-0090)."""
+    plan: PlanGuard | None = None
+    """The rules and limits of a generated plan (ADR-0084), for a run of one; ``None`` for
+    any other program."""
 
 
 def answers_in_order(fake: object) -> bool:
