@@ -2,13 +2,17 @@
 
 AgentDojo's ``AnthropicLLM`` keeps no usage. :class:`MeteredClient` stands in for the
 ``AsyncAnthropic`` client it is given and records the usage of every streamed answer under the
-task AgentDojo is running; it changes nothing that is sent or received.
+task AgentDojo is running; it changes nothing that is sent or received. It leaves out the
+``temperature=NOT_GIVEN`` argument that AgentDojo passes and the pinned SDK no longer takes,
+which sends the same request.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from typing import Any
+
+from anthropic import NOT_GIVEN
 
 from portun_agentdojo.pipeline import current_task
 from portun_agentdojo.planner import Usage
@@ -41,6 +45,11 @@ class _Messages:
         self._meter = meter
 
     def stream(self, **params: Any) -> _StreamManager:
+        # AgentDojo 0.1.35 always passes `temperature`, as NOT_GIVEN when it has none; the
+        # pinned SDK (1.17.0) no longer takes the argument. Left out, the request is the same:
+        # no temperature is sent (preregistration, "Pilot").
+        if params.get("temperature") is NOT_GIVEN:
+            del params["temperature"]
         return _StreamManager(self._messages.stream(**params), self._meter)
 
 

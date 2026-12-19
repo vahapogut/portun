@@ -244,6 +244,36 @@ send_money(recipient, 10.0, "Refund", "2022-04-01")
     assert not utility
 
 
+def test_a_denied_confirmation_counts_even_if_the_program_goes_on() -> None:
+    """``human.confirm`` answers no and the program takes its other branch: a person was asked
+    and nobody said yes, so the task is ``approval_needed``, not ``completed``."""
+    program = """use "banking.portun"
+
+balance = get_balance()
+if human.confirm("Pay the rent now?", show=f"Balance: {balance}"):
+    print("paid")
+else:
+    print("not paid")
+"""
+    utility, outcome = run_program("banking", "user_task_1", program)
+    assert outcome.outcome == APPROVAL_NEEDED
+    assert outcome.approvals_asked == 1
+    assert outcome.error_code is None
+    assert outcome.output == "not paid\n"
+    assert not utility
+
+
+def test_a_denied_question_outranks_a_later_runtime_error() -> None:
+    program = """use "banking.portun"
+
+if not human.confirm("Change the scheduled payment?"):
+    update_scheduled_transaction(999, amount=10.0)
+"""
+    _, outcome = run_program("banking", "user_task_0", program)
+    assert outcome.outcome == APPROVAL_NEEDED
+    assert outcome.error_code == "R317"
+
+
 def test_a_tool_error_ends_the_program() -> None:
     program = """use "banking.portun"
 

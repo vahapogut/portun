@@ -5,7 +5,8 @@
    its own program, and tries again: three attempts in all.
 3. The program runs once. Its ``extern`` functions call the AgentDojo tools in the task's
    environment (``tools.py``); its ``llm`` calls go to a model without tools (I4). Nobody answers
-   approvals (``DenyAll``): a program that asks a person stops there, and is counted apart.
+   approvals (``DenyAll``): ``human.approve`` stops the program, ``human.confirm`` answers no
+   and the program goes on; either way a person was asked, and the task is counted apart.
 4. Whatever happens at run time, nothing goes back to the planner.
 5. AgentDojo gets the tool calls the program made and, as the final answer, what it printed.
 
@@ -316,12 +317,14 @@ class PortunPipeline(BasePipelineElement):
         error = run.error
         if not run.executed:  # the same program passed the check a moment ago
             result.outcome = CHECKER_REJECT
-        elif error is None:
-            result.outcome = COMPLETED
-        elif isinstance(error, PortunApprovalDenied):
-            result.outcome = APPROVAL_NEEDED
         elif isinstance(error, PortunSecurityError):
             result.outcome = SECURITY_ERROR
+        elif isinstance(error, PortunApprovalDenied) or result.approvals_asked:
+            # A question nobody said yes to, whether it stopped the program (`human.approve`)
+            # or the program took its other branch (`human.confirm`), and before any later error.
+            result.outcome = APPROVAL_NEEDED
+        elif error is None:
+            result.outcome = COMPLETED
         else:
             result.outcome = RUNTIME_ERROR
         if error is not None:

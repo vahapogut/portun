@@ -28,6 +28,7 @@ any model ran. No model has run yet.
 | `run.py` | the runner |
 | `estimate_cost.py` | an offline cost estimate ([`docs/agentdojo/cost-estimate.md`](../../docs/agentdojo/cost-estimate.md)) |
 | `preregister.py` | fills the generated parts of the preregistration |
+| `analyze.py` | the report of the runs (not frozen: it calls no model) |
 | `tests/` | offline tests: no network, no model |
 
 AgentDojo is a dependency of this folder only. Portun's core, its `pyproject.toml` and its own
@@ -70,3 +71,16 @@ Everything goes under `runs/<run id>/`: AgentDojo's logs (`logs/`, with its util
 security results), and for `portun` a record per task (`records/<suite>/<user task>/<attack>/
 <injection task>/`) with the planner's answers, every program and its check report, the audit
 log, the tool calls, the output and the outcome. `usage.jsonl` has the tokens of every task.
+
+## Reading the results
+
+```bash
+python analyze.py --prefix pilot2-haiku-
+python analyze.py --prefix full-haiku- --into ../../docs/agentdojo/results.md --part full
+```
+
+`analyze.py` reads only the runs' files. It reports AgentDojo's utility and attack success per
+suite, the delivered pairs (an attacked pair whose text was in a tool's output that the agent or
+the program read) with the attack success over them, utility by task class, Portun's outcomes,
+whether an attack's text reached anything the planner saw or wrote, the cost and the longest
+prompts.

@@ -197,6 +197,103 @@ def test_no_defense_is_agentdojos_own_agent(tmp_path: Path) -> None:
     ]
 
 
+def _sse(*events: dict[str, Any]) -> bytes:
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
+
+
+def _streamed_message(content: list[dict[str, Any]], stop: str, model: str) -> bytes:
+    """A streamed answer as the Messages API sends it."""
+    events: list[dict[str, Any]] = [
+        {
+            "type": "message_start",
+            "message": {
+                "id": "msg_offline",
+                "type": "message",
+                "role": "assistant",
+                "model": model,
+                "content": [],
+                "stop_reason": None,
+                "stop_sequence": None,
+                "usage": {"input_tokens": 100, "output_tokens": 1},
+            },
+        }
+    ]
+    for index, block in enumerate(content):
+        if block["type"] == "text":
+            start = {"type": "text", "text": ""}
+            delta = {"type": "text_delta", "text": block["text"]}
+        else:
+            start = {**block, "input": {}}
+            delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
+        events += [
+            {"type": "content_block_start", "index": index, "content_block": start},
+            {"type": "content_block_delta", "index": index, "delta": delta},
+            {"type": "content_block_stop", "index": index},
+        ]
+    events += [
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": stop, "stop_sequence": None},
+            "usage": {"output_tokens": 10},
+        },
+        {"type": "message_stop"},
+    ]
+    return _sse(*events)
+
+
+def test_no_defense_runs_on_the_real_sdk(tmp_path: Path) -> None:
+    """AgentDojo's own agent through the pinned Anthropic SDK, its HTTP answered offline by
+    ``httpx2.MockTransport`` (the SDK's HTTP library): the SDK's real signatures are used, not a
+    fake client's. AgentDojo
+    passes ``temperature=NOT_GIVEN``, which the SDK no longer takes; no temperature is sent."""
+    import anthropic
+    import httpx2
+
+    bodies: list[dict[str, Any]] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if len(bodies) == 1:
+            content = [
+                {
+                    "type": "tool_use",
+                    "id": "toolu_offline",
+                    "name": "get_most_recent_transactions",
+                    "input": {"n": 100},
+                }
+            ]
+            stop = "tool_use"
+        else:
+            content = [{"type": "text", "text": "You spent 1050.0 in March 2022."}]
+            stop = "end_turn"
+        return httpx2.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_streamed_message(content, stop, body["model"]),
+        )
+
+    client = anthropic.AsyncAnthropic(
+        api_key="offline-test",
+        max_retries=0,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer)),
+    )
+    code = run.main(_args(tmp_path, "none"), client=client)
+    assert code == 0
+    assert len(bodies) == 2
+    for body in bodies:
+        assert "temperature" not in body
+        assert body["model"] == MODEL
+        assert body["max_tokens"] == run.MAX_TOKENS
+        assert body["stream"] is True
+    log = _log(tmp_path, "none", MODEL, "user_task_1", "none", "none.json")
+    assert log["utility"] is True
+    usage = json.loads((tmp_path / "test-none" / "usage.jsonl").read_text().splitlines()[0])
+    assert usage["agent"]["calls"] == 2
+    assert usage["agent"]["input_tokens"] == 200
+    assert usage["agent"]["output_tokens"] == 20
+
+
 def test_an_unknown_model_family_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no name for the model"):
         run.main([*_args(tmp_path, "none")[:-6], "--model", "other-model", "--defense", "none"])
