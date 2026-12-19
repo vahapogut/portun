@@ -175,7 +175,8 @@ the first limit below.
   summary goes.
 - It stops at the sink. What a viewer, a browser or a shell does with a file the agent wrote
   is outside its view.
-- No proof, no benchmark numbers, no independent audit.
+- No proof and no independent audit. One benchmark so far, AgentDojo, with one model and
+  one attack: https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md
 - It is alpha, and one person maintains it.
 
 ## Try it

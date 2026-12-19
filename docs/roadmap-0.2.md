@@ -7,7 +7,7 @@ goes out before Portun is announced, and 0.2, which may break existing programs.
 on 17 December 2026. Of Part B, B1a (`use`, [ADR-0077](DECISIONS.md)), B1e, B1f,
 B1g, B2 (result labels, ADR-0072 and ADR-0078) and B3 (standard library functions,
 ADR-0075), and then B1b (`allowlist.filter`, ADR-0079) and B1c (`extern.script`, ADR-0080),
-were released in 0.2.0 on 17 December 2026, and B1d (`[vars]`, ADR-0083) in 0.3.0 on 18 December 2026; nothing else of Part B is implemented. B5 has a draft decision (ADR-0084) and no code. The maintainer's answers to the questions at the end are written into the
+were released in 0.2.0 on 17 December 2026, and B1d (`[vars]`, ADR-0083) in 0.3.0 on 18 December 2026; nothing else of Part B is implemented in Portun itself. B4 was carried out outside the releases and differently from the plan below: a harness in `benchmarks/agentdojo` ([ADR-0088](DECISIONS.md)), with a planner of its own in place of B5 and offline tests that are not part of CI; it ran in December 2026 ([results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md)). B5 has a draft decision (ADR-0084) and no code. The maintainer's answers to the questions at the end are written into the
 items they concern.
 
 Each candidate has a goal in one sentence, the tests that would show it is done, whether it
@@ -183,8 +183,9 @@ The list below is the plan as it was written.
   With plans written ahead of time, a person would write one Portun program per task, and
   the result would measure the person. Numbers that can stand next to CaMeL's need a plan
   that a model writes. Real runs cost money and need the maintainer's approval each time.
-- **Decided:** nothing yet. When its turn comes, a small subset is run first to measure the
-  cost, and a budget limit is set before anything larger.
+- **Decided:** carried out as [ADR-0088](DECISIONS.md) describes, frozen and preregistered
+  before any model ran; pilots ran first to measure the cost, then the full run
+  ([results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md)).
 
 ### B5. Open-ended agents: a model writes the plan
 

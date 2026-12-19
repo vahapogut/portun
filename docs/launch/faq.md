@@ -24,17 +24,20 @@ Portun builds on both and would not exist without them.
 - **CaMeL** (https://arxiv.org/abs/2503.18813): a privileged model writes a program from the
   user's request, and a custom interpreter tracks where values came from and enforces
   policies before each tool call. Portun takes the split (a program is the plan, a model
-  that reads untrusted text has no tools) and the labels. The difference: in Portun v0.1 a
-  developer writes the program ahead of time, and a static checker judges it before it
-  runs. CaMeL handles a plan the model writes; Portun does not yet.
+  that reads untrusted text has no tools) and the labels. The difference: in Portun the
+  program is written ahead of time, and a static checker judges it before it runs. CaMeL
+  has a model write the plan for each request; Portun ships no planner, though a model can
+  write the program, as a planner did in the [AgentDojo runs](../agentdojo/results.md).
 - **FIDES** (https://arxiv.org/abs/2505.23643): integrity and confidentiality labels that
   propagate through an agent's work, with policies on tool calls, released as an
   experimental middleware feature of Microsoft Agent Framework. The difference: FIDES
   enforces inside one framework while the agent runs; Portun is a language, independent of
   model and framework, and reports a violation before the run.
 
-What both have that Portun lacks: results on a public benchmark. Portun has not been
-measured on AgentDojo. [Why Portun exists](../why.md), section 4, also covers Language-Based
+Both have results on a public benchmark, and Portun now has AgentDojo's, with one model
+and one attack and CaMeL's numbers as context ([results](../agentdojo/results.md)). Most of
+the tasks Portun did not finish stopped at an approval that nobody answered.
+[Why Portun exists](../why.md), section 4, also covers Language-Based
 Agent Control and the LLMbda calculus, which has a machine-checked proof.
 
 ## What about agents where the model chooses the tools?

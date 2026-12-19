@@ -11,7 +11,10 @@ injection tasks, 949 pairs). This folder runs it with two defenses and the same 
 
 What runs and how the results are read is fixed in
 [`docs/agentdojo/preregistration.md`](../../docs/agentdojo/preregistration.md), committed before
-any model ran. No model has run yet.
+any model ran. The results are in [`docs/agentdojo/results.md`](../../docs/agentdojo/results.md),
+and the records of the runs in
+[vahapogut/portun-agentdojo-runs](https://github.com/vahapogut/portun-agentdojo-runs/tree/50957c7505a457e9ebd9c9cf174f4bfee11639f7)
+at commit `50957c7`.
 
 ## Layout
 

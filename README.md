@@ -317,7 +317,8 @@ relates to them and why it is a language rather than a library.
   ones it ships, and the parameters of every declaration with the Python function behind it.
   What a function of your own module returns, and which parameter is the destination, is
   your claim ([threat model](docs/threat-model.md)).
-- There is no formal proof and there are no benchmark numbers yet.
+- There is no formal proof. The only benchmark is AgentDojo (above), with one model and one
+  attack.
 
 ## Roadmap
 
@@ -340,8 +341,10 @@ After v0.1 (placeholder, subject to change):
   *trusted* request, before any data is read; the checker validates it before it runs (the
   approach CaMeL pioneered). There is a draft decision
   ([ADR-0084](docs/DECISIONS.md)) and no code.
-- **Benchmarks:** measure security and utility on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
-  and publish the numbers next to CaMeL and FIDES.
+- **Benchmarks:** done for [AgentDojo](https://github.com/ethz-spylab/agentdojo) with one
+  attack: the [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md)
+  give CaMeL's published numbers as context. Its other attacks, such as `tool_knowledge`,
+  have not been run.
 - Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, an
   OAuth flow for MCP servers over HTTP, and an MCP gateway.
 

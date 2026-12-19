@@ -76,9 +76,10 @@ What you should know before you trust it:
   tool to call next does not fit yet.
 - The declarations of your own Python modules are believed. If you declare a function that
   reads the web as trusted, Portun believes you.
-- There is no formal proof and there are no benchmark numbers. The evidence is a test suite:
-  thirteen attack scenarios in which the model obeys the attacker in every answer, and
-  programs that must be rejected or accepted.
+- There is no formal proof. The evidence is a test suite (thirteen attack scenarios in
+  which the model obeys the attacker in every answer, and programs that must be rejected or
+  accepted) and one benchmark, AgentDojo, with one model and one attack:
+  https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md
 - It does not stop a model from being fooled. It limits what a fooled model can cause.
 - It stops at the sink. The same review showed that a model could put a Markdown image into
   the research agent's saved notes, with the notes in its address; a viewer that loads

@@ -38,5 +38,6 @@ one the public pages use, the title fits, and the limits are stated. The rest:
 
 ## What the drafts do not say
 
-No benchmark numbers (there are none), no users, no quotes, and no percentages from other
+No benchmark numbers (the AgentDojo results need their limits next to them: link to
+[the results](../agentdojo/results.md) instead), no users, no quotes, and no percentages from other
 people's papers.

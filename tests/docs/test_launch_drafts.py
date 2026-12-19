@@ -110,7 +110,8 @@ def test_a_post_names_the_work_it_builds_on_and_the_limits(post: Path):
 
 @pytest.mark.parametrize("draft", DRAFTS, ids=NAMES)
 def test_a_draft_has_no_numbers_of_its_own(draft: Path):
-    """Percentages and benchmark scores: Portun has none, and other people's stay in why.md."""
+    """Percentages and benchmark scores stay out: Portun's are in docs/agentdojo/results.md
+    with their limits, and other people's in why.md."""
     text = FENCE.sub("", read(draft))
     assert re.findall(r"\d+(?:\.\d+)?\s?%", text) == []
     assert not re.search(r"\b(users|customers|companies) (use|rely|trust)", text)

@@ -166,8 +166,8 @@ prompt-injection safety a *compile-time property of the program* that is:
 - able to call Python libraries through a controlled boundary.
 
 That combination is what Portun sets out to provide. What it does not have is as plain: no
-formal proof, no benchmark numbers yet (section 10), and no support for a plan that the model
-writes during the run (section 8).
+formal proof, benchmark numbers from AgentDojo only, with one model and one attack (section 10),
+and no support for a plan that the model writes during the run (section 8).
 
 ## 5. Who it is for
 
@@ -260,7 +260,8 @@ For v0.1:
   case and fix its own security errors using the diagnostics.
 
 Later (v0.2 and beyond): measure security *and* utility on the public AgentDojo benchmark and
-publish the numbers next to CaMeL and FIDES.
+publish the numbers next to CaMeL and FIDES. Done for AgentDojo in December 2026, with CaMeL's
+numbers as context: [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md).
 
 ## Sources
 
