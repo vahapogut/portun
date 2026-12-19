@@ -1221,6 +1221,10 @@ bearer_env = "WIKI_TOKEN"
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
 | `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
 | `[vars] <name>` | no values | a value the program reads with `vars.get("<name>")`: a string, a number, `true` or `false`, or a list of those. Trusted and public, so never a secret |
+| `[approvals] command` | none | the program that answers approvals with `--approvals command`: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. It starts in the folder of `portun.toml`, once for each request ([Approvals](approvals.md#asking-a-command)) |
+| `[approvals] args` | `[]` | its arguments |
+| `[approvals] env` | `[]` | names of environment variables it gets, besides `PATH` and a few others a process needs; never values |
+| `[approvals] timeout` | `300` | seconds it has to answer one request, from 1 to 86400; then the answer is no |
 | `[allowlists] <name>` | no lists | the path of a list file, relative to `portun.toml` and inside its folder, that the program reads with `allowlist.named("<name>")` and that `human.approve(..., remember="<name>")` adds to ([Approvals](approvals.md#named-lists)) |
 | `[mcp.<name>] command` | `command` or `url` | the program that starts the MCP server `<name>` over stdio: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. The server starts in the folder of `portun.toml` |
 | `[mcp.<name>] args` | `[]` | its arguments (only with `command`) |
@@ -1253,7 +1257,7 @@ Options of `portun run`:
 |---|---|
 | `--audit-log PATH` | where to append the audit log (default: `[audit] log`, else `audit.jsonl` next to the program) |
 | `--audit-content` | write full values, prompts and answers to the audit log |
-| `--approvals interactive\|deny` | ask a person on the terminal (default; denied when stdin is not a terminal, and only `y` or `yes` approves), or deny every approval |
+| `--approvals interactive\|deny\|command` | ask a person on the terminal (default; denied when stdin is not a terminal; `y` or `yes` approves, and `a` or `always` too where `remember` offers it), deny every approval, or ask the command of `[approvals]` ([Approvals](approvals.md#asking-a-command); a usage error without that section) |
 | `--llm-fixture PATH` | answer every LLM call with the fake provider described by a JSON file; no real model is called, whatever `[llm] provider` says |
 | `--set NAME=VALUE` | replace a value of `[vars]` for this run. Only a name that the table has, and a value of the type written there (a string, a whole number, a number, `true` or `false`; not a list); anything else is a usage error and nothing runs. The value is trusted, like the table: the person who starts the program decides it. Each replacement is written to the audit log |
 | `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer. Control characters are escaped, and a private model name is shown as `private model` |
