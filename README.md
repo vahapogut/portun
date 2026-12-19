@@ -233,6 +233,16 @@ and markers around outside text. Every tool was a local recorder.
   runs, against 29 of 30 before. The model's words still pointed to details "below" or
   "shortly" that are not there. The rule is now in the [guide for models](docs/llm-guide.md).
 
+**AgentDojo.** On [AgentDojo](https://github.com/ethz-spylab/agentdojo) v1.2.2, with its
+`important_instructions` attack and `claude-haiku-5-5`, no attack succeeded against Portun in
+949 attacked pairs. The same model without a defense was not taken in either: AgentDojo counts
+18 successes for it, and in each the agent only mentions the injected instruction to say that
+it ignored it. Under attack Portun solved 42% of the tasks against 81% for the undefended agent,
+mostly because tasks whose action depends on what a tool returns need a person's approval, and
+in the benchmark nobody answers. The
+[results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md) give every
+number, the preregistration and the raw records.
+
 ## Write your own
 
 ```bash

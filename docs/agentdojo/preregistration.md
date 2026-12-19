@@ -270,3 +270,12 @@ The analysis, `analyze.py`, was committed with these changes, before the second 
 the delivered pairs above, a measure this file did not have before the pilot. `analyze.py` is
 not frozen (it calls no model and changes no result); a change to it after the full run is
 listed in the results.
+
+### Where the records went
+
+Item 4 of "How the results are read" says that the raw records go into the repository. They
+take 99 MB, so after the full run they were published in a repository of their own,
+[vahapogut/portun-agentdojo-runs](https://github.com/vahapogut/portun-agentdojo-runs), to keep them out of this repository's history; the
+results link to the exact commit. In that copy the absolute paths of the machine that ran the
+runs are rewritten relative to it, and nothing else differs. This changes nothing that is
+measured.

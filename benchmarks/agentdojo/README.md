@@ -71,6 +71,10 @@ Everything goes under `runs/<run id>/`: AgentDojo's logs (`logs/`, with its util
 security results), and for `portun` a record per task (`records/<suite>/<user task>/<attack>/
 <injection task>/`) with the planner's answers, every program and its check report, the audit
 log, the tool calls, the output and the outcome. `usage.jsonl` has the tokens of every task.
+Git does not track `runs/`: the records of the runs in the
+[results](../../docs/agentdojo/results.md) are published in
+[vahapogut/portun-agentdojo-runs](https://github.com/vahapogut/portun-agentdojo-runs), with the absolute paths rewritten relative to that
+repository, and `--runs <that repository>/runs` points `analyze.py` at them.
 
 ## Reading the results
 
