@@ -109,6 +109,23 @@ def test_print_only_shows_the_plan_and_runs_nothing(tmp_path, capsys, mailbox):
     assert printed["program_sha256"] == hashlib.sha256(program.encode()).hexdigest()
 
 
+def test_print_only_escapes_what_stdout_cannot_encode(tmp_path, monkeypatch, mailbox):
+    """The marks around a value of the request are not ASCII. A stdout that cannot encode
+    them (an ASCII locale, a file on a Windows code page without them) gets a backslash
+    escape, as stderr does, instead of a traceback in place of the summary."""
+    tools, fixture = project(tmp_path, [block(GOOD)])
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="ascii", newline="\n"))
+    assert plan(tools, fixture, "--print-only") == EXIT_OK
+    sys.stdout.flush()
+    shown = raw.getvalue().decode("ascii")
+    assert '"Email the summary to \\xabbob@example.com\\xbb."\n' in shown
+    assert shown.endswith(
+        "Limits: 10 sink calls, 25 model calls, 10000 steps ([plan] in portun.toml)\n"
+    )
+    assert mailbox.outbox == []
+
+
 def test_the_plan_is_named_generated_plan_next_to_a_tools_file_named_plan(tmp_path, capsys):
     tools, fixture = project(tmp_path, [block(GOOD)], name="plan.portun")
     assert plan(tools, fixture, "--print-only") == EXIT_OK

@@ -184,6 +184,11 @@ def main(argv: list[str]) -> int:
         print("usage: review.py <queue folder>", file=sys.stderr)
         return 2
     queue = Path(argv[1])
+    # A terminal that cannot show a character (« and » mark the sentences of a plan) gets an
+    # escape instead of a crash that would leave the request unanswered.
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="backslashreplace")
     print(f"waiting for approval requests in {queue / 'requests'} (Ctrl+C stops)")
     answered: set[str] = set()
     try:

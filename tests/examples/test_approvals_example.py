@@ -395,6 +395,28 @@ def test_review_answers_no_to_a_plan_whose_text_does_not_match_its_hash(
     assert "answered no: the text of the plan does not match its SHA-256" in capsys.readouterr().out
 
 
+def test_review_shows_a_plan_on_a_terminal_that_cannot_encode_the_marks(tmp_path, monkeypatch):
+    """« and » mark the sentences of the request: a terminal without them gets an escape,
+    not a crash that leaves the request unanswered."""
+    request = plan_json()
+    requests = tmp_path / "queue" / "requests"
+    requests.mkdir(parents=True)
+    (requests / f"{request['id']}.json").write_text(json.dumps(request), encoding="utf-8")
+
+    def stop(seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="ascii", newline="\n"))
+    monkeypatch.setattr(review.time, "sleep", stop)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+    assert review.main(["review.py", str(tmp_path / "queue")]) == 0
+    sys.stdout.flush()
+    assert '        "...cc \\xabbob@example.com\\xbb."\n' in raw.getvalue().decode("ascii")
+    answer = tmp_path / "queue" / "answers" / f"{request['id']}.json"
+    assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
+
+
 def test_review_never_offers_always_for_a_plan():
     request = plan_json()
     assert request["always"] is False

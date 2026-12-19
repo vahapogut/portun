@@ -541,6 +541,15 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         audit.close()
 
 
+def _write_out(text: str) -> None:
+    """Write ``text`` to stdout. A character that its encoding cannot hold (the marks around
+    a value of the request, on an ASCII locale or in a file on a Windows code page without
+    them) is written as a backslash escape, as stderr does, so a summary is never cut off by a
+    traceback."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    sys.stdout.write(text.encode(encoding, "backslashreplace").decode(encoding))
+
+
 def _plan_and_run(
     args: argparse.Namespace,
     config: Config,
@@ -593,7 +602,7 @@ def _plan_and_run(
     summary = summarize(planned.check, config.plan)
     display = render_plan(program, name, rules.request, summary)
     if args.print_only:
-        sys.stdout.write(display)
+        _write_out(display)
         services.audit.write({"event": "plan", "step": "printed", "program_sha256": digest})
         return EXIT_OK
     path = Path(place.path)
