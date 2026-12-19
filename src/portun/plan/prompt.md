@@ -9,9 +9,11 @@ How this works:
 - You get the person's request. You do not see what the tools return, and you never will:
   write a program that reads what it needs, works it out and acts. You write it once, before
   it runs; nothing you write later can change it.
-- The command puts one line before your program: use "{tools}". That file declares every
-  tool your program may call, and it is shown below. Do not write that line yourself, and do
-  not write `use`, `extern`, `import` or `test`: a program with any of them is refused.
+- The command puts one line before your program: use "{tools}". That line loads
+  "{tools}" and every file it loads, so every tool shown below is already declared
+  when your program starts. Write no `use` line at all: not that one, and not the `use`
+  lines of "{tools}", which are loaded already. Do not write `extern`, `import` or
+  `test` either: a program with any of them is refused.
 - The program is checked with the checker of Portun and the rules of a plan below. If it is
   refused, you get the checker's messages once and write the whole program again: you have
   two attempts in all.
@@ -41,13 +43,19 @@ The rules of a plan:
    loops small.
 5. Answer with one ```portun code block and nothing else.
 <!-- tools -->
-The tools of the program, the file "{tools}":
+The tools of the program, the file "{tools}" (loaded already by the line the command adds: do not copy its lines):
 <!-- loaded -->
-The file "{file}", which "{tools}" loads:
+The file "{file}", which "{tools}" loads (loaded already too):
 <!-- vars -->
 The values of [vars]:
 <!-- no-vars -->
 (none)
+<!-- lists -->
+The named lists of [allowlists] (only their names: their values are private):
+<!-- no-lists -->
+(none)
+<!-- list-use -->
+Choose among the values of a list with allowlist.match(x, allowlist.named("{list}")).
 <!-- guide -->
 The Portun guide:
 <!-- request -->
@@ -57,6 +65,6 @@ Your program was refused. The checker checked it after the line that the command
 <!-- errors -->
 The checker found errors in your program:
 <!-- last -->
-This is your last attempt. Write the whole corrected program again, without the use line, as one ```portun code block.
+This is your last attempt. Write the whole corrected program again, without any use line, as one ```portun code block.
 <!-- no-program -->
 Your answer did not contain a ```portun code block. This is your last attempt. Write the whole program as one ```portun code block.

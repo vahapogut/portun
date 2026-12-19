@@ -3,8 +3,9 @@
 A model writes the plan once, before anything runs (rule 1). It is asked with the provider
 and the model of ``[llm]``, through ``ask`` alone: it has no tools (rule 3). Its prompt holds
 the fixed text of ``prompt.md``, the tools file and the files it loads, the values of
-``[vars]``, the guide and the request, and nothing else: no data that a tool returns ever
-reaches it, because nothing has run.
+``[vars]``, the names of the lists of ``[allowlists]`` (ADR-0098: their names only, never
+their values or files, which are private), the guide and the request, and nothing else: no
+data that a tool returns ever reaches it, because nothing has run.
 
 Each answer is checked with the check of the run (:func:`portun.driver.check_with`) and the
 rules of a plan. If the first is refused, the checker's messages go back once: two attempts in
@@ -47,6 +48,8 @@ MAX_ATTEMPTS: Final = 2
 
 NO_BLOCK: Final = "the answer has no ```portun code block"
 
+_LIST_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+"""The name of a list of ``[allowlists]``, as ``portun.toml`` allows it."""
 _BLOCK = re.compile(r"^```portun[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
 Checker = Callable[[Source, PlanRules], CheckResult]
@@ -150,11 +153,19 @@ def build_prompt(
     tools: ToolsFile,
     variables: Mapping[str, Any],
     loaded: Iterable[tuple[str, str]] = (),
+    lists: Iterable[str] = (),
 ) -> str:
     """The prompt of the first attempt: the fixed text, the tools file, the files it loads,
-    ``[vars]``, the guide and, last, the request."""
+    ``[vars]``, the names of the named lists, the guide and, last, the request.
+
+    ``lists`` are names only (ADR-0098): the values of a list are private and go to no model
+    provider before a program runs, and the path of its file is the person's, not the plan's."""
     if not isinstance(request, Request):
         raise TypeError("the request of a plan is a Request")
+    names = tuple(lists)
+    for name in names:
+        if type(name) is not str or not _LIST_NAME.fullmatch(name):
+            raise ValueError(f"not the name of a named list: {name!r}")
     parts = [_text("intro", tools=tools.name), _text("tools", tools=tools.name), _code(tools.text)]
     for shown, text in loaded:
         parts += [_text("loaded", file=shown, tools=tools.name), _code(text)]
@@ -163,6 +174,12 @@ def build_prompt(
         parts.append("\n".join(f"- {name} = {literal(v)}" for name, v in variables.items()))
     else:
         parts.append(_text("no-vars"))
+    parts.append(_text("lists"))
+    if names:
+        parts.append("\n".join(f"- {name}" for name in names))
+        parts.append(_text("list-use", list=names[0]))
+    else:
+        parts.append(_text("no-lists"))
     parts += [_text("guide"), guide(), _text("request"), request.text.rstrip("\n")]
     return "\n\n".join(parts) + "\n"
 
@@ -206,12 +223,15 @@ def write(
     check: Checker,
     audit: AuditSink,
     limits: PlanLimits,
+    lists: Iterable[str] = (),
 ) -> Planned:
     """Ask the planner for the plan of ``rules.request``, at most :data:`MAX_ATTEMPTS` times.
 
     ``model`` is ``[llm] model`` (``None``: the provider's default); ``rules.model`` is the
-    model a plan may name, and the one the audit log names."""
+    model a plan may name, and the one the audit log names. ``lists`` are the names of the
+    lists of ``[allowlists]``, which the planner is told (ADR-0098)."""
     tools = rules.tools
+    names = tuple(lists)
     audit.write(
         {
             "event": "plan",
@@ -224,10 +244,11 @@ def write(
             "tools_sha256": tools.sha256,
             "loaded": [{"file": f.shown, "sha256": _sha(f.text)} for f in tools.loaded],
             "limits": limits.json(),
+            "allowlists": list(names),
         }
     )
     prompt = build_prompt(
-        rules.request, tools, variables, ((f.shown, f.text) for f in tools.loaded)
+        rules.request, tools, variables, ((f.shown, f.text) for f in tools.loaded), names
     )
     attempts: list[Attempt] = []
     for number in range(1, MAX_ATTEMPTS + 1):

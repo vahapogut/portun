@@ -109,6 +109,34 @@ def test_print_only_shows_the_plan_and_runs_nothing(tmp_path, capsys, mailbox):
     assert printed["program_sha256"] == hashlib.sha256(program.encode()).hexdigest()
 
 
+def test_the_planner_is_told_the_names_of_the_named_lists_only(tmp_path, monkeypatch, mailbox):
+    """ADR-0098: the names of [allowlists] are in the prompt; the values of the lists and the
+    paths of their files are not, because the lists are private."""
+    from portun.plan import planner
+
+    prompts: list[str] = []
+    real = planner.build_prompt
+
+    def recording(*args, **kwargs):
+        prompts.append(real(*args, **kwargs))
+        return prompts[-1]
+
+    monkeypatch.setattr(planner, "build_prompt", recording)
+    lists = tmp_path / "lists"
+    lists.mkdir()
+    (lists / "people-q7.txt").write_text("carol.q7@example.net\n", encoding="utf-8")
+    (lists / "banks-q7.txt").write_text("GB33BUKB20201555555555\n", encoding="utf-8")
+    toml = '[allowlists]\npeople = "lists/people-q7.txt"\nbanks = "lists/banks-q7.txt"\n'
+    tools, fixture = project(tmp_path, [block(GOOD)], toml=toml)
+    assert plan(tools, fixture, "--print-only") == EXIT_OK
+    (prompt,) = prompts
+    assert "- banks\n- people\n" in prompt
+    assert 'allowlist.match(x, allowlist.named("banks"))' in prompt
+    for private in ("carol.q7@example.net", "GB33BUKB20201555555555", "people-q7", "banks-q7"):
+        assert private not in prompt
+    assert audit(tmp_path)[0]["allowlists"] == ["banks", "people"]
+
+
 def test_print_only_escapes_what_stdout_cannot_encode(tmp_path, monkeypatch, mailbox):
     """The marks around a value of the request are not ASCII. A stdout that cannot encode
     them (an ASCII locale, a file on a Windows code page without them) gets a backslash

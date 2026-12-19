@@ -445,5 +445,6 @@ def write_plan(
         check=lambda source, plan: check_with(source, services, plan),
         audit=audit,
         limits=limits if limits is not None else PlanLimits(),
+        lists=sorted(allowlists or {}),
     )
     return PlanWriting(planned, provider.prompts, audit.entries)

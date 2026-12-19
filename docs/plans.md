@@ -106,7 +106,15 @@ file) before the plan, and a plan with a `use` line, an `extern` block, an `impo
 `test` block of its own is refused before it is checked
 ([E222](errors/E222.md)). The tools file may `use` other definition files, one level deep.
 The command reads it and the files it loads once, before the planner is asked; the planner is
-shown these texts, and every check and the run use them.
+shown these texts, and every check and the run use them. The planner is told that they are
+loaded already and that a plan writes no `use` line, not even one it sees in the tools file;
+a plan that writes one is still refused, never repaired.
+
+Besides the request, `[vars]` and these texts, the planner is told the names of the lists of
+`[allowlists]`, so that it can choose among the values you named with
+`allowlist.match(x, allowlist.named("contacts"))`. It gets their names only: the values of a
+list are private, and neither they nor the paths of the list files are in the prompt
+([ADR-0098](DECISIONS.md)).
 
 The plan is named `plan.portun`, next to the tools file (`generated-plan.portun` if the tools
 file has that name), and it is never written to disk.
@@ -219,7 +227,7 @@ Before anything runs, the audit log gets every step of planning, in full whateve
 
 | `step` | What it holds |
 |---|---|
-| `request` | the request and where it came from, the provider and the model of the planner, the name and SHA-256 of the tools file and of every file it loads, the limits |
+| `request` | the request and where it came from, the provider and the model of the planner, the name and SHA-256 of the tools file and of every file it loads, the limits, the names of the lists of `[allowlists]` the planner was told |
 | `attempt` | the number of the attempt, the SHA-256 of the prompt, the planner's whole answer, the plan in it, the checker's decision (`accepted` or `refused`) and every diagnostic |
 | `approval` | the SHA-256 of the program, the decision and who gave it |
 | `printed` | the SHA-256 of the program that `--print-only` showed |

@@ -16,7 +16,7 @@ request answers no until it reads version 4.
 
 ### Added
 
-- `portun plan`, experimental (ADR-0084, ADR-0092 to ADR-0097, `docs/plans.md`): a model
+- `portun plan`, experimental (ADR-0084, ADR-0092 to ADR-0098, `docs/plans.md`): a model
   writes a program from a request, once, before any data exists, and it runs only if a
   person approves it. `portun plan --tools TOOLS.portun "request"` (or `--request-file`);
   the tools file of `use` lines and `extern` blocks is all a plan can call, and the command
@@ -44,9 +44,16 @@ request answers no until it reads version 4.
   value of the request is shown with each sentence it is in, the value marked (ADR-0097).
   With `--approvals command` the approval command gets a request of kind `plan`;
   `--print-only` shows the plan and runs nothing. No option skips the check or the approval.
+- The planner is told the names of the lists of `[allowlists]`, with one sentence on their
+  use (`allowlist.match(x, allowlist.named("contacts"))`), and only their names: the values
+  of a list and the path of its file are private and are never in the prompt (ADR-0098).
+- The planner's prompt says that the line the command adds loads the tools file and every
+  file it loads, and that a plan writes no `use` line, not even one copied from the tools
+  file. A plan that writes one is still refused (`E222`), never repaired.
 - The audit log gets the request, the planner's provider and model, the tools file and the
-  files it loads with their SHA-256, the limits, every attempt in full with the checker's
-  decision, and the answer, before anything runs.
+  files it loads with their SHA-256, the limits, the names of the named lists the planner
+  was told, every attempt in full with the checker's decision, and the answer, before
+  anything runs.
 - `examples/plans`: a tools file, a named list and a fake planner.
 - `docs/threat-model.md` says what a compromised planner can still do. The attack suite runs
   against generated plans too, and a hostile fake planner tries to make up an address,

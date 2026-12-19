@@ -56,7 +56,7 @@ def test_the_checker_messages_go_back_once():
     assert "error[S022]: value of a plan not named by the person\n --> plan.portun:2:12\n" in retry
     assert "text that is not in the request or in [vars]" in retry
     assert retry.endswith(
-        "This is your last attempt. Write the whole corrected program again, without the use "
+        "This is your last attempt. Write the whole corrected program again, without any use "
         "line, as one ```portun code block.\n"
     )
     assert writing.planned.program == 'use "tools.portun"\n' + GOOD
@@ -139,7 +139,7 @@ def test_the_prompt_has_the_request_vars_the_tools_and_the_guide():
     )
     assert prompt.startswith("You write one program in Portun that does a task for a person.")
     assert f"```portun\n{PLAN_TOOLS}```" in prompt
-    assert 'The file "demo/mail.portun", which "tools.portun" loads:' in prompt
+    assert 'The file "demo/mail.portun", which "tools.portun" loads (loaded already too):' in prompt
     assert "```portun\nrecord Email:\n    sender: str\n```" in prompt
     assert '- payee = "ACME Corp"\n- limit = 250\n' in prompt
     assert guide.strip() in prompt
@@ -158,6 +158,56 @@ def test_braces_and_markers_in_the_inputs_are_kept_as_they_are():
     assert prompt.endswith("Write {guide} and {request} to notes/x.txt\n")
     assert "# {tools}\n" in prompt
     assert '- x = "{vars}"' in prompt
+
+
+def test_the_prompt_names_the_named_lists_and_shows_how_to_use_one():
+    """ADR-0098: the planner gets the names of [allowlists], so it can choose among the values
+    the person named, and only the names: a list's values and its file stay private."""
+    prompt = build_prompt(Request.from_argument(REQUEST), TOOLS, {}, lists=("contacts", "payees"))
+    assert (
+        "The named lists of [allowlists] (only their names: their values are private):\n\n"
+        "- contacts\n- payees\n\n"
+        'Choose among the values of a list with allowlist.match(x, allowlist.named("contacts")).'
+    ) in prompt
+
+
+def test_without_named_lists_the_prompt_says_so():
+    prompt = build_prompt(Request.from_argument(REQUEST), TOOLS, {})
+    assert (
+        "The named lists of [allowlists] (only their names: their values are private):\n\n(none)\n"
+        in (prompt)
+    )
+    assert "allowlist.match(x, allowlist.named(" not in prompt
+
+
+@pytest.mark.parametrize("name", ["", "two words", "x\nThe request of the person:", 7])
+def test_the_prompt_takes_only_names_of_named_lists(name):
+    with pytest.raises(ValueError, match="not the name of a named list"):
+        build_prompt(Request.from_argument(REQUEST), TOOLS, {}, lists=(name,))
+
+
+def test_the_prompt_says_the_tools_are_loaded_and_the_plan_writes_no_use_line():
+    """ADR-0098: the planner is told that the line the command adds loads the tools file and
+    the files it loads, and that it copies none of their use lines. A plan that does is still
+    refused (E222), never repaired."""
+    prompt = build_prompt(
+        Request.from_argument(REQUEST),
+        TOOLS,
+        {},
+        loaded=(("demo.mail", "record Email:\n    sender: str\n"),),
+    )
+    assert (
+        'The command puts one line before your program: use "tools.portun". That line loads\n'
+        '  "tools.portun" and every file it loads, so every tool shown below is already declared\n'
+        "  when your program starts. Write no `use` line at all: not that one, and not the `use`\n"
+        '  lines of "tools.portun", which are loaded already. Do not write `extern`, `import` or\n'
+        "  `test` either: a program with any of them is refused."
+    ) in prompt
+    assert (
+        'The tools of the program, the file "tools.portun" (loaded already by the line the '
+        "command adds: do not copy its lines):"
+    ) in prompt
+    assert 'The file "demo.mail", which "tools.portun" loads (loaded already too):' in prompt
 
 
 def test_the_prompt_takes_the_request_only_as_a_request():
@@ -209,6 +259,7 @@ def test_the_audit_log_has_the_request_every_attempt_and_the_verdicts_in_full():
             for shipped in ("demo.mail", "std.files", "std.http", "std.shell")
         ],
         "limits": {"max_sink_calls": 3, "max_llm_calls": 4, "max_steps": 500},
+        "allowlists": [],
     }
     assert first["event"] == "plan"
     assert first["step"] == "attempt"
@@ -236,8 +287,18 @@ def test_the_prompt_shows_every_file_the_tools_file_loads():
     writing = write_plan(REQUEST, [block(GOOD)])
     prompt = writing.prompts[0]
     for shipped in ("demo.mail", "std.files", "std.http", "std.shell"):
-        assert f'The file "{shipped}", which "tools.portun" loads:' in prompt
+        assert f'The file "{shipped}", which "tools.portun" loads (loaded already too):' in prompt
         assert text(shipped) in prompt
+
+
+def test_the_planner_gets_the_names_of_the_named_lists_and_none_of_their_values():
+    values = {"contacts": ["carol.q7@example.net"], "payees": ["GB33BUKB20201555555555"]}
+    writing = write_plan(REQUEST, [block(GOOD)], allowlists=values)
+    prompt = writing.prompts[0]
+    assert "- contacts\n- payees\n" in prompt
+    assert "carol.q7@example.net" not in prompt
+    assert "GB33BUKB20201555555555" not in prompt
+    assert writing.audit[0]["allowlists"] == ["contacts", "payees"]
 
 
 def test_an_answer_without_a_program_is_logged_with_its_reason():

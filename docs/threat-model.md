@@ -337,7 +337,8 @@ plan decides where data goes, so the planner is treated as compromised, like eve
   else wrote as the request hands that person your trust. Portun cannot tell; the command's
   help and the documents say so.
 - **The planner sees no data.** Its prompt is the request, the values of `[vars]`, the tools
-  file and the files it loads, and the guide; it has no tools (I4), and nothing goes back to
+  file and the files it loads, the names of the lists of `[allowlists]` (never their values
+  or files, which are private), and the guide; it has no tools (I4), and nothing goes back to
   it once the program runs. Text in a mail or a page cannot reach it.
 - **The tools file is the policy.** It is trusted like the program: a plan can call what it
   declares, with the labels it gives, and a plan with a declaration of its own is refused

@@ -578,6 +578,7 @@ def _plan_and_run(
             check=lambda source, plan: check_with(source, services, plan),
             audit=services.audit,
             limits=config.plan,
+            lists=sorted(config.allowlists),
         )
     except PlanError as exc:
         print(f"error: {exc}", file=sys.stderr)

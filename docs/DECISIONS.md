@@ -2837,3 +2837,35 @@ never made here: they go to the maintainers first.
 - **Consequences:** A request that names an address only to forbid it still lets a plan use
   it, and the person sees the sentence before saying yes. An approval command written for
   version 3 answers no to every request until it is updated.
+
+## ADR-0098: The planner is told the names of the named lists, and that the tools are loaded
+
+- **Status:** accepted. Adds to item 4 of ADR-0094.
+- **Context:** In a trial with a real model, a request about "my contacts" got a plan that
+  chose among `my_contacts()`, which rule 5 refuses (`S022`): the planner was not told that
+  `[allowlists]` had a list named `contacts`, so it could not use one. Three of six plans
+  needed the second attempt; two of those wrote `use demo.mail`, copied from the tools file,
+  which `E222` refuses, although the prompt said not to write `use`.
+- **Decision:**
+  1. The prompt names the lists of `[allowlists]`, sorted, and shows their use in one
+     sentence: `allowlist.match(x, allowlist.named("<first name>"))`. Without lists it says
+     `(none)`. A name that is not a valid name of `[allowlists]` is refused before a prompt is
+     made.
+  2. Only the names. The values of a list are private (ADR-0090) and nothing private goes
+     to the model provider before a program runs; the path of a list file is the person's
+     and tells the plan nothing it may use. Neither is in the prompt.
+  3. The audit entry of the request names the lists the planner was told (`allowlists`).
+  4. The prompt says that the line the command adds loads the tools file and every file it
+     loads, so their declarations are there when the plan starts, and that a plan writes no
+     `use` line, not even one of the tools file's own; the headings of the tools file and of
+     the files it loads say they are loaded already.
+  5. `E222` is unchanged: a plan with a `use` line is refused and goes back to the planner
+     once. The command never removes the line itself: a plan that is repaired is not the
+     plan that was checked and shown.
+- **Invariants:** unchanged. A plan may already call `allowlist.named` with any name; knowing
+  the names lets it choose among values the person named instead of asking for each one.
+- **Alternatives:** Showing the values: they are private, and a planner that knows them could
+  write one as a literal, which rule 5 refuses anyway. Removing a copied `use` line: the
+  checked and shown program would differ from the answer that the audit log records.
+- **Consequences:** The names of the lists go to the model provider with the request. A list
+  whose name itself says too much should be renamed.
