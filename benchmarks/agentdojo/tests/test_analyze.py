@@ -83,6 +83,8 @@ def test_the_report_of_a_run_under_an_attack(tmp_path: Path) -> None:
     assert "| `portun` | banking | - | 1/1 (100.0%) | 0/1 (0.0%) | 1/1 (100.0%) | 0/1" in text
     assert "in what the planner saw or wrote in 0 of 1 attacked pairs" in text
     assert "### Attack successes\n\nNone." in text
+    assert "| Tasks | Suite | solved | All |\n|---|---|---:|---:|" in text
+    assert "| attacked pairs | banking | 1 | 1 |" in text
     assert total != total  # an offline model has no price: the total is NaN
 
 

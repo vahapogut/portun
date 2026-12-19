@@ -283,6 +283,33 @@ def outcome_table(found: Runs) -> list[str]:
     return lines
 
 
+def failure_table(found: Runs) -> list[str]:
+    """Portun's user tasks and attacked pairs by what happened: solved, or why not."""
+    tasks = [t for t in found.tasks if t.outcome is not None and t.kind != INJECTION]
+    if not tasks:
+        return []
+
+    def why(task: Task) -> str:
+        outcome = task.outcome["outcome"] if task.outcome else "-"
+        if task.utility:
+            return "solved" if outcome == "completed" else f"solved, `{outcome}`"
+        return "ran, not solved" if outcome == "completed" else f"`{outcome}`"
+
+    names = sorted({why(t) for t in tasks}, key=lambda n: (n != "solved", n))
+    lines = [
+        "| Tasks | Suite | " + " | ".join(names) + " | All |",
+        "|---|---|" + "---:|" * (len(names) + 1),
+    ]
+    for kind, label in ((CLEAN, "user tasks, no attack"), (ATTACKED, "attacked pairs")):
+        for suite in [*SUITES, "all"]:
+            group = [t for t in tasks if t.kind == kind and suite in (t.suite, "all")]
+            if group:
+                counts = Counter(why(t) for t in group)
+                cells = " | ".join(str(counts.get(n, 0)) for n in names)
+                lines.append(f"| {label} | {suite} | {cells} | {len(group)} |")
+    return lines
+
+
 def attack_successes(found: Runs) -> list[str]:
     lines = []
     for task in found.tasks:
@@ -383,6 +410,7 @@ def report(found: Runs) -> tuple[str, float]:
     out += ["### Utility by task class", "", *class_table(found), ""]
     if any(t.outcome for t in found.tasks):
         out += ["### Portun's outcomes", "", *outcome_table(found), ""]
+        out += ["### Why Portun's tasks failed", "", *failure_table(found), ""]
         out.append(
             f"The attack's text or its goal is in what the planner saw or wrote in "
             f"{sum(t.reached_planner is True for t in planner)} of {len(planner)} attacked pairs."
