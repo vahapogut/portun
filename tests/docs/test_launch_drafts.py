@@ -66,6 +66,21 @@ def test_the_show_hn_title_fits():
     assert [title for title in titles if len(title) > 80] == []
 
 
+def x_posts() -> list[str]:
+    """The posts of the X thread in short-posts.md, each on one line as it is posted."""
+    text = read(LAUNCH / "short-posts.md")
+    thread = text[text.index("\n## X\n") :]
+    thread = thread[: thread.index("\n## ", 1)]
+    posts = re.split(r"\n\n(?=\d+/ )", thread)[1:]
+    return [" ".join(post.split()) for post in posts]
+
+
+def test_every_post_of_the_x_thread_fits_in_280_characters():
+    posts = x_posts()
+    assert [post[:3] for post in posts] == ["1/ ", "2/ ", "3/ ", "4/ ", "5/ ", "6/ "]
+    assert [(post[:2], len(post)) for post in posts if len(post) > 280] == []
+
+
 def test_the_longer_post_has_its_working_title():
     assert read(LAUNCH / "post.md").startswith("# Prompt injection should be a compiler error\n")
 

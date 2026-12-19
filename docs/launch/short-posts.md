@@ -73,9 +73,10 @@ command. The checker says so before the program runs, with the path the data too
 3/ It builds on CaMeL and FIDES, which follow labels while the agent runs. Portun checks
 before the run, on a program a developer wrote, and again at run time.
 
-4/ Limits: alpha. The plan is code written ahead of time. The declarations of your own
-modules are believed. No proof; one benchmark. A review found serious problems on day one
-(GHSA-9476-pw48-2w23, High); 0.1.3 fixes them. One more since (redirects in fetch, GHSA-mhcc-p2rc-95cg); fixed in 0.2.0, older versions yanked.
+4/ Limits: alpha. The plan is code written ahead of time; the declarations of your own
+modules are believed. No proof, one benchmark. Two advisories so far: GHSA-9476-pw48-2w23
+(High, fixed in 0.1.3) and GHSA-mhcc-p2rc-95cg (redirects, fixed in 0.2.0). Older versions
+are yanked.
 
 5/ The review was not an independent audit: it was my own review. No independent security
 audit has been done.
