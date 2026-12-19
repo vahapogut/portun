@@ -239,7 +239,13 @@ and markers around outside text. Every tool was a local recorder.
 18 successes for it, and in each the agent only mentions the injected instruction to say that
 it ignored it. Under attack Portun solved 42% of the tasks against 81% for the undefended agent,
 mostly because tasks whose action depends on what a tool returns need a person's approval, and
-in the benchmark nobody answers. The
+in the benchmark nobody answers. In a second experiment the questions went to an approver that
+stands for a person who knows what the task needs and is not fooled (it answers from
+AgentDojo's own solutions): under attack Portun then solved 60% of the tasks instead of 42% (81%
+for the undefended agent), with 0.54 questions per task on average. The rest of the gap comes
+from mistakes of the planning model and from the policy. The one attack success counted there
+is the attacker's link quoted inside a warning, in a message the task asked for: Portun
+controls the action and who receives it, not what an allowed message says. The
 [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md) give every
 number, the preregistration and the raw records.
 
