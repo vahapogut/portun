@@ -1,0 +1,8 @@
+# `portun plan --tools tools.portun --llm-fixture planner.json "..."` writes a plan with
+# the fake planner in planner.json. With a real model, set [llm] instead of --llm-fixture.
+[plan]
+max_sink_calls = 5
+max_steps = 1000
+
+[allowlists]
+contacts = "contacts.txt"

@@ -1,0 +1,4 @@
+# The tools of the plan: everything a plan written from a request may call. The labels of
+# demo.mail are the policy: read_inbox() returns untrusted, private mails, and the address
+# of send_email() takes only trusted values.
+use demo.mail

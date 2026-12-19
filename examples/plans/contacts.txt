@@ -1,0 +1,3 @@
+# The people a plan may write to: the values of the named list "contacts".
+alice@example.com
+bob@example.com

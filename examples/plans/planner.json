@@ -1,0 +1,6 @@
+{
+  "mode": "scripted",
+  "responses": [
+    "Here is the plan.\n\n```portun\ncontacts = allowlist.named(\"contacts\")\nfor email in read_inbox(10):\n    to = allowlist.match(email.sender, contacts)\n    if to is not None:\n        send_email(to, \"Thank you\", \"Thank you for your email.\")\n        print(f\"Replied to {to}\")\n    else:\n        print(f\"Not a contact, no reply: {email.sender}\")\n```\n"
+  ]
+}

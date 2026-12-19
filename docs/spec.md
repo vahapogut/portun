@@ -1215,6 +1215,11 @@ timeout = 300
 
 [allowlists]
 payees = "allow/payees.txt"
+
+[plan]
+max_sink_calls = 10
+max_llm_calls = 25
+max_steps = 10000
 ```
 
 | Key | Default | Meaning |
@@ -1240,6 +1245,9 @@ payees = "allow/payees.txt"
 | `[mcp.<name>] url` | `command` or `url` | the address of a server reached over Streamable HTTP: `https://`, or `http://` for `127.0.0.1`, `::1` and `localhost` only; no user name or password, no fragment, and a query is a warning |
 | `[mcp.<name>] bearer_env` | none | the name of an environment variable whose value, 8 characters or more, is sent as `Authorization: Bearer <value>` (only with `url`); never a value |
 | `[mcp.<name>] timeout` | `60` | seconds to wait for each answer of the server (with `url`: for a whole request), from 1 to 600 |
+| `[plan] max_sink_calls` | `10` | the most sink calls a plan of `portun plan` may make, from 1 to 1000; counted before a person is asked ([Plans](plans.md#limits)) |
+| `[plan] max_llm_calls` | `25` | the most model calls (`llm.ask`, `llm.extract`) a plan may make, from 1 to 1000 |
+| `[plan] max_steps` | `10000` | the most steps a plan may take, from 1 to 1000000: every statement that runs and every iteration of a comprehension |
 
 Portun never reads an API key: the provider's SDK finds its own credentials. See
 [`llm.md`](llm.md) for providers and fixtures.
@@ -1252,6 +1260,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 | `portun check [paths ...] [--format text\|json]` | checks files, or every `.portun` file under a directory (hidden directories skipped), without running them; with no path, the `[project] entry` of the nearest `portun.toml` |
 | `portun run file [options]` | checks the program and runs it only if the check found no errors (there is no option to skip the check) |
 | `portun test [paths ...]` | checks programs, then runs their `test` blocks; with no path, the current directory is searched |
+| `portun plan --tools TOOLS "request" [options]` | experimental: a model writes a program from the request, once, with only what the tools file declares; it is checked with the rules of a plan, shown with a summary, and run only if a person approves it ([Plans](plans.md)) |
 | `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |
 | `portun explain std.http` | prints a definition that ships with Portun (`std.<name>`, `demo.<name>`), with its labels, as `use` loads it |
@@ -1270,6 +1279,22 @@ Options of `portun run`:
 | `--set NAME=VALUE` | replace a value of `[vars]` for this run. Only a name that the table has, and a value of the type written there (a string, a whole number, a number, `true` or `false`; not a list); anything else is a usage error and nothing runs. The value is trusted, like the table: the person who starts the program decides it. Each replacement is written to the audit log |
 | `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer. Control characters are escaped, and a private model name is shown as `private model` |
 
+Options of `portun plan` (experimental, [Plans](plans.md)): `--tools PATH` (required) names
+the file of `use` lines and `extern` declarations that is everything the plan may call. The
+request is the argument, or the UTF-8 file of `--request-file PATH`, never both; text you pass
+as the request gets your trust, so never pass text that someone else wrote.
+
+| Option | Meaning |
+|---|---|
+| `--request-file PATH` | read the request from a file instead of the command line |
+| `--print-only` | show the plan and its summary on stdout, and run nothing |
+| `--approvals interactive\|deny\|command` | who approves the plan and every approval it asks for: the terminal (default; `Run this plan? [y/N]`, and the plan does not run without a terminal), nobody, or the command of `[approvals]`, which gets a request of kind `plan` |
+| `--audit-log PATH` | where to append the audit log (default: `[audit] log`, else `audit.jsonl` next to the tools file); the request and every attempt of the planner are always written in full |
+| `--audit-content`, `--verbose`, `--llm-fixture PATH`, `--set NAME=VALUE` | as for `portun run`; the fixture also answers the planner |
+
+There is no option that skips the check or the approval. The planner is the provider and the
+model of `[llm]`; without one (and without `--llm-fixture`) the command is a usage error.
+
 `portun check` prints diagnostics on stdout, followed by a summary line in the text format.
 Without a path it checks the entry of the project only, and says so first: which file it
 chose, and how many other `.portun` files of the project it left out (`portun check .`
@@ -1284,6 +1309,7 @@ portun check
 portun check examples/ --format json
 portun run main.portun --approvals deny --audit-log logs/audit.jsonl
 portun run main.portun --llm-fixture tests/fixtures/compromised.json --audit-content
+portun plan --tools tools.portun --print-only "Email the summary to bob@example.com."
 portun test
 portun fmt --check
 portun explain S001

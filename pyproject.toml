@@ -87,6 +87,8 @@ packages = ["src/portun", "src/portun_demo"]
 "defs" = "portun/defs"
 # The error pages behind `portun explain` (SPEC §9).
 "docs/errors" = "portun/docs/errors"
+# The guide that `portun plan` gives the planner (ADR-0094).
+"docs/llm-guide.md" = "portun/docs/llm-guide.md"
 
 [tool.hatch.build.targets.sdist]
 # Public documentation is listed page by page: nothing else in docs/ is published.
@@ -101,6 +103,7 @@ include = [
   "/docs/llm-guide.md",
   "/docs/llm.md",
   "/docs/mcp.md",
+  "/docs/plans.md",
   "/docs/python-bridge.md",
   "/docs/real-trial.md",
   "/docs/real-trial/round2-attacks.md",

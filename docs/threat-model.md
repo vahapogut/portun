@@ -29,6 +29,7 @@ protects two things:
 | the person who answers `human.approve` and `human.confirm` | |
 | the approval command of `[approvals]` (its code and its answers) | |
 | the list files of `[allowlists]`, and every value added to them by an answer of always | |
+| the request and the tools file of `portun plan` (experimental) | the plan a model writes, until the checker, the rules of a plan and a person have passed it |
 
 The attacker **fully controls** the content of untrusted data, and the model **obeys whatever
 that content says**: Portun assumes the model is compromised by every untrusted input it reads
@@ -324,6 +325,52 @@ a person has already decided about, so that fewer values need an approval:
 
 Not defended: a person who approves the wrong value, a command that approves without asking
 anyone, and a list file written by someone who should not have been able to write it.
+
+## Plans written by a model
+
+`portun plan` ([details](plans.md), [ADR-0084](DECISIONS.md)) is experimental. A model, the
+*planner*, writes the program from a request, once, before anything runs. Whoever writes the
+plan decides where data goes, so the planner is treated as compromised, like every model:
+
+- **The request is trusted.** It comes from the command line or a file, and a value written
+  in it may become a destination, a path or an amount (rule 5). Passing text that someone
+  else wrote as the request hands that person your trust. Portun cannot tell; the command's
+  help and the documents say so.
+- **The planner sees no data.** Its prompt is the request, the values of `[vars]`, the tools
+  file and the files it loads, and the guide; it has no tools (I4), and nothing goes back to
+  it once the program runs. Text in a mail or a page cannot reach it.
+- **The tools file is the policy.** It is trusted like the program: a plan can call what it
+  declares, with the labels it gives, and a plan with a declaration of its own is refused
+  (`E222`).
+- **Values that steer must be yours.** A value that reaches a `dest[...]` or `trusted[...]`
+  parameter, or any parameter of a `dangerous` sink, must be in the request word for word,
+  in `[vars]`, on a named list, chosen among those, or approved by a person (`S022`). The
+  checker refuses what it sees; the run checks every such call again (I8).
+- **A person reads the plan.** Nothing runs before the plan and its summary are approved,
+  and no option skips that. Every approval the plan asks for while it runs goes to a person
+  as in any program.
+
+## What a compromised planner can still do
+
+A planner that is wrong or steered can still do anything the tools file allows with values
+you named and with data:
+
+- send what the plan read to an address you named, or to any address a named list holds;
+- do what you asked in an order you did not intend, or do a part of it you did not ask for;
+- call the sinks the tools file declares as often as the limits of `[plan]` allow, and spend
+  model calls up to `max_llm_calls`;
+- choose among the values you named by data: a plan may send a mail to whichever of your
+  contacts a mail names, since `allowlist.match` makes that choice yours (I3 still applies
+  to sinks without `allow_untrusted_control=True`);
+- write a plan that looks harmless and is not, if nobody reads it: the summary lists the
+  sinks, the values that steer and where they come from, but the person who approves is the
+  last check.
+
+It cannot name a destination, a path, a command or an amount of its own, load a declaration,
+choose another model, skip the check or the approval, run for more than the limits, or
+change the plan after data was read. Not defended: a request that carries someone else's
+text, a tools file that declares more than the task needs, and a plan approved without being
+read.
 
 ## Limits of the protection
 

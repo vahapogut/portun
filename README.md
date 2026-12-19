@@ -274,6 +274,11 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
   sinks that ask: the terminal, nobody, or a command that reaches a person elsewhere. Named
   lists of accounts or recipients a person has checked, and an answer of "always" that adds
   to one, so a program asks only about new values. Example: [`examples/approvals`](examples/approvals).
+- [**Plans written by a model**](docs/plans.md) (experimental): `portun plan --tools
+  tools.portun "request"` has a model write the program from your request, once, before any
+  data exists, with only what your tools file declares. Destinations, paths and amounts must
+  come from your request, `[vars]`, a named list or a person's approval; the plan is checked,
+  shown with a summary and run only if you approve it. Example: [`examples/plans`](examples/plans).
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).
 - [VS Code extension](editors/vscode)
@@ -319,9 +324,9 @@ relates to them and why it is a language rather than a library.
 
 **Honest limitations:**
 
-- In v0.1 the plan is code written (or reviewed) ahead of time. Fully open-ended agents,
-  where the LLM decides at runtime which tool to call next, do not fit directly yet (see the
-  roadmap).
+- The plan is code written ahead of time: by a person, or, with the experimental
+  `portun plan`, by a model from your request before any data is read. Fully open-ended
+  agents, where the LLM decides at runtime which tool to call next, do not fit.
 - Declarations are believed. Portun compares the declarations of its own modules with the
   ones it ships, and the parameters of every declaration with the Python function behind it.
   What a function of your own module returns, and which parameter is the destination, is
@@ -346,10 +351,11 @@ v0.1 is built in eight phases.
 
 After v0.1 (placeholder, subject to change):
 
-- **Open-ended agents:** a privileged LLM writes a Portun program from the user's
-  *trusted* request, before any data is read; the checker validates it before it runs (the
-  approach CaMeL pioneered). There is a draft decision
-  ([ADR-0084](docs/DECISIONS.md)) and no code.
+- **Open-ended agents:** a model writes a Portun program from the user's *trusted* request,
+  before any data is read, and the checker validates it before it runs (the approach CaMeL
+  pioneered). `portun plan` does this now, as an experimental command
+  ([docs/plans.md](docs/plans.md), [ADR-0084](docs/DECISIONS.md)); it stays experimental
+  until someone outside the project has reviewed it.
 - **Benchmarks:** done for [AgentDojo](https://github.com/ethz-spylab/agentdojo) with one
   attack: the [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md)
   give CaMeL's published numbers as context. Its other attacks, such as `tool_knowledge`,

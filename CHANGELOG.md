@@ -6,6 +6,46 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `portun plan`, experimental (ADR-0084, ADR-0092 to ADR-0096, `docs/plans.md`): a model
+  writes a program from a request, once, before any data exists, and it runs only if a
+  person approves it. `portun plan --tools TOOLS.portun "request"` (or `--request-file`);
+  the tools file of `use` lines and `extern` blocks is all a plan can call, and the command
+  puts its `use` line before the plan. The planner is the provider and model of `[llm]`,
+  with no tools; its prompt is the request, `[vars]`, the tools file and the files it loads,
+  and the guide. If the checker refuses the first plan, its messages go back once: two
+  attempts in all. The command says it is experimental each time it runs, and its help says
+  that text passed as the request gets the person's trust.
+- Rule 5 of a plan, in the checker and at run time on every call (`S022`): a value that
+  reaches a `dest[...]` or `trusted[...]` parameter, or a parameter of a `dangerous` sink,
+  must be written word for word in the request (case and characters exact, whole words),
+  a value of `[vars]`, an element of a named list, a choice of `allowlist.match` or
+  `allowlist.filter` among such values, or approved with `human.approve`. Values built with
+  `+` or an f-string, and options the plan writes itself, are refused. There is no flag that
+  turns it off.
+- A plan cannot declare anything (`E222`: `use`, `extern`, `import`, `test`) and cannot
+  choose a model other than the one of `[llm]` (`S023`).
+- `[plan]` in `portun.toml`: `max_sink_calls` (10), `max_llm_calls` (25), `max_steps`
+  (10000). A plan that reaches one stops (`R321`); a sink call is counted before a person is
+  asked about it.
+- The person sees the plan with line numbers and a summary (the sinks it can call, every
+  value of rule 5 and where it comes from, the number of `human.approve` and `human.confirm`
+  calls, the limits) and answers `Run this plan? [y/N]`. With `--approvals command` the
+  approval command gets a request of kind `plan`; `--print-only` shows the plan and runs
+  nothing. No option skips the check or the approval.
+- The audit log gets the request, the planner's provider and model, the tools file and the
+  files it loads with their SHA-256, the limits, every attempt in full with the checker's
+  decision, and the answer, before anything runs.
+- `examples/plans`: a tools file, a named list and a fake planner.
+
+### Changed
+
+- The request to the approval command is version 3: it has a `plan` field, the text of the
+  plan, its SHA-256, the request and the summary for a request of kind `plan`, and `null`
+  otherwise. A plan is never offered always. `examples/approvals/approver/review.py` shows
+  plans, checks their SHA-256 and answers no to a request of another version.
+
 ## [0.6.0] - 2026-12-19
 
 Approvals that a person can answer away from the terminal, and that are asked less often: a

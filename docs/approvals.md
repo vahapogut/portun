@@ -138,7 +138,7 @@ puts it in front of a person, as `approver/review.py` does:
 #### Plans
 
 `portun plan` asks whether a plan that a model wrote may run, before anything runs
-([ADR-0096](DECISIONS.md)). Its request has the kind `plan`, the prompt
+([plans](plans.md), [ADR-0096](DECISIONS.md)). Its request has the kind `plan`, the prompt
 `Run this plan?`, no shown values, and the plan:
 
 ```json
