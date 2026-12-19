@@ -214,8 +214,6 @@ label, a sink, a qualifier or a parameter is an error.
 | `S003` | sink called while the control flow depends on untrusted data | move the call out of the branch or loop; decide with `human.confirm(...)`; or declare the sink with `allow_untrusted_control=True` if each call is safe on its own |
 | `S016` | trusted parameter given a value put together from several `allowlist.match` results | `allowlist.match(whole_value, list_of_whole_values)` or `human.approve(...)` |
 
-The checker shows the path the data took (`flow:`) and the fix (`help:`). Read both.
-
 A parameter is a variable assigned by its call: a helper called inside an `if` on untrusted
 data has untrusted parameters, whatever you pass, and so has a recursive helper called in a
 loop over untrusted data. Write the destination at the sink call, not in a parameter.
@@ -269,17 +267,21 @@ https://a.example/
 https://c.example/
 ```
 
-A program gets file names, addresses and limits from `[vars]` in `portun.toml`:
-`vars.get("notes")` (the name is a string literal that the table has, `E217` otherwise) and
-`vars.project_dir()`, the folder of `portun.toml`. They are trusted and read-only.
+`portun.toml` gives a program trusted, read-only values. `[vars]` holds file names, addresses
+and limits: `vars.get("notes")` (`E217` if the table lacks it) and `vars.project_dir()`, the
+folder of `portun.toml`. `[allowlists]` names lists of values a person has checked once
+(accounts, recipients, hosts), a file each, one value per line: `payees = "allow/payees.txt"`.
+`allowlist.named("payees")` returns them as trusted, private options:
+`known = allowlist.match(invoice.iban, allowlist.named("payees"))`. Only when that is `None`,
+ask: `human.approve(invoice.iban, reason="Pay this new account?", remember="payees")` lets the
+person answer *always*, which adds the value to the list for later runs. Leave `remember` out
+for one-off decisions. Names are string literals of the table (`E220`; a bad file is `E221`).
 
-Use `allowlist.match` when the right answers are known in advance (contacts, categories,
-URLs); use `human.approve` when a person must decide; use `human.confirm` to let a person
-decide whether something happens. Options are whole values: a destination built from
-several matches (`f"{user}@{domain}"`, letters joined in a loop) is refused with `S016`.
-Match the final value against a list of whole values, and compute a value from a match
-where it is used: `send_email(team + "@example.com", ...)`, not a variable set after
-`if team is not None:`.
+Use `allowlist.match` when the right answers are known in advance (contacts, categories, URLs,
+a named list); `human.approve` when a person must decide; `human.confirm` to let a person decide
+whether something happens. Match whole values, not parts (`f"{user}@{domain}"` is `S016`), and
+compute from a match where it is used: `send_email(team + "@example.com", ...)`, not a variable
+set after `if team is not None:`.
 
 ## 9. Model calls
 
@@ -341,7 +343,7 @@ nothing scripted, a model call fails (`R309`) and approvals are denied.
 `extern.script(send_email)` skips a function that returns nothing; the checks and the label
 of the result are those of a real call. An extern function that is not scripted is called
 for real. Read untrusted answers first and `assert` at the end: a sink after an `assert` on
-untrusted data is `S003`.
+untrusted data is `S003`. A test runs exactly the program the checker accepted.
 
 ```portun
 def shout(text):
@@ -359,9 +361,6 @@ test "the model is scripted":
 ```output
 both answers checked
 ```
-
-A test runs exactly the program the checker accepted, so a test can never pass a flow that
-`portun run` would refuse.
 
 ## 12. Commands
 
@@ -443,7 +442,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `E208` | wrong arguments: records take keyword arguments only, give every field |
 | `E214` | `llm.script`, `human.script` and `extern.script` only work inside a `test` block |
 | `E216` | an extern result needs both words: `@source(untrusted, private)` unless you can claim more |
-| `E217` | `vars.get("name")`: add `name` under `[vars]` in `portun.toml` |
+| `E217` / `E220` / `E221` | `vars.get("x")`, `allowlist.named("x")`, `remember="x"`: add `x` under `[vars]` or `[allowlists]` in `portun.toml`; a list's file holds one value per line, no hidden characters |
 | `E218` | each tool of an `extern mcp` block says what it does, `@read_only` or `@sink(...)`; its result is `untrusted` |
 | `R313` | no model is configured: set `[llm]` or pass `--llm-fixture`, or script it in a test |
 | `R314` | a person denied an approval; use `human.confirm` when "no" should not stop the program |
@@ -492,7 +491,8 @@ digest sent
 
 1. Declare every effect in an `extern` block with the right `@source` and `@sink`.
 2. Run `portun check` and fix every error with its `help:` line; never weaken a declaration.
-3. Untrusted values reach targets only through `allowlist.match` or `human.approve`.
+3. Untrusted values reach targets only through `allowlist.match` (also on `allowlist.named`)
+   or `human.approve`.
 4. No sink call inside an untrusted loop or branch unless declared with
    `allow_untrusted_control=True`, and then only with trusted targets.
 5. Data you read back from storage is untrusted unless only you write it.

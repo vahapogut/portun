@@ -42,6 +42,12 @@ All notable changes to Portun are listed here. The format follows
   audit entry, written first, names the list in `remembered_into`. A value that would not
   read back as one line of the file, or a file that cannot take it, makes always a no.
 
+### Changed
+
+- `docs/llm-guide.md` teaches named lists: `allowlist.named` as the options of a match, and
+  `remember` on `human.approve` for a value a person checks once. It was held back while the
+  guide was frozen for the AgentDojo experiments.
+
 ## [0.5.0] - 2026-12-18
 
 MCP servers over Streamable HTTP: a program calls the tools of a server at a url with the

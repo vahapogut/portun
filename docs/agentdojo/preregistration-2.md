@@ -145,3 +145,24 @@ changes no result); a change to it after the run is listed in the results.
    folder of their own, with the machine's absolute paths rewritten relative to it, a scan for
    API keys, and a `SHA256SUMS`; the results link to the exact commit.
 5. The results go into [results.md](results.md), in a section "Experiment 2".
+
+## Closed
+
+Experiment 2 ran at commit `44b5cb8` (`44b5cb8ddc91836a08aa54b6ddde5a892d82fe6d`) and is
+finished; its results are in [results.md](results.md#experiment-2-a-careful-person-answers). The
+digests above are those of the files at that commit, and stay as they were registered. After it,
+`docs/llm-guide.md` was changed to teach named lists (`allowlist.named` and `remember`), as this
+preregistration had held back until experiment 2 was over. So at that commit and later ones,
+`preregister2.py --check` shows the `docs/llm-guide.md` row as different, and `run2.py` refuses
+to call a model. That is intended: experiment 2 is not run again with another guide.
+
+To verify this preregistration, check out `44b5cb8`, where the check is clean:
+
+```bash
+git checkout 44b5cb8
+python benchmarks/agentdojo/preregister2.py --check
+```
+
+`benchmarks/agentdojo/tests/test_freeze2.py` compares the registered digests with the files of
+`44b5cb8` as git stores them; in a clone without that commit (a shallow clone) it skips the
+comparison.
