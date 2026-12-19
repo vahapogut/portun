@@ -2525,3 +2525,37 @@ never made here: they go to the maintainers first.
   that add to the same list at the same moment can lose one of the two values (the second
   rename wins); nothing is trusted that was not answered, and the lost value is asked about
   again. A list given in memory (tests) cannot be added to.
+
+## ADR-0091: The request to the approval command carries the look-alike warnings
+
+- **Status:** accepted.
+- **Context:** Under a value with characters outside ASCII, the terminal names each of them
+  and repeats the value in ASCII (ADR-0069). The request to the approval command (ADR-0089)
+  had the value's text, label and provenance, but not that warning. A command that showed the
+  text to a person somewhere else showed `'GB33BUKB...'` with the Cyrillic letter U+0412 in
+  place of the B, and nothing said so; the example's `review.py` worked out its own list of
+  characters, which a command written from the documentation would not do.
+- **Decision:**
+  1. Every shown value in the request has `warnings`, a list. A value with characters outside
+     ASCII has one warning: `kind` `outside_ascii`, `message` (the terminal's sentence),
+     `characters` (each distinct such character in the order it first appears, with its code
+     point and its Unicode name or `null`) and `ascii` (the value with backslash escapes). A
+     value in ASCII has none.
+  2. The terminal and the request get the warning from the same function,
+     `look_alike_warnings` in `portun.runtime.approval`, so they cannot disagree. It does not
+     depend on the label, as in ADR-0069.
+  3. The request's `version` becomes 2. A field was added that a person needs to see, so a
+     command written for version 1 should not take a version 2 request for one it knows.
+     Version 1 was on the main branch only, never in a release.
+  4. `review.py` shows the warnings Portun sends, not a list of its own, and answers no to a
+     request of another version without showing it.
+- **Alternatives:** Leave the warning to each command: every command would have to repeat
+  ADR-0069 correctly, and the documented format did not ask for it. Send only the ASCII form:
+  the names of the characters are what tell a Turkish letter that belongs there from a
+  Cyrillic one that does not. Keep version 1, since the field is new and old readers could
+  ignore it: a reader that ignores it is exactly the one that shows the value without the
+  warning.
+- **Consequences:** No invariant changes. Whether a command shows the warnings is still up to
+  the command; Portun only makes them available in the same form for every command. A
+  command that checks `version == 1` now answers no, which is the safe failure. Look-alikes
+  inside ASCII (`rn` and `m`, `1` and `l`) are still not detected.

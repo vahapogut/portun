@@ -20,6 +20,11 @@ All notable changes to Portun are listed here. The format follows
   reason is written to the audit log and shown under `R314`, the command's own output never
   is. Without `[approvals]`, `--approvals command` is a usage error. Example:
   `examples/approvals`, a queue in a folder, without network.
+- The request to the approval command is version 2: every shown value carries `warnings`,
+  the warning the terminal writes under a value with characters outside ASCII (ADR-0069),
+  made by the same function: each such character with its code point and Unicode name, and
+  the value in ASCII (ADR-0091). `examples/approvals/approver/review.py` shows them and
+  answers no to a request of another version. Version 1 was never in a release.
 - The audit entry of every approval has an `answer` object: the answer, who gave it
   (`terminal`, `deny`, `script` or `command ...`) and, from a command, the request's id, the
   time it took and the reason for a no.

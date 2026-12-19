@@ -35,9 +35,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any, Final
 
-from portun.runtime.approval import ANSWERS, ApprovalRequest, Decision
+from portun.runtime.approval import ANSWERS, ApprovalRequest, Decision, look_alike_warnings
 
-PROTOCOL_VERSION: Final = 1
+PROTOCOL_VERSION: Final = 2
+"""Version 2 added the ``warnings`` of every shown value (ADR-0091)."""
 MAX_ANSWER: Final = 64 * 1024
 """The most a command may write to stdout, in bytes."""
 _CHUNK: Final = 8192
@@ -164,7 +165,9 @@ def request_json(
     request: ApprovalRequest, request_id: str, program: str, sha256: str
 ) -> dict[str, Any]:
     """The request as the command reads it. ``always`` says whether the answer ``always`` is
-    offered; ``remember`` names the allowlist it would add the value to (ADR-0090)."""
+    offered; ``remember`` names the allowlist it would add the value to (ADR-0090). Every
+    shown value carries the warnings the terminal writes under it (ADR-0091), so a command
+    that shows the value to a person somewhere else can show them too."""
     return {
         "version": PROTOCOL_VERSION,
         "id": request_id,
@@ -185,6 +188,7 @@ def request_json(
                     {"name": ref.name, "file": ref.file, "line": ref.line}
                     for ref in sorted(shown.label.provenance)
                 ],
+                "warnings": [warning.json() for warning in look_alike_warnings(shown.text)],
             }
             for shown in request.shown
         ],

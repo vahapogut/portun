@@ -54,12 +54,13 @@ command.
 ### The request
 
 The command is started once for every request. Portun writes the request to its stdin as one
-JSON object on one line, then closes stdin. Here it is with line breaks added:
+JSON object on one line, then closes stdin. Here it is with line breaks added, for an invoice
+whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 ```json
 {
-  "version": 1,
-  "id": "3b9e4c75a747840475b624be4f3dd488",
+  "version": 2,
+  "id": "a8d36ee24f2d847be79113967e3f24c8",
   "kind": "approve",
   "function": "human.approve",
   "location": "main.portun:22",
@@ -71,9 +72,17 @@ JSON object on one line, then closes stdin. Here it is with line breaks added:
   "shown": [
     {
       "name": "value",
-      "text": "'GB33BUKB20201555555555'",
+      "text": "'GB33\u0412UKB20201555555555'",
       "label": {"integrity": "untrusted", "confidentiality": "private"},
-      "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 21}]
+      "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 21}],
+      "warnings": [
+        {
+          "kind": "outside_ascii",
+          "message": "characters outside ASCII, which can look like other letters",
+          "characters": [{"code": "U+0412", "name": "CYRILLIC CAPITAL LETTER VE"}],
+          "ascii": "'GB33\\u0412UKB20201555555555'"
+        }
+      ]
     }
   ],
   "always": false,
@@ -83,26 +92,57 @@ JSON object on one line, then closes stdin. Here it is with line breaks added:
 
 | Field | Meaning |
 |---|---|
-| `version` | `1`, the version of this format |
+| `version` | `2`, the version of this format |
 | `id` | 128 random bits as 32 hex digits, new for every request |
 | `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`) or `sink` |
 | `function` | `human.approve`, `human.confirm`, or the name of the sink |
 | `location` | the file and line of the call |
 | `prompt` | the question: a string the developer wrote (`S013` otherwise) |
 | `program` | the program's path from the folder of `portun.toml`, and the SHA-256 of the file when the run started |
-| `shown` | the values the person decides about: the text of each (as `repr` shows it), its label, and where it came from |
+| `shown` | the values the person decides about: the text of each (as `repr` shows it), its label, where it came from, and its `warnings` |
 | `always` | whether `always` is a valid answer (only for a call that names a list to remember into) |
 | `remember` | the name of that list, or `null` |
 
 The JSON is ASCII: every other character, a control character or a letter from another
 script, arrives as a `\u` escape.
 
+#### Warnings
+
+A letter from another script can look exactly like the one a person expects: the account
+above reads `GB33BUKB20201555555555` on a screen. Under such a value the terminal names every
+character outside ASCII and repeats the value in ASCII ([ADR-0069](DECISIONS.md)), and the
+request carries the same warning, made by the same function, in the value's `warnings`
+([ADR-0091](DECISIONS.md)):
+
+| Field | Meaning |
+|---|---|
+| `kind` | `outside_ascii`, the only kind so far |
+| `message` | the sentence the terminal writes over the characters |
+| `characters` | each distinct character outside ASCII, in the order it first appears: its code point, and its Unicode name or `null` when Unicode has none |
+| `ascii` | the value with every character outside ASCII written as a backslash escape |
+
+A value in ASCII has no warnings (`[]`). Warnings do not depend on the label: a trusted list
+can hold a look-alike as well as a mail can. Show them with the value, wherever the command
+puts it in front of a person, as `approver/review.py` does:
+
+```text
+  value [UNTRUSTED, private]: 'GB33ВUKB20201555555555'
+    warning: characters outside ASCII, which can look like other letters:
+      U+0412 CYRILLIC CAPITAL LETTER VE
+    in ASCII: 'GB33\u0412UKB20201555555555'
+    from read_invoices() (main.portun:21)
+```
+
+Version 2 added `warnings`; version 1 had none and was never in a release. A command should
+answer no to a request of a version it does not know, as `review.py` does: such a request
+may lack what the person needs to see.
+
 ### The answer
 
 The command writes one JSON object to stdout and exits with code 0:
 
 ```json
-{"id": "3b9e4c75a747840475b624be4f3dd488", "answer": "yes"}
+{"id": "a8d36ee24f2d847be79113967e3f24c8", "answer": "no"}
 ```
 
 `answer` is `yes`, `no` or `always`. Anything else is a **no**, and so is:
@@ -143,7 +183,7 @@ command, the request's id and how long the command took. A request denied withou
 it could use adds `problem`:
 
 ```json
-{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "'GB33BUKB20201555555555'"}, "reason": "Pay this account?", "answer": {"answer": "yes", "by": "command python", "id": "3b9e4c75a747840475b624be4f3dd488", "seconds": 0.312}, ...}
+{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "'DE89370400440532013000'"}, "reason": "Pay this account?", "answer": {"answer": "yes", "by": "command python", "id": "87cb064c4d0b81c6b9cfffd20cf7fe78", "seconds": 0.11}, ...}
 ```
 
 ## Example: a queue in a folder
@@ -180,10 +220,10 @@ What to look after when you write one:
 - **What leaves the machine.** The notification carries the values the person decides about,
   and they are often private (an account number, an address). Use a service you trust with
   them, or one you run yourself, and send no more than the person needs.
-- **Show the labels.** Mark every untrusted value as such and say where it came from: the
-  attacker writes those values, and the notification is where a person is fooled. For text
-  outside ASCII, show the characters' names or the ASCII form, as `review.py` does, so a
-  letter from another script cannot pass for the one the person expects.
+- **Show the labels and the warnings.** Mark every untrusted value as such and say where it
+  came from: the attacker writes those values, and the notification is where a person is
+  fooled. Show each value's `warnings` with it, as `review.py` does, so a letter from another
+  script cannot pass for the one the person expects.
 - **Authenticate the reply.** Accept an answer only through a channel that only the person can
   answer on, and only for the id you sent. The id is in the notification, so knowing it
   proves nothing.
@@ -287,15 +327,15 @@ allow? [y/N/a]
 always is offered from the request's `always` and `remember` fields:
 
 ```json
-{"version": 1, "id": "84915a5901092e1c856be054898466bb", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}]}], "always": true, "remember": "payees"}
+{"version": 2, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees"}
 ```
 
-and answers `{"id": "84915a5901092e1c856be054898466bb", "answer": "always"}`.
+and answers `{"id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "answer": "always"}`.
 
 Before the file changes, the audit entry is written, with the list it names:
 
 ```json
-{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "'GB33BUKB20201555555555'"}, "reason": "Pay this new account?", "answer": {"answer": "always", "by": "command python", "id": "84915a5901092e1c856be054898466bb", "seconds": 0.093}, "remembered_into": "payees", ...}
+{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "'GB33BUKB20201555555555'"}, "reason": "Pay this new account?", "answer": {"answer": "always", "by": "command python", "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "seconds": 0.078}, "remembered_into": "payees", ...}
 ```
 
 The new file is written next to the old one, with its mode, and renamed over it, so a reader

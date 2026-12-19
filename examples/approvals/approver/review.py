@@ -8,9 +8,13 @@ request and writes the answer to ``<queue>/answers/<id>.json``.
 A request carries text that an attacker may have written: the values the program asks
 about come from mails, pages and invoices. So every value is marked with its label, and an
 UNTRUSTED one lists where it came from. Control and format characters are escaped before
-they reach the terminal, and characters outside ASCII are named, since a letter from another
-script can look like the one a person expects. The prompt, the program and the place in it
+they reach the terminal. A letter from another script can look like the one a person
+expects, so the warnings Portun sends with a value are shown under it: the name of every
+character outside ASCII, and the value in ASCII. The prompt, the program and the place in it
 come from the developer.
+
+It reads version 2 of the request, the first with warnings. A request of another version is
+answered no without being shown.
 """
 
 from __future__ import annotations
@@ -20,10 +24,10 @@ import os
 import re
 import sys
 import time
-import unicodedata
 from pathlib import Path
 from typing import Any
 
+VERSION = 2
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 HEADLINES = {
     "approve": "approval needed",
@@ -51,10 +55,12 @@ def describe(request: dict[str, Any]) -> list[str]:
         trust = "UNTRUSTED" if label["integrity"] == "untrusted" else "trusted"
         name, text = printable(shown["name"]), printable(shown["text"])
         lines.append(f"  {name} [{trust}, {printable(label['confidentiality'])}]: {text}")
-        outside = sorted({c for c in shown["text"] if ord(c) > 127})
-        if outside:
-            lines.append("    characters outside ASCII, which can look like other letters:")
-            lines += [f"      U+{ord(c):04X} {unicodedata.name(c, '')}".rstrip() for c in outside]
+        for warning in shown["warnings"]:
+            lines.append(f"    warning: {printable(warning['message'])}:")
+            for character in warning["characters"]:
+                named = f"{character['code']} {character['name'] or ''}".rstrip()
+                lines.append(f"      {printable(named)}")
+            lines.append(f"    in ASCII: {printable(warning['ascii'])}")
         for ref in shown["provenance"]:
             where = f"{printable(ref['file'])}:{ref['line']}"
             lines.append(f"    from {printable(ref['name'])} ({where})")
@@ -113,6 +119,15 @@ def main(argv: list[str]) -> int:
         while True:
             for request_id, request in waiting(queue):
                 if request_id in answered:
+                    continue
+                if request.get("version") != VERSION:
+                    version = printable(request.get("version"))
+                    print(
+                        f"\nanswered no: a request of version {version}, and this reviewer"
+                        f" reads version {VERSION} (an older request has no warnings)"
+                    )
+                    write_answer(queue, request_id, "no")
+                    answered.add(request_id)
                     continue
                 offered = request.get("always") is True
                 print("\n" + "\n".join(describe(request)))

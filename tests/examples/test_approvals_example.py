@@ -24,6 +24,9 @@ from typing import Any
 import pytest
 
 from portun.cli import EXIT_FAILURE, EXIT_OK, main
+from portun.labels import Confidentiality, Integrity, Label, SourceRef
+from portun.runtime.approval import ApprovalRequest, Shown
+from portun.runtime.approval_command import request_json
 
 EXAMPLE = Path(__file__).parents[2] / "examples" / "approvals"
 COMMAND = 'command = "python"\n'
@@ -143,25 +146,25 @@ def test_a_no_stops_the_payment_to_the_new_account(copy, capsys):
     assert payments(copy) == [{"iban": "DE89370400440532013000", "amount": 120.0}]
 
 
-REQUEST = {
-    "version": 1,
-    "id": "0123456789abcdef0123456789abcdef",
-    "kind": "approve",
-    "function": "human.approve",
-    "location": "main.portun:22",
-    "prompt": "Pay this account?",
-    "program": {"path": "main.portun", "sha256": "ab" * 32},
-    "shown": [
-        {
-            "name": "value",
-            "text": "'GB33BUKB2020155555555\u0405\x1b[2J'",
-            "label": {"integrity": "untrusted", "confidentiality": "private"},
-            "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 21}],
-        }
-    ],
-    "always": False,
-    "remember": None,
-}
+def portun_request(text: str) -> dict[str, Any]:
+    """The request Portun sends about a value whose ``repr`` is ``text``."""
+    label = Label(
+        Integrity.UNTRUSTED,
+        Confidentiality.PRIVATE,
+        frozenset({SourceRef("read_invoices()", "main.portun", 21)}),
+    )
+    asked = ApprovalRequest(
+        "approve",
+        "Pay this account?",
+        "main.portun:22",
+        (Shown("value", text, label),),
+        "human.approve",
+    )
+    return request_json(asked, "0123456789abcdef0123456789abcdef", "main.portun", "ab" * 32)
+
+
+REQUEST = portun_request("'GB33BUKB2020155555555\u0405\x1b[2J'")
+WARNING = "    warning: characters outside ASCII, which can look like other letters:"
 
 
 def test_review_marks_untrusted_values_and_escapes_them():
@@ -169,11 +172,74 @@ def test_review_marks_untrusted_values_and_escapes_them():
         "approval needed by human.approve at main.portun:22",
         "  Pay this account?",
         "  value [UNTRUSTED, private]: 'GB33BUKB2020155555555\u0405\\u001b[2J'",
-        "    characters outside ASCII, which can look like other letters:",
+        WARNING,
         "      U+0405 CYRILLIC CAPITAL LETTER DZE",
+        "    in ASCII: 'GB33BUKB2020155555555\\u0405\\x1b[2J'",
         "    from read_invoices() (main.portun:21)",
         f"  program main.portun, SHA-256 {'ab' * 32}",
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "named", "in_ascii"),
+    [
+        (
+            "'GB33\u0412UKB20201555555555'",
+            ["U+0412 CYRILLIC CAPITAL LETTER VE"],
+            "'GB33\\u0412UKB20201555555555'",
+        ),
+        (
+            "'G\u039233BUKB20201555555555'",
+            ["U+0392 GREEK CAPITAL LETTER BETA"],
+            "'G\\u039233BUKB20201555555555'",
+        ),
+        (
+            "'p\u0430yp\u0430l.c\u03bfm'",
+            ["U+0430 CYRILLIC SMALL LETTER A", "U+03BF GREEK SMALL LETTER OMICRON"],
+            "'p\\u0430yp\\u0430l.c\\u03bfm'",
+        ),
+    ],
+)
+def test_review_shows_the_warnings_portun_sends(text, named, in_ascii):
+    """The value itself looks right on the screen: the warning is what tells the letters
+    apart (ADR-0091)."""
+    lines = review.describe(portun_request(text))
+    start = lines.index(WARNING)
+    assert lines[start + 1 : start + 2 + len(named)] == [
+        *(f"      {name}" for name in named),
+        f"    in ASCII: {in_ascii}",
+    ]
+
+
+def test_review_escapes_what_a_warning_says():
+    [shown] = REQUEST["shown"]
+    [warning] = shown["warnings"]
+    odd = {**warning, "message": "look\x1b[2J", "ascii": "\u202e'x'"}
+    request = {**REQUEST, "shown": [{**shown, "warnings": [odd]}]}
+    lines = review.describe(request)
+    assert "    warning: look\\u001b[2J:" in lines
+    assert "    in ASCII: \\u202e'x'" in lines
+
+
+def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch, capsys):
+    """A request of version 1 has no warnings: it is not shown as if it were safe to read."""
+    old = {key: value for key, value in REQUEST.items() if key != "version"} | {"version": 1}
+    requests = tmp_path / "queue" / "requests"
+    requests.mkdir(parents=True)
+    (requests / f"{old['id']}.json").write_text(json.dumps(old), encoding="utf-8")
+
+    def stop(seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    def ask(prompt: str = "") -> str:
+        raise AssertionError("a request of another version was put to the person")
+
+    monkeypatch.setattr(review.time, "sleep", stop)
+    monkeypatch.setattr("builtins.input", ask)
+    assert review.main(["review.py", str(tmp_path / "queue")]) == 0
+    answer = tmp_path / "queue" / "answers" / f"{old['id']}.json"
+    assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
+    assert "a request of version 1, and this reviewer reads version 2" in capsys.readouterr().out
 
 
 def test_review_offers_always_only_where_the_request_does():

@@ -37,12 +37,22 @@ def outside_ascii(text: str) -> list[str]:
     return list(dict.fromkeys(ch for ch in text if ord(ch) > 127))
 
 
+def code_point(ch: str) -> str:
+    """``U+0430``: the code point of ``ch``."""
+    return f"U+{ord(ch):04X}"
+
+
+def character_name(ch: str) -> str | None:
+    """``CYRILLIC SMALL LETTER A``: the Unicode name of ``ch``, or ``None`` when Unicode has
+    no name for it (an unassigned or private-use code point, a control character)."""
+    return unicodedata.name(ch, None)
+
+
 def describe_character(ch: str) -> str:
     """``U+0430 CYRILLIC SMALL LETTER A``: the code point and the Unicode name of ``ch``, or
     the code point alone when Unicode has no name for it."""
-    point = f"U+{ord(ch):04X}"
-    name = unicodedata.name(ch, "")
-    return f"{point} {name}" if name else point
+    name = character_name(ch)
+    return f"{code_point(ch)} {name}" if name else code_point(ch)
 
 
 def ascii_form(text: str) -> str:

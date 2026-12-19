@@ -29,7 +29,7 @@ def test_the_command_reads_the_request_as_one_line_of_json(tmp_path):
     assert decision.answer == "yes"
     [record] = received(tmp_path)
     assert record["request"] == {
-        "version": 1,
+        "version": 2,
         "id": REQUEST_ID,
         "kind": "approve",
         "function": "human.approve",
@@ -42,6 +42,7 @@ def test_the_command_reads_the_request_as_one_line_of_json(tmp_path):
                 "text": "'DE89 3704'",
                 "label": {"integrity": "untrusted", "confidentiality": "private"},
                 "provenance": [{"name": "read_inbox()", "file": "main.portun", "line": 3}],
+                "warnings": [],
             }
         ],
         "always": False,

@@ -284,10 +284,13 @@ written in `portun.toml`, which usually stands for a person somewhere else:
 - **The request carries attacker text.** The values a person decides about come from untrusted
   sources, and the person can be fooled by them like a model: an account number with a letter
   from another script, a name that looks like a known payee, a value that carries text meant
-  to look like Portun's own. Every value in the request carries its label and provenance, and
-  the prompt is a string the developer wrote (`S013`); the command has to show them so that
-  an untrusted value cannot pass for a trusted one. The example's `review.py` marks untrusted
-  values, escapes control characters and names characters outside ASCII.
+  to look like Portun's own. Every value in the request carries its label, its provenance and
+  the warnings the terminal writes under it (the characters outside ASCII by name, and the
+  value in ASCII, ADR-0091), and the prompt is a string the developer wrote (`S013`); the
+  command has to show them so that an untrusted value cannot pass for a trusted one. Portun
+  cannot check that it does. The example's `review.py` marks untrusted values, escapes
+  control characters, shows the warnings, and answers no to a request of a version it does
+  not know.
 - **What the command writes stays its own.** Its output and stderr are never shown or logged;
   the reason for a no is one of Portun's own sentences. So a command that relays text from
   elsewhere cannot use Portun's terminal or audit log to fool a person or a reviewer.

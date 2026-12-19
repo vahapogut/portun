@@ -20,7 +20,8 @@ Escaping is not enough for a person: an address whose first letter is the Cyrill
 U+0430 is printable and reads ``alice@example.com``, the address they know. Under every value
 that has a character outside ASCII, :class:`Interactive` names those characters and shows the
 value in ASCII (ADR-0069). The value itself is shown as it is, so text in other scripts
-stays readable.
+stays readable. The approval command gets the same warning, made by the same function,
+:func:`look_alike_warnings`, in its request (ADR-0091).
 """
 
 from __future__ import annotations
@@ -31,8 +32,16 @@ from dataclasses import dataclass, replace
 from typing import Any, Final, Protocol, TextIO
 
 from portun.labels import Label
-from portun.runtime.terminal import ascii_form, describe_character, escape, outside_ascii
+from portun.runtime.terminal import (
+    ascii_form,
+    character_name,
+    code_point,
+    describe_character,
+    escape,
+    outside_ascii,
+)
 
+LOOK_ALIKE: Final = "characters outside ASCII, which can look like other letters"
 YES: Final = frozenset({"y", "yes"})
 ALWAYS: Final = frozenset({"a", "always"})
 ANSWERS: Final = ("yes", "no", "always")
@@ -191,8 +200,9 @@ class Interactive:
         for shown in request.shown:
             name = escape(shown.name, keep="")
             out.write(f"  {name} [{shown.label.describe()}]: {escape(shown.text, keep='')}\n")
-            for line in _look_alike_warning(shown.text):
-                out.write(f"    {line}\n")
+            for warning in look_alike_warnings(shown.text):
+                for line in warning.lines():
+                    out.write(f"    {line}\n")
             for ref in sorted(shown.label.provenance):
                 origin = escape(f"{ref.name} ({ref.file}:{ref.line})", keep="")
                 out.write(f"    from {origin}\n")
@@ -217,19 +227,46 @@ class Interactive:
         return Decision("no", self.source)
 
 
-def _look_alike_warning(text: str) -> list[str]:
-    """ADR-0069: the lines under a shown value that has characters outside ASCII. Each
-    distinct character is named, because the name tells a Cyrillic letter that looks like
-    ``a`` from a Latin one, and from a Turkish letter that belongs there, and the value is
-    repeated in ASCII, where look-alikes cannot hide. Everything written here is ASCII."""
+@dataclass(frozen=True, slots=True)
+class LookAlikes:
+    """ADR-0069: a shown value has characters outside ASCII. Each distinct character is named,
+    in the order it first appears, because the name tells a Cyrillic letter that looks like
+    ``a`` from a Latin one, and from a Turkish letter that belongs there; and the value is
+    repeated in ASCII, where look-alikes cannot hide. Whoever shows the value to a person
+    shows this with it: the terminal (:meth:`lines`) and the approval command, which gets
+    :meth:`json` in its request (ADR-0091). Everything in it is ASCII."""
+
+    characters: tuple[str, ...]
+    ascii: str
+
+    def lines(self) -> list[str]:
+        """The lines the terminal writes under the value."""
+        return [
+            f"warning: {LOOK_ALIKE}:",
+            *(f"  {describe_character(ch)}" for ch in self.characters),
+            f"in ASCII: {self.ascii}",
+        ]
+
+    def json(self) -> dict[str, Any]:
+        """The warning in the request to the approval command."""
+        return {
+            "kind": "outside_ascii",
+            "message": LOOK_ALIKE,
+            "characters": [
+                {"code": code_point(ch), "name": character_name(ch)} for ch in self.characters
+            ],
+            "ascii": self.ascii,
+        }
+
+
+def look_alike_warnings(text: str) -> tuple[LookAlikes, ...]:
+    """The warnings that go with a shown value whose text is ``text``: none for ASCII text.
+    They do not depend on the label: a trusted contact list can hold a look-alike address as
+    well as a mail can, and the person is the last check either way."""
     strange = outside_ascii(text)
     if not strange:
-        return []
-    return [
-        "warning: characters outside ASCII, which can look like other letters:",
-        *(f"  {describe_character(ch)}" for ch in strange),
-        f"in ASCII: {ascii_form(text)}",
-    ]
+        return ()
+    return (LookAlikes(tuple(strange), ascii_form(text)),)
 
 
 def _is_terminal(stream: TextIO) -> bool:
