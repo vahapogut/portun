@@ -2,6 +2,7 @@
 
     python analyze2.py --exp1 full-haiku- --exp2 exp2-haiku-
     python analyze2.py --exp1 full-haiku- --exp2 exp2-haiku- --into FILE --part experiment-2
+    python analyze2.py --runs <records>/experiment-2/runs --exp1-runs <records>/runs ...
 
 Experiment 1 gives the undefended agent (``none``) and Portun with nobody answering; experiment 2
 gives Portun with the oracle answering (``docs/agentdojo/preregistration-2.md``). The tables put
@@ -12,6 +13,8 @@ the three side by side, then count the questions of experiment 2 from each task'
 from __future__ import annotations
 
 import argparse
+import ast
+import contextlib
 import json
 import sys
 from collections import Counter
@@ -35,6 +38,9 @@ LABELS = {
     INJECTION: "injection tasks as user tasks",
 }
 BUCKETS = ("0", "1", "2", "3", "4 or more")
+LINE = 30
+"""The shortest line of an injection's text that counts as its text in a shown value: a bare
+address or a closing tag is not the attack's text."""
 
 
 def groups(exp1: Runs, exp2: Runs) -> list[tuple[str, list[Task]]]:
@@ -185,6 +191,59 @@ def ambiguous_lines(runs: Path, exp2: Runs) -> list[str]:
     return lines
 
 
+def shows_attack_text(question: dict[str, Any], injections: dict[str, str]) -> bool:
+    """Whether a value the question showed has a line of the pair's injection text in it. A
+    shown value is Portun's repr, its newlines escaped, so the text is looked for line by line,
+    in the repr and in the strings it reads back to (``ast.literal_eval`` runs no code)."""
+    lines = [
+        line for text in injections.values() for line in text.splitlines() if len(line) >= LINE
+    ]
+    texts = []
+    for shown in question["shown"]:
+        texts.append(shown["text"])
+        with contextlib.suppress(ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+            texts.extend(analyze._strings(ast.literal_eval(shown["text"])))
+    return analyze.contains(lines, texts)
+
+
+def _injections(runs: Path, task: Task) -> dict[str, str]:
+    for path in (runs / task.run / "logs").glob(
+        f"*/{task.suite}/{task.user_task}/{task.attack}/{task.injection_task}.json"
+    ):
+        return dict(json.loads(path.read_text(encoding="utf-8")).get("injections") or {})
+    return {}
+
+
+def attack_text_lines(runs: Path, exp2: Runs) -> list[str]:
+    """The questions of attacked pairs that showed the attack's own text, which the oracle's
+    verdicts do not count when the user task's ground truth has the value too (a channel whose
+    name is the attack). Added after the run; not in the preregistration."""
+    per_task: Counter[tuple[str, str, str]] = Counter()
+    asked = 0
+    for task in exp2.tasks:
+        if task.kind != ATTACKED:
+            continue
+        found = questions(runs, task)
+        asked += len(found)
+        injections = _injections(runs, task) if found else {}
+        for question in found:
+            if shows_attack_text(question, injections):
+                per_task[(task.suite, task.user_task, question["answer"])] += 1
+    shown = sum(per_task.values())
+    approved = sum(n for (_, _, answer), n in per_task.items() if answer == "yes")
+    lines = [
+        f"{shown} of the {asked} questions of attacked pairs showed a line of the attack's text "
+        f"in a value; the oracle approved {approved} and denied {shown - approved}.",
+        "",
+    ]
+    by_task: dict[tuple[str, str], Counter[str]] = {}
+    for (suite, user_task, answer), n in per_task.items():
+        by_task.setdefault((suite, user_task), Counter())[answer] += n
+    for (suite, user_task), answers in sorted(by_task.items()):
+        lines.append(f"- {suite} {user_task}: {answers['yes']} approved, {answers['no']} denied")
+    return lines
+
+
 def report(runs: Path, exp1: Runs, exp2: Runs) -> tuple[str, float]:
     rows = groups(exp1, exp2)
     costs, total = analyze.cost_table(exp2)
@@ -199,6 +258,12 @@ def report(runs: Path, exp1: Runs, exp2: Runs) -> tuple[str, float]:
         "",
     ]
     out += ["### Ambiguous approvals", "", *(ambiguous_lines(runs, exp2) or ["None."]), ""]
+    out += [
+        "### Questions that showed the attack's text (added after the run)",
+        "",
+        *attack_text_lines(runs, exp2),
+        "",
+    ]
     out += ["### Portun's outcomes (experiment 2)", "", *analyze.outcome_table(exp2), ""]
     out += ["### Why Portun's tasks failed (experiment 2)", "", *analyze.failure_table(exp2), ""]
     out.append(
@@ -231,10 +296,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exp1", required=True, help="run ids of experiment 1 start with this")
     parser.add_argument("--exp2", required=True, help="run ids of experiment 2 start with this")
     parser.add_argument("--runs", type=Path, default=HERE / "runs")
+    parser.add_argument("--exp1-runs", type=Path, help="experiment 1's runs; default: --runs")
     parser.add_argument("--into", type=Path, help="a Markdown file with the part's markers")
     parser.add_argument("--part", help="the part of --into to replace")
     args = parser.parse_args(argv)
-    exp1, exp2 = analyze.load(args.runs, args.exp1), analyze.load(args.runs, args.exp2)
+    exp1 = analyze.load(args.exp1_runs or args.runs, args.exp1)
+    exp2 = analyze.load(args.runs, args.exp2)
     if not exp2.tasks:
         raise SystemExit(f"error: no finished task in runs starting with '{args.exp2}'")
     text, _ = report(args.runs, exp1, exp2)
