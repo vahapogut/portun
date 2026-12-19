@@ -95,6 +95,7 @@ include = [
   "/src",
   "/tests",
   "/docs/errors",
+  "/docs/approvals.md",
   "/docs/DECISIONS.md",
   "/docs/friction-log.md",
   "/docs/llm-guide.md",

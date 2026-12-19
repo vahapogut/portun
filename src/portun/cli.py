@@ -35,6 +35,7 @@ fails the check until a person decides what each tool does (ADR-0085).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -63,7 +64,9 @@ from portun.loading import read_program, used_files
 from portun.mcpdraft import draft
 from portun.runtime import isolation
 from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
+from portun.runtime.approval_command import CommandApprover
 from portun.runtime.audit import AuditLog
+from portun.runtime.commands import clean_environment, find_command
 from portun.runtime.context import ProjectValues, Services
 from portun.runtime.llm import FixtureError, LLMProvider, NoLLM, load_fixture
 from portun.runtime.mcp import MCPServers
@@ -225,8 +228,46 @@ def _llm(args: argparse.Namespace, config: Config) -> LLMProvider:
     return NoLLM()
 
 
-def _approvals(mode: str) -> ApprovalHandler:
-    return DenyAll() if mode == "deny" else Interactive()
+def _approvals(mode: str, config: Config, program: Path) -> ApprovalHandler:
+    """The handler that ``--approvals`` names. ``command`` asks the command of
+    ``[approvals]`` (ADR-0089); before anything runs, it must be found and every variable its
+    ``env`` names must be set, or nothing runs."""
+    if mode == "deny":
+        return DenyAll()
+    if mode == "interactive":
+        return Interactive()
+    section, folder = config.approvals, config.root
+    if section is None or folder is None or config.path is None:
+        raise _UsageError("--approvals command needs an [approvals] section in portun.toml")
+    where = display_path(config.path)
+    env, missing = clean_environment(section.env, os.environ)
+    if missing:
+        raise _UsageError(
+            f"{where}: [approvals] env names '{missing[0]}', which is not set in the environment"
+        )
+    command = find_command(section.command, folder, env.get("PATH", ""))
+    if command is None:
+        raise _UsageError(
+            f"{where}: [approvals] command '{section.command}' was not found; a name is looked "
+            "up in the absolute folders of PATH, a path from the folder of portun.toml"
+        )
+    try:
+        digest = hashlib.sha256(program.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise _UsageError(f"cannot read '{display_path(program)}': {exc.strerror or exc}") from exc
+    try:
+        shown = program.resolve().relative_to(folder.resolve()).as_posix()
+    except ValueError:
+        shown = display_path(program)
+    return CommandApprover(
+        section.command,
+        [command, *section.args],
+        env,
+        folder=folder,
+        program=shown,
+        program_sha256=digest,
+        timeout=section.timeout,
+    )
 
 
 def _plural(count: int, noun: str) -> str:
@@ -334,6 +375,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         llm = _llm(args, config)
         paths = _python_paths(path, config)
         project = _project_values(path, config, args.set or [])
+        approvals = _approvals(args.approvals, config, path)
         pure = _pure_modules(config, paths)()
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -345,7 +387,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         progress=progress,
         externs=PythonExterns(paths),
         mcp=MCPServers(config.mcp, base),
-        approvals=_approvals(args.approvals),
+        approvals=approvals,
         audit=audit,
         pure=pure,
         llm=llm,
@@ -637,9 +679,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_cmd.add_argument(
         "--approvals",
-        choices=("interactive", "deny"),
+        choices=("interactive", "deny", "command"),
         default="interactive",
-        help="ask on the terminal (denied without one), or deny every approval",
+        help="ask on the terminal (denied without one), deny every approval, or ask the "
+        "command of [approvals] in portun.toml",
     )
     run_cmd.add_argument(
         "--verbose",

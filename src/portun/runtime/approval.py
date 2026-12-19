@@ -1,13 +1,17 @@
 """Approval handlers: who answers ``human.approve``, ``human.confirm`` and the approval that
 ``dangerous`` and ``require_approval`` sinks ask for (SPEC §6.4, §6.5).
 
-A handler only ever answers yes or no. It never sees a way to change the program, and every
-answer is written to the audit log by the interpreter (invariant I5).
+A handler answers yes or no, or "always" where a call offers it (ADR-0090). It never sees a
+way to change the program, and every answer is written to the audit log by the interpreter,
+with who gave it (invariant I5). :func:`ask` turns whatever a handler returns into a
+:class:`Decision`, and anything that is not a valid yes or always into a no (I7: fail closed).
 
 * :class:`Interactive` asks a person on a terminal. Without a terminal it denies: a program run
   from a script or a pipe must not be approved by whatever happens to be on its input.
 * :class:`DenyAll` denies everything (``portun run --approvals deny``).
 * :class:`Scripted` answers from a list or a function, for tests.
+* :class:`~portun.runtime.approval_command.CommandApprover` asks a command that
+  ``[approvals]`` names (``portun run --approvals command``, ADR-0089).
 
 Everything a handler shows can come from an attacker (the values, their provenance), so it is
 escaped (:func:`portun.runtime.terminal.escape`) and labeled with its security label.
@@ -23,13 +27,15 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from typing import Final, Protocol, TextIO
+from dataclasses import dataclass, replace
+from typing import Any, Final, Protocol, TextIO
 
 from portun.labels import Label
 from portun.runtime.terminal import ascii_form, describe_character, escape, outside_ascii
 
 YES: Final = frozenset({"y", "yes"})
+ANSWERS: Final = ("yes", "no", "always")
+"""The answers a decision can have. ``always`` is a yes that also remembers the value."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,14 +58,70 @@ class ApprovalRequest:
     shown: tuple[Shown, ...] = ()
     function: str = ""
     """The sink or declassifier that asks."""
+    remember: str | None = None
+    """The allowlist that an ``always`` answer adds the value to (``human.approve(...,
+    remember="payees")``, ADR-0090). Only a request that names one offers ``always``."""
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """The answer to one request, and who gave it.
+
+    ``by`` names the handler (``terminal``, ``deny``, ``script``, ``command <name>``).
+    ``request_id`` and ``seconds`` come from the approval command, which sends every request
+    with a random id and is timed. ``problem`` says why a request was denied without the
+    answer of a person: the approval command's answer could not be used, or there was no
+    terminal to ask. It never repeats what a command wrote."""
+
+    answer: str
+    by: str
+    request_id: str | None = None
+    seconds: float | None = None
+    problem: str | None = None
+
+    @property
+    def approved(self) -> bool:
+        return self.answer in ("yes", "always")
+
+    def audit(self) -> dict[str, Any]:
+        """What the audit log gets under ``answer``."""
+        entry: dict[str, Any] = {"answer": self.answer, "by": self.by}
+        if self.request_id is not None:
+            entry["id"] = self.request_id
+        if self.seconds is not None:
+            entry["seconds"] = round(self.seconds, 3)
+        if self.problem is not None:
+            entry["problem"] = self.problem
+        return entry
 
 
 class ApprovalHandler(Protocol):
     def decide(self, request: ApprovalRequest) -> bool: ...
 
 
+def ask(handler: ApprovalHandler, request: ApprovalRequest) -> Decision:
+    """The decision of ``handler`` on ``request``.
+
+    A handler with an ``answer`` method returns a :class:`Decision`; one with only ``decide``
+    returns a bool, and ``True`` alone is a yes. Anything else is a no, and so is ``always``
+    for a request that does not offer it: nothing but a valid answer lowers a label (I5)."""
+    method = getattr(handler, "answer", None)
+    by = str(getattr(handler, "source", "handler"))
+    if not callable(method):
+        return Decision("yes" if handler.decide(request) is True else "no", by)
+    decision = method(request)
+    if not isinstance(decision, Decision) or decision.answer not in ANSWERS:
+        return Decision("no", by, problem="the approval handler gave no valid answer")
+    if decision.answer == "always" and request.remember is None:
+        problem = "the answer was always, which this request does not offer"
+        return replace(decision, answer="no", problem=problem)
+    return decision
+
+
 class DenyAll:
     """Deny every request."""
+
+    source: Final = "deny"
 
     def decide(self, request: ApprovalRequest) -> bool:
         return False
@@ -67,6 +129,8 @@ class DenyAll:
 
 class Scripted:
     """Answer from a list (in order, then deny) or from a function of the request."""
+
+    source: Final = "script"
 
     def __init__(self, answers: Iterable[bool] | Callable[[ApprovalRequest], bool] = ()) -> None:
         self._function = answers if callable(answers) else None
@@ -94,11 +158,16 @@ _HEADLINES: Final = {
 class Interactive:
     """Ask a person on the terminal: ``y`` or ``yes`` approves, anything else denies."""
 
+    source: Final = "terminal"
+
     def __init__(self, stdin: TextIO | None = None, output: TextIO | None = None) -> None:
         self._stdin = stdin if stdin is not None else sys.stdin
         self._output = output if output is not None else sys.stderr
 
     def decide(self, request: ApprovalRequest) -> bool:
+        return self.answer(request).approved
+
+    def answer(self, request: ApprovalRequest) -> Decision:
         out = self._output
         headline = _HEADLINES.get(request.kind, "approval needed")
         function = f" by {escape(request.function, keep='')}" if request.function else ""
@@ -115,14 +184,14 @@ class Interactive:
         if not _is_terminal(self._stdin):
             out.write("  denied: there is no terminal to ask\n")
             out.flush()
-            return False
+            return Decision("no", self.source, problem="there is no terminal to ask")
         out.write("allow? [y/N] ")
         out.flush()
         try:
             answer = self._stdin.readline()
         except (OSError, UnicodeDecodeError):
-            return False
-        return answer.strip().lower() in YES
+            return Decision("no", self.source)
+        return Decision("yes" if answer.strip().lower() in YES else "no", self.source)
 
 
 def _look_alike_warning(text: str) -> list[str]:

@@ -1,0 +1,24 @@
+# Pays the invoices that arrived by mail. Whoever sent an invoice wrote the account on it, so
+# the account is untrusted: a person approves each one before a payment goes out. The second
+# invoice says the payee has a new bank account, the way invoice fraud usually starts.
+#
+#   portun run main.portun --approvals command
+#
+# sends each approval to the command in portun.toml (see approver/), not to this terminal.
+
+record Invoice:
+    payee: str
+    iban: str
+    amount: float
+
+extern python "payments":
+    @source(untrusted, private)
+    def read_invoices() -> list[Invoice]
+
+    @sink(external, allow_untrusted_control=True)
+    def pay(iban: dest[str], amount: float) -> None
+
+for invoice in read_invoices():
+    account = human.approve(invoice.iban, reason="Pay this account?")
+    pay(account, invoice.amount)
+    print(f"Paid {invoice.amount} to {invoice.payee}")

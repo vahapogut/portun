@@ -46,6 +46,9 @@ TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 REQUIRED = {"time", "event", "decision", "function", "location", "labels"}
 OPTIONAL = {"values", "code", "reason", "output_label", "model", "matched", "provider", "attempts"}
 OPTIONAL |= {"duration_ms", "input_tokens", "output_tokens"}
+OPTIONAL |= {"answer"}
+ANSWER_KEYS = {"answer", "by", "id", "seconds", "problem"}
+"""Who answered an approval, and how (ADR-0089)."""
 
 
 def clock() -> datetime:
@@ -106,6 +109,11 @@ def check_entry(entry: dict) -> None:
         check_label(entry["output_label"])
     for text in entry.get("values", {}).values():
         assert isinstance(text, str)
+    if "answer" in entry:
+        answer = entry["answer"]
+        assert {"answer", "by"} <= set(answer) <= ANSWER_KEYS
+        assert answer["answer"] in ("yes", "no", "always")
+        assert (answer["answer"] != "no") is (entry["decision"] == "approved")
 
 
 PROGRAM = """\

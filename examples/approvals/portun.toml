@@ -1,0 +1,9 @@
+# Approvals go to a command instead of the terminal when the program is run with
+# `portun run main.portun --approvals command`. This one is in this folder and waits for a
+# person through the folder queue/: answer the requests with `python approver/review.py queue`
+# in another terminal. `python` is the Python on PATH, found in an absolute folder of PATH and
+# never in the current one; write "python3" if that is the name on your system.
+[approvals]
+command = "python"
+args = ["approver/queue_approver.py", "queue"]
+timeout = 600

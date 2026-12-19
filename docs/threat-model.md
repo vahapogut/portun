@@ -27,6 +27,7 @@ protects two things:
 | the MCP servers that `portun.toml` starts (their code) | |
 | the Portun checker and runtime | |
 | the person who answers `human.approve` and `human.confirm` | |
+| the approval command of `[approvals]` (its code and its answers) | |
 
 The attacker **fully controls** the content of untrusted data, and the model **obeys whatever
 that content says**: Portun assumes the model is compromised by every untrusted input it reads
@@ -263,6 +264,38 @@ everything above about what it *says* holds for it too. What changes:
 Not defended: a remote server that keeps, sells or leaks what it receives, a proxy that
 records which hosts are used and when, and a key that the server, or anyone it shares it
 with, misuses. There is no OAuth flow in this version.
+
+## Approvals
+
+An approval lowers a label (I5), so whoever answers decides what runs. With
+`--approvals command` ([details](approvals.md), [ADR-0089](DECISIONS.md)) that is a command
+written in `portun.toml`, which usually stands for a person somewhere else:
+
+- **The command is trusted like the person.** Its "yes" lowers a label. It is part of the
+  configuration: whoever can write `portun.toml`, the command or a file it reads chooses who
+  approves, and so can approve anything. Keep them writable only by the people who may
+  approve. Portun starts only the command written there, found in an absolute folder of
+  `PATH` or relative to `portun.toml`, never in the current folder, with a clean environment.
+- **The answer is believed only in its exact form.** Anything but `{"id": ..., "answer":
+  "yes"}` (or `always` where offered) with the request's own 128-bit id, within the time
+  limit, from a command that exits with code 0, is a no. A command that cannot be started, a
+  crash, a timeout or more than 64 KiB of output never approves.
+- **The request carries attacker text.** The values a person decides about come from untrusted
+  sources, and the person can be fooled by them like a model: an account number with a letter
+  from another script, a name that looks like a known payee, a value that carries text meant
+  to look like Portun's own. Every value in the request carries its label and provenance, and
+  the prompt is a string the developer wrote (`S013`); the command has to show them so that
+  an untrusted value cannot pass for a trusted one. The example's `review.py` marks untrusted
+  values, escapes control characters and names characters outside ASCII.
+- **What the command writes stays its own.** Its output and stderr are never shown or logged;
+  the reason for a no is one of Portun's own sentences. So a command that relays text from
+  elsewhere cannot use Portun's terminal or audit log to fool a person or a reviewer.
+- **The request leaves the program.** The values in it are often private, and a command that
+  sends them to a phone sends them through a third party. Portun does not check where the
+  command sends them: that is a choice made when the command is chosen.
+
+Not defended: a person who approves the wrong value, and a command that approves without
+asking anyone.
 
 ## Limits of the protection
 

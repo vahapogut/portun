@@ -6,6 +6,24 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Approvals answered by a command (ADR-0089, `docs/approvals.md`): with
+  `portun run --approvals command`, every `human.approve`, `human.confirm` and approval of a
+  sink goes to the command of `[approvals]` in `portun.toml` (`command`, `args`, `env` with
+  names only, `timeout` from 1 to 86400 seconds, default 300). The command is found and
+  started like an MCP server's, with a clean environment, once per request. It reads one
+  JSON request (a random 128-bit id, the kind, function, place and prompt, the program's path
+  and SHA-256, and every value with its label and provenance) and writes
+  `{"id": ..., "answer": "yes" | "no" | "always"}`. A wrong id, invalid JSON, an unknown
+  answer, a timeout, a nonzero exit, a crash or more than 64 KiB of output is a no; the
+  reason is written to the audit log and shown under `R314`, the command's own output never
+  is. Without `[approvals]`, `--approvals command` is a usage error. Example:
+  `examples/approvals`, a queue in a folder, without network.
+- The audit entry of every approval has an `answer` object: the answer, who gave it
+  (`terminal`, `deny`, `script` or `command ...`) and, from a command, the request's id, the
+  time it took and the reason for a no.
+
 ## [0.5.0] - 2026-12-18
 
 MCP servers over Streamable HTTP: a program calls the tools of a server at a url with the

@@ -96,7 +96,7 @@ from portun.labels import (
 )
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
 from portun.resolver import Resolution, comprehension_names, labelled_conflicts, place_root
-from portun.runtime.approval import ApprovalRequest, Shown
+from portun.runtime.approval import ApprovalRequest, Decision, Shown, ask
 from portun.runtime.audit import label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.context import Services, answers_in_order
@@ -500,14 +500,22 @@ class Interpreter:
         )
         return PortunSecurityError(diagnostic)
 
-    def _denied(self, span: Span) -> PortunApprovalDenied:
+    def _denied(self, span: Span, answer: Decision | None = None) -> PortunApprovalDenied:
+        """``R314``. A request denied without a person's answer says why: the approval
+        command's answer could not be used, or there was no terminal to ask (ADR-0089)."""
+        problem = answer.problem if answer is not None else None
         diagnostic = Diagnostic(
             code="R314",
             message=ERROR_CODES["R314"],
             file=self.source.path,
             span=span,
-            label="a person denied this request",
+            label=(
+                "a person denied this request"
+                if problem is None
+                else "no valid answer came for this request"
+            ),
             notes=self._stack_notes(),
+            help=[] if problem is None else [f"denied because {problem}"],
         )
         return PortunApprovalDenied(diagnostic)
 
@@ -1869,13 +1877,21 @@ class Interpreter:
                 request = ApprovalRequest(
                     "sink", "allow this call to run?", self._location(call.span), shown, info.name
                 )
-                approved = self.services.approvals.decide(request) is True
-                decision = "approved" if approved else "denied"
+                answer = ask(self.services.approvals, request)
+                decision = "approved" if answer.approved else "denied"
                 self._audit(
-                    "approval", call.span, info.name, decision, labels, raw, targets, **mark
+                    "approval",
+                    call.span,
+                    info.name,
+                    decision,
+                    labels,
+                    raw,
+                    targets,
+                    answer=answer.audit(),
+                    **mark,
                 )
-                if not approved:
-                    raise self._denied(call.func.span)
+                if not answer.approved:
+                    raise self._denied(call.func.span, answer)
             self._current_tool(info, call, values, blocked)
             self._audit("sink", call.span, info.name, "allowed", labels, raw, targets, **mark)
         elif info.server is not None:
@@ -2029,8 +2045,9 @@ class Interpreter:
         request = ApprovalRequest(
             "approve", prompt, self._location(call.span), shown, "human.approve"
         )
-        approved = self.services.approvals.decide(request) is True
-        extra: dict[str, Any] = {"reason": prompt}
+        answer = ask(self.services.approvals, request)
+        approved = answer.approved
+        extra: dict[str, Any] = {"reason": prompt, "answer": answer.audit()}
         if approved:
             extra["output_label"] = label_json(BOTTOM)
         self._audit(
@@ -2046,7 +2063,7 @@ class Interpreter:
             **extra,
         )
         if not approved:
-            raise self._denied(call.span)
+            raise self._denied(call.span, answer)
         return Labeled(copy_value(value.value), BOTTOM)
 
     def _confirm(
@@ -2061,7 +2078,8 @@ class Interpreter:
         request = ApprovalRequest(
             "confirm", prompt, self._location(call.span), shown, "human.confirm"
         )
-        answer = self.services.approvals.decide(request) is True
+        decision = ask(self.services.approvals, request)
+        answer = decision.approved
         result_label = self.handle_label if answers_in_order(self.services.approvals) else BOTTOM
         labels = {"question": question.label}
         raw: dict[str, Any] = {"question": question.value}
@@ -2076,6 +2094,7 @@ class Interpreter:
             labels,
             raw,
             output_label=label_json(result_label),
+            answer=decision.audit(),
         )
         return Labeled(answer, result_label)
 

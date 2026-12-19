@@ -32,6 +32,9 @@ SERVER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 MCP_KEYS = ("command", "args", "env", "timeout", "url", "bearer_env")
 MCP_TIMEOUT_LIMIT = 600
+APPROVAL_TIMEOUT_LIMIT = 86400
+"""The longest an approval command may take to answer one request: a day (ADR-0089)."""
+APPROVAL_TIMEOUT_DEFAULT = 300
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 """The hosts a server may be reached at over plain ``http://`` (ADR-0087)."""
 _HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?")
@@ -70,6 +73,21 @@ class LLMConfig:
 @dataclass(frozen=True, slots=True)
 class AuditConfig:
     log: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalsConfig:
+    """``[approvals]``: the command that ``portun run --approvals command`` asks (ADR-0089).
+
+    It is found and started like an MCP server's command (ADR-0085): ``env`` holds names of
+    environment variables, never values, and the command gets those and nothing else of
+    Portun's environment."""
+
+    command: str
+    args: tuple[str, ...] = ()
+    env: tuple[str, ...] = ()
+    timeout: int = APPROVAL_TIMEOUT_DEFAULT
+    """Seconds the command has to answer one request; then the answer is no."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +179,8 @@ class Config:
     developer writes them, so they are trusted; the program cannot change them."""
     mcp: dict[str, MCPServerConfig] = field(default_factory=dict)
     """``[mcp.<name>]``: the MCP servers whose tools ``extern mcp`` blocks declare."""
+    approvals: ApprovalsConfig | None = None
+    """``[approvals]``: the command that answers approval requests, if there is one."""
     warnings: tuple[str, ...] = ()
     """Problems that do not stop a program, each starting with the file path."""
 
@@ -175,6 +195,7 @@ _KEYS: dict[str, tuple[str, ...]] = {
     "python": ("pure", "path", "isolation"),
     "llm": ("provider", "model", "max_retries"),
     "audit": ("log",),
+    "approvals": ("command", "args", "env", "timeout"),
 }
 
 
@@ -234,6 +255,7 @@ class _Reader:
             audit=AuditConfig(log=self.optional_string(audit, "audit", "log")),
             vars=self.values(data.get("vars", {})),
             mcp=self.servers(data.get("mcp", {})),
+            approvals=self.approvals(data.get("approvals")),
             warnings=tuple(self.warnings),
         )
 
@@ -269,25 +291,48 @@ class _Reader:
                     f"[{section}] bearer_env is for a server at a url; a server started by a "
                     "command gets its key through env"
                 )
-            env = self.strings(server, section, "env", ())
-            for number, item in enumerate(env, start=1):
-                variable, assigned, _ = item.partition("=")
-                if assigned and _ENV_NAME.fullmatch(variable):
-                    raise self.error(
-                        f"[{section}] env holds names of environment variables, not values: "
-                        f"write {variable} and set it in the environment"
-                    )
-                if not _ENV_NAME.fullmatch(item):
-                    raise self.error(
-                        f"[{section}] env: item {number} is not the name of an environment variable"
-                    )
             found[name] = MCPServerConfig(
                 command=command,
                 args=self.strings(server, section, "args", ()),
-                env=env,
+                env=self.env_names(server, section),
                 timeout=self.timeout(server, section),
             )
         return found
+
+    def approvals(self, table: dict[str, Any] | None) -> ApprovalsConfig | None:
+        """``[approvals]`` (ADR-0089): validated like the section of an MCP server started by
+        a command, with a time limit of up to a day, since a person may answer from a phone."""
+        if table is None:
+            return None
+        command = self.string(table, "approvals", "command", "")
+        if not command:
+            raise self.error("[approvals] needs a command")
+        return ApprovalsConfig(
+            command=command,
+            args=self.strings(table, "approvals", "args", ()),
+            env=self.env_names(table, "approvals"),
+            timeout=self.timeout(
+                table, "approvals", APPROVAL_TIMEOUT_LIMIT, APPROVAL_TIMEOUT_DEFAULT
+            ),
+        )
+
+    def env_names(self, table: dict[str, Any], section: str) -> tuple[str, ...]:
+        """``env``: names of environment variables. A value written there is refused without
+        being repeated, since it is likely a key pasted by mistake and an error message ends
+        up in terminals and CI logs."""
+        env = self.strings(table, section, "env", ())
+        for number, item in enumerate(env, start=1):
+            variable, assigned, _ = item.partition("=")
+            if assigned and _ENV_NAME.fullmatch(variable):
+                raise self.error(
+                    f"[{section}] env holds names of environment variables, not values: "
+                    f"write {variable} and set it in the environment"
+                )
+            if not _ENV_NAME.fullmatch(item):
+                raise self.error(
+                    f"[{section}] env: item {number} is not the name of an environment variable"
+                )
+        return env
 
     def url_server(self, server: dict[str, Any], section: str) -> MCPServerConfig:
         """A server reached over Streamable HTTP (ADR-0087). Nothing in a message repeats
@@ -313,13 +358,18 @@ class _Reader:
             )
         return MCPServerConfig(url=url, bearer_env=bearer, timeout=self.timeout(server, section))
 
-    def timeout(self, table: dict[str, Any], section: str) -> int:
-        value = table.get("timeout", 60)
+    def timeout(
+        self,
+        table: dict[str, Any],
+        section: str,
+        limit: int = MCP_TIMEOUT_LIMIT,
+        default: int = 60,
+    ) -> int:
+        value = table.get("timeout", default)
         valid = isinstance(value, int) and not isinstance(value, bool)
-        if not valid or not 1 <= value <= MCP_TIMEOUT_LIMIT:
+        if not valid or not 1 <= value <= limit:
             raise self.error(
-                f"[{section}] timeout must be a whole number of seconds from 1 to "
-                f"{MCP_TIMEOUT_LIMIT}"
+                f"[{section}] timeout must be a whole number of seconds from 1 to {limit}"
             )
         return value
 

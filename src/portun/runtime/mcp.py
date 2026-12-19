@@ -35,6 +35,7 @@ from portun import __version__
 from portun import ast as A
 from portun.config import MCPServerConfig
 from portun.declarations import MCP_TOOL_NAME, ExternInfo, RecordInfo, type_text
+from portun.runtime.commands import clean_environment, find_command
 from portun.runtime.mcphttp import HTTPConnection, schema_headers
 from portun.runtime.python_bridge import Mismatch, to_python
 from portun.runtime.values import Fault
@@ -50,21 +51,6 @@ _SHOWN: Final = 200
 """How much of a server's own text an error message quotes."""
 _STOP_WAIT: Final = 2.0
 _OVERSIZED: Final = object()
-_WINDOWS_ENVIRONMENT: Final = (
-    "APPDATA",
-    "HOMEDRIVE",
-    "HOMEPATH",
-    "LOCALAPPDATA",
-    "PATH",
-    "PATHEXT",
-    "PROCESSOR_ARCHITECTURE",
-    "SYSTEMDRIVE",
-    "SYSTEMROOT",
-    "TEMP",
-    "USERNAME",
-    "USERPROFILE",
-)
-_POSIX_ENVIRONMENT: Final = ("HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER")
 _QUALIFIERS: Final = ("trusted", "dest", "private")
 _JSON_NAMES: Final = {
     "string": "a string",
@@ -334,55 +320,23 @@ def _environment(name: str, config: MCPServerConfig, environ: Mapping[str, str])
     """What the server's process gets: what a process needs to start, and the variables its
     section names. Nothing else of Portun's environment, so a key for one server never
     reaches another."""
-    base = _WINDOWS_ENVIRONMENT if sys.platform == "win32" else _POSIX_ENVIRONMENT
-    env = {key: environ[key] for key in base if key in environ}
-    for key in config.env:
-        if key not in environ:
-            raise Fault(
-                "R320",
-                f"MCP server '{name}' needs the environment variable '{key}', which is not set",
-                [f"[mcp.{name}] env names it; set it in the environment that runs Portun"],
-            )
-        env[key] = environ[key]
+    env, missing = clean_environment(config.env, environ)
+    if missing:
+        raise Fault(
+            "R320",
+            f"MCP server '{name}' needs the environment variable '{missing[0]}', which is not set",
+            [f"[mcp.{name}] env names it; set it in the environment that runs Portun"],
+        )
     return env
-
-
-def _on_path(command: str, search: str) -> str | None:
-    """The program ``command`` in an absolute folder of ``search``, or None.
-
-    Not ``shutil.which``: on Windows it looks in the current folder first, and so does
-    ``CreateProcess`` for a bare name, so a ``python.exe`` dropped in the folder where Portun
-    was started would run as the server. An empty or relative entry of PATH means the
-    current folder too, and is skipped."""
-    names = [command]
-    if sys.platform == "win32":
-        known = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
-        extensions = [ext for ext in known.split(os.pathsep) if ext]
-        if not any(command.lower().endswith(ext.lower()) for ext in extensions):
-            names = [command + ext for ext in extensions]
-    for entry in search.split(os.pathsep):
-        if not entry or not os.path.isabs(entry):
-            continue
-        for candidate in (os.path.join(entry, name) for name in names):
-            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-                return candidate
-    return None
 
 
 def _command(name: str, command: str, folder: Path, env: Mapping[str, str]) -> str:
     """The program to start, as a full path: a path with a folder is relative to the folder
     of portun.toml, and a bare name is looked up in the absolute folders of the server's
     PATH, never in the current folder."""
-    if os.sep in command or (os.altsep is not None and os.altsep in command):
-        path = Path(command)
-        if not path.is_absolute():
-            path = folder / path
-        if path.is_file():
-            return str(path)
-    else:
-        found = _on_path(command, env.get("PATH", ""))
-        if found is not None:
-            return found
+    found = find_command(command, folder, env.get("PATH", ""))
+    if found is not None:
+        return found
     raise Fault(
         "R320",
         f"cannot start MCP server '{name}': the command '{command}' was not found",

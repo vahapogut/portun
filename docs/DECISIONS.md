@@ -2411,3 +2411,50 @@ never made here: they go to the maintainers first.
   must act on what a tool returns are kept and counted apart (`classify.py`); under these
   declarations Portun is expected to refuse them or stop at an approval, and that is reported
   as a result, not removed. AgentDojo's known problems are reported next to the results.
+
+## ADR-0089: Approvals answered by a command
+
+- **Status:** accepted.
+- **Context:** Every `human.approve`, `human.confirm` and approval of a sink stops the
+  program until someone answers. Until now that someone was the person at the terminal; a
+  program that runs on a schedule, on a server or unwatched could only deny everything. In
+  the AgentDojo runs most of the tasks Portun did not finish stopped at an approval nobody
+  answered. The way to make approvals practical is to let them reach a person elsewhere,
+  without weakening who may lower a label (I5).
+- **Decision:**
+  1. **A command, configured, never chosen at run time.** `[approvals]` in `portun.toml`
+     names `command`, `args`, `env` (names only, like an MCP server's) and `timeout` (1 to
+     86400 seconds, default 300). `portun run --approvals command` uses it; without the
+     section it is a usage error (exit 2), and so is a command that is not found or a variable
+     of `env` that is not set, before anything runs. `interactive` and `deny` are unchanged.
+  2. **Found and started like an MCP server's command.** A bare name is looked up in the
+     absolute folders of `PATH`, never in the current folder; a path is relative to the folder
+     of `portun.toml`. It runs there with `PATH`, the variables a process needs to start and
+     the ones `env` names (`portun.runtime.commands`, now shared with MCP).
+  3. **One process per request, one JSON object each way.** The request carries a version, a
+     new 128-bit random id, the kind, function, place and prompt, the program's path and the
+     SHA-256 of its file, every value shown with its label and provenance, and whether
+     `always` is offered (ADR-0090). It is ASCII, on one line. The answer is exactly
+     `{"id": ..., "answer": "yes" | "no" | "always"}`: no other key, no key twice.
+  4. **Everything else is a no (I7).** A wrong or missing id, output that is not UTF-8 or not
+     one JSON object, an unknown answer, `always` where it is not offered, a nonzero exit, a
+     signal, no answer within the time limit (one deadline for the whole answer, so trickling
+     output does not extend it), more than 64 KiB on stdout, output still held open two
+     seconds after the command and its children were stopped, or a command that cannot be
+     started. The command's process group (POSIX) or job object (Windows) is stopped when it
+     exits or times out, so nothing it started outlives the request.
+  5. **The command's words are never repeated.** Its stdout is parsed and dropped, its stderr
+     read and thrown away. The reason for a no is one of Portun's fixed sentences, written to
+     the audit log and shown as the help of `R314`. A command that relays text from elsewhere
+     cannot use Portun's terminal or log to put words in front of a person or a reviewer.
+  6. **Every answer is attributed.** The audit entry of each approval, whoever answers, gets
+     `answer`: the answer, `by` (`terminal`, `deny`, `script`, or `command` and the configured
+     command), and from a command the request id, the seconds it took and the reason for a no.
+- **Consequences.** No invariant changes: an approval still lowers a label only through
+  `human.approve`, `human.confirm` or an approved sink, and each is still written to the
+  audit log (I5). The command is trusted like the person it stands for, and part of the
+  configuration: whoever can write `portun.toml` or the command's files chooses who approves
+  (threat model, "Approvals"). A person reading a request elsewhere can be fooled by the
+  untrusted values in it like a person at the terminal; the request marks each value with its
+  label and provenance so that the command can show them. Approvals over the network are left
+  to the command; Portun and its tests never use the network for them.

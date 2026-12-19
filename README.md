@@ -261,6 +261,9 @@ portun explain S001         # what an error means, with a bad and a fixed exampl
 - [**MCP tools**](docs/mcp.md): declare the tools of an MCP server (stdio or Streamable HTTP)
   and call them from a program, with the same checks as any call. The model never sees them; the server's
   descriptions and hints decide nothing. Example: [`examples/mcp_agent`](examples/mcp_agent).
+- [**Approvals**](docs/approvals.md): who answers `human.approve`, `human.confirm` and the
+  sinks that ask: the terminal, nobody, or a command that reaches a person elsewhere.
+  Example: [`examples/approvals`](examples/approvals).
 - [Language reference](docs/spec.md), [threat model](docs/threat-model.md),
   [error codes](docs/errors), [value semantics](docs/value-semantics.md).
 - [VS Code extension](editors/vscode)
