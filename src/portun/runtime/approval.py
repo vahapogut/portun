@@ -58,9 +58,33 @@ class Shown:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanText:
+    """A generated plan that a person approves before it runs (ADR-0096): the program, its
+    request and its summary. ``display`` is what the terminal shows: the plan with line
+    numbers and its summary, escaped (:func:`portun.plan.summary.render_plan`)."""
+
+    text: str
+    sha256: str
+    request: str
+    origin: str
+    summary: dict[str, Any]
+    display: str
+
+    def json(self) -> dict[str, Any]:
+        """The plan in the request to the approval command (version 3, ADR-0096)."""
+        return {
+            "text": self.text,
+            "sha256": self.sha256,
+            "request": {"text": self.request, "origin": self.origin},
+            "summary": self.summary,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class ApprovalRequest:
     kind: str
-    """``approve`` (``human.approve``), ``confirm`` (``human.confirm``) or ``sink``."""
+    """``approve`` (``human.approve``), ``confirm`` (``human.confirm``), ``sink``, or
+    ``plan`` (a generated plan, before it runs: ADR-0096)."""
     prompt: str
     """The question, written by the developer (a trusted string, ``S013``)."""
     location: str
@@ -71,6 +95,9 @@ class ApprovalRequest:
     remember: str | None = None
     """The allowlist that an ``always`` answer adds the value to (``human.approve(...,
     remember="payees")``, ADR-0090). Only a request that names one offers ``always``."""
+    plan: PlanText | None = None
+    """The plan, for a request of kind ``plan``. Such a request never offers ``always``: a
+    plan is approved for one run."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +219,8 @@ class Interactive:
         return self.answer(request).approved
 
     def answer(self, request: ApprovalRequest) -> Decision:
+        if request.plan is not None:
+            return self._plan(request.plan)
         out = self._output
         headline = _HEADLINES.get(request.kind, "approval needed")
         function = f" by {escape(request.function, keep='')}" if request.function else ""
@@ -225,6 +254,23 @@ class Interactive:
         if offered and typed in ALWAYS:
             return Decision("always", self.source)
         return Decision("no", self.source)
+
+    def _plan(self, plan: PlanText) -> Decision:
+        """A plan is shown whole with its summary, then the question: ``y`` or ``yes`` runs
+        it, anything else does not. Without a terminal it is not run."""
+        out = self._output
+        out.write("\n" + plan.display)
+        if not _is_terminal(self._stdin):
+            out.write("  denied: there is no terminal to ask\n")
+            out.flush()
+            return Decision("no", self.source, problem="there is no terminal to ask")
+        out.write("Run this plan? [y/N] ")
+        out.flush()
+        try:
+            typed = self._stdin.readline().strip().lower()
+        except (OSError, UnicodeDecodeError):
+            return Decision("no", self.source)
+        return Decision("yes" if typed in YES else "no", self.source)
 
 
 @dataclass(frozen=True, slots=True)

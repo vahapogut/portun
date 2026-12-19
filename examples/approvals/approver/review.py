@@ -13,12 +13,17 @@ expects, so the warnings Portun sends with a value are shown under it: the name 
 character outside ASCII, and the value in ASCII. The prompt, the program and the place in it
 come from the developer.
 
-It reads version 2 of the request, the first with warnings. A request of another version is
-answered no without being shown.
+A request of kind ``plan`` asks whether a plan that a model wrote with ``portun plan`` may run:
+it is shown whole, with line numbers, after the request it was written for and before its
+summary. The plan is answered no without being shown if its text does not match its SHA-256.
+
+It reads version 3 of the request, the first that can be a plan. A request of another version
+is answered no without being shown.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -27,13 +32,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-VERSION = 2
+VERSION = 3
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 HEADLINES = {
     "approve": "approval needed",
     "confirm": "question",
     "sink": "approval needed before calling a sink",
+    "plan": "plan to approve",
 }
+ASKS = "a person is asked before each call"
 POLL = 0.5
 
 
@@ -50,6 +57,8 @@ def describe(request: dict[str, Any]) -> list[str]:
         f"{headline} by {printable(request['function'])} at {printable(request['location'])}",
         f"  {printable(request['prompt'])}",
     ]
+    if request.get("kind") == "plan":
+        lines += describe_plan(request["plan"])
     for shown in request["shown"]:
         label = shown["label"]
         trust = "UNTRUSTED" if label["integrity"] == "untrusted" else "trusted"
@@ -69,6 +78,57 @@ def describe(request: dict[str, Any]) -> list[str]:
         lines.append(f"  a = allow, and add the value to {target} for the runs after this one")
     lines.append(f"  program {printable(program['path'])}, SHA-256 {printable(program['sha256'])}")
     return lines
+
+
+def describe_plan(plan: dict[str, Any]) -> list[str]:
+    """The request a plan was written for, the plan with line numbers, and its summary."""
+    asked = plan["request"]
+    lines = [f"  the request (from {printable(asked['origin'])}):"]
+    lines += [f"    {printable(line)}" for line in str(asked["text"]).rstrip("\n").split("\n")]
+    text = str(plan["text"]).split("\n")
+    if text and text[-1] == "":
+        text.pop()
+    width = len(str(len(text)))
+    lines.append("  the plan:")
+    lines += [f"    {n:>{width}} | {printable(line)}" for n, line in enumerate(text, 1)]
+    summary = plan["summary"]
+    sinks = summary["sinks"]
+    lines.append("  sinks it can call:" if sinks else "  sinks it can call: none")
+    for sink in sinks:
+        kind = printable(sink["kind"]) + (f": {ASKS}" if sink["asks"] is True else "")
+        where = ", ".join(str(int(n)) for n in sink["lines"])
+        noun = "line" if len(sink["lines"]) == 1 else "lines"
+        lines.append(f"    {printable(sink['function'])} ({kind}): {noun} {where}")
+    values = summary["values"]
+    named = "  values the person named (rule 5):"
+    lines.append(named if values else f"{named} none")
+    for value in values:
+        call = f"{printable(value['function'])}({printable(value['parameter'])}="
+        lines.append(f"    line {int(value['line'])}: {call}{printable(value['argument'])})")
+        for origin in value["origins"]:
+            where = f"{printable(origin['text'])} (line {int(origin['line'])})"
+            lines.append(f"      {where}: {printable(origin['why'])}")
+    lines.append(f"  human.approve calls in the plan: {int(summary['human_approve'])}")
+    lines.append(f"  human.confirm calls in the plan: {int(summary['human_confirm'])}")
+    limits = summary["limits"]
+    lines.append(
+        f"  limits: {int(limits['max_sink_calls'])} sink calls, "
+        f"{int(limits['max_llm_calls'])} model calls, {int(limits['max_steps'])} steps"
+    )
+    return lines
+
+
+def plan_problem(request: dict[str, Any]) -> str | None:
+    """Why a plan cannot be shown: its text is not the program its SHA-256 names."""
+    if request.get("kind") != "plan":
+        return None
+    plan = request.get("plan")
+    if not isinstance(plan, dict) or not isinstance(plan.get("text"), str):
+        return "the request has no plan"
+    digest = hashlib.sha256(plan["text"].encode("utf-8")).hexdigest()
+    if digest != plan.get("sha256") or digest != request["program"]["sha256"]:
+        return "the text of the plan does not match its SHA-256"
+    return None
 
 
 def choose(typed: str, offered_always: bool) -> str:
@@ -124,15 +184,25 @@ def main(argv: list[str]) -> int:
                     version = printable(request.get("version"))
                     print(
                         f"\nanswered no: a request of version {version}, and this reviewer"
-                        f" reads version {VERSION} (an older request has no warnings)"
+                        f" reads version {VERSION} (an older request has no warnings and is"
+                        " never a plan)"
                     )
+                    write_answer(queue, request_id, "no")
+                    answered.add(request_id)
+                    continue
+                problem = plan_problem(request)
+                if problem is not None:
+                    print(f"\nanswered no: {problem}")
                     write_answer(queue, request_id, "no")
                     answered.add(request_id)
                     continue
                 offered = request.get("always") is True
                 print("\n" + "\n".join(describe(request)))
+                question = "allow? [y/N/a] " if offered else "allow? [y/N] "
+                if request.get("kind") == "plan":
+                    question = "run this plan? [y/N] "
                 try:
-                    typed = input("allow? [y/N/a] " if offered else "allow? [y/N] ")
+                    typed = input(question)
                 except EOFError:
                     typed = ""
                 answer = choose(typed, offered)

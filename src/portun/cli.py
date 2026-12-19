@@ -43,7 +43,7 @@ import re
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__, allowlists
 from portun.config import (
@@ -55,15 +55,29 @@ from portun.config import (
     load_config,
 )
 from portun.diagnostics import Diagnostic, Severity, render_all, to_json
-from portun.driver import check_source, run_source
+from portun.driver import check_source, check_with, run_source
 from portun.errors import PortunSyntaxError
 from portun.explain import UnknownCode, UnknownDefinition, explanation
 from portun.formatter import FormatterError, format_source
 from portun.init import InitError, init_project
 from portun.loading import read_program, used_files
 from portun.mcpdraft import draft
+from portun.plan import COMMAND as PLAN_COMMAND
+from portun.plan import EXPERIMENTAL as PLAN_EXPERIMENTAL
+from portun.plan.guard import PlanGuard
+from portun.plan.planner import MAX_ATTEMPTS, Place, PlanError, load_tools, write
+from portun.plan.request import Request, RequestError
+from portun.plan.rules import PlanRules
+from portun.plan.summary import render_plan, summarize
 from portun.runtime import isolation
-from portun.runtime.approval import ApprovalHandler, DenyAll, Interactive
+from portun.runtime.approval import (
+    ApprovalHandler,
+    ApprovalRequest,
+    DenyAll,
+    Interactive,
+    PlanText,
+    ask,
+)
 from portun.runtime.approval_command import CommandApprover
 from portun.runtime.audit import AuditLog
 from portun.runtime.commands import clean_environment, find_command
@@ -236,6 +250,17 @@ def _approvals(mode: str, config: Config, program: Path) -> ApprovalHandler:
         return DenyAll()
     if mode == "interactive":
         return Interactive()
+    setup = _approval_command(config)
+    try:
+        digest = hashlib.sha256(program.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise _UsageError(f"cannot read '{display_path(program)}': {exc.strerror or exc}") from exc
+    return _command_approver(config, setup, program, digest)
+
+
+def _approval_command(config: Config) -> tuple[str, dict[str, str]]:
+    """The command of ``[approvals]``, found, and its environment: a usage error before
+    anything runs if it cannot be used (ADR-0089)."""
     section, folder = config.approvals, config.root
     if section is None or folder is None or config.path is None:
         raise _UsageError("--approvals command needs an [approvals] section in portun.toml")
@@ -251,10 +276,16 @@ def _approvals(mode: str, config: Config, program: Path) -> ApprovalHandler:
             f"{where}: [approvals] command '{section.command}' was not found; a name is looked "
             "up in the absolute folders of PATH, a path from the folder of portun.toml"
         )
-    try:
-        digest = hashlib.sha256(program.read_bytes()).hexdigest()
-    except OSError as exc:
-        raise _UsageError(f"cannot read '{display_path(program)}': {exc.strerror or exc}") from exc
+    return command, env
+
+
+def _command_approver(
+    config: Config, setup: tuple[str, dict[str, str]], program: Path, digest: str
+) -> CommandApprover:
+    section, folder = config.approvals, config.root
+    if section is None or folder is None:
+        raise _UsageError("--approvals command needs an [approvals] section in portun.toml")
+    command, env = setup
     try:
         shown = program.resolve().relative_to(folder.resolve()).as_posix()
     except ValueError:
@@ -413,6 +444,195 @@ def _cmd_run(args: argparse.Namespace) -> int:
         count = len(result.check.errors)
         noun = "error" if count == 1 else "errors"
         print(f"error: {count} {noun} found; {path.name} was not run", file=sys.stderr)
+    return EXIT_OK if result.ok else EXIT_FAILURE
+
+
+PLAN_TRUST: Final = (
+    "Text you pass as the request, on the command line or in a file, gets your trust: never "
+    "pass text that someone else wrote (an email, a web page, a file you were sent)."
+)
+PLAN_NEEDS_MODEL: Final = (
+    f"{PLAN_COMMAND} needs a model: pass --llm-fixture PATH, or set [llm] provider to "
+    '"anthropic" or "openai" in portun.toml'
+)
+_TOOLS_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _plan_request(args: argparse.Namespace) -> Request:
+    """The request: the argument or the file of ``--request-file``, one of them (rule 2)."""
+    if args.request is not None and args.request_file is not None:
+        raise _UsageError("give the request as an argument or with --request-file, not both")
+    if args.request is None and args.request_file is None:
+        raise _UsageError(
+            f"{PLAN_COMMAND} needs a request: give it as an argument or with --request-file"
+        )
+    try:
+        if args.request_file is not None:
+            return Request.from_file(Path(args.request_file))
+        return Request.from_argument(args.request)
+    except RequestError as exc:
+        raise _UsageError(str(exc)) from exc
+
+
+def _plan_place(tools: Path, config: Config) -> tuple[str, Place]:
+    """The name of the plan and where it is: next to the tools file, as ``plan.portun``
+    (``generated-plan.portun`` if the tools file has that name)."""
+    if not _TOOLS_NAME.fullmatch(tools.name):
+        raise _UsageError(
+            f"the name of the tools file can only have letters, digits, '.', '_' and '-' "
+            f"(and start with a letter or a digit): '{escape(tools.name, keep='')}'"
+        )
+    name = f"plan{FILE_EXTENSION}"
+    if tools.name == name:
+        name = f"generated-plan{FILE_EXTENSION}"
+    path = tools.parent / name
+    root = config.root if config.root is not None else None
+    return name, Place(display_path(path), tools.parent, root)
+
+
+def _cmd_plan(args: argparse.Namespace) -> int:
+    """``portun plan`` (ADR-0084): a model writes a program from the request, once; the
+    checker and the rules of a plan check it; the person reads it and decides whether it
+    runs. Nothing can skip that question (rule 8), and nothing goes back to the model once
+    the program runs (rule 1)."""
+    print(PLAN_EXPERIMENTAL, file=sys.stderr)
+    try:
+        request = _plan_request(args)
+        tools_path = Path(args.tools)
+        tools_source = _read(tools_path)
+        config = _validate_config(tools_path)
+        name, place = _plan_place(tools_path, config)
+        llm = _llm(args, config)
+        if isinstance(llm, NoLLM):
+            raise _UsageError(PLAN_NEEDS_MODEL)
+        paths = _python_paths(tools_path, config)
+        project = _project_values(tools_path, config, args.set or [])
+        setup = _approval_command(config) if args.approvals == "command" else None
+        pure = _pure_modules(config, paths)()
+    except _UsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    place = Place(place.path, place.folder, tools_source.root)
+    model = config.llm.model or getattr(llm, "default_model", None)
+    tools, problems = load_tools(tools_path.name, tools_source.text, place)
+    rules = PlanRules(request, tools, model)
+    base = config.root if config.root is not None else tools_path.parent
+    progress = Progress(sys.stderr) if args.verbose else None
+    audit = AuditLog(_audit_path(args, tools_path, config), content=args.audit_content)
+    services = Services(
+        progress=progress,
+        externs=PythonExterns(paths),
+        mcp=MCPServers(config.mcp, base),
+        approvals=DenyAll(),
+        audit=audit,
+        pure=pure,
+        llm=llm,
+        llm_max_retries=config.llm.max_retries,
+        project=project,
+        allowlists=allowlists.load(config),
+    )
+    try:
+        return _plan_and_run(args, config, services, rules, name, place, problems, setup)
+    except KeyboardInterrupt:
+        print("error: interrupted", file=sys.stderr)
+        return EXIT_FAILURE
+    finally:
+        close_services(services)
+        audit.close()
+
+
+def _plan_and_run(
+    args: argparse.Namespace,
+    config: Config,
+    services: Services,
+    rules: PlanRules,
+    name: str,
+    place: Place,
+    problems: list[Diagnostic],
+    setup: tuple[str, dict[str, str]] | None,
+) -> int:
+    # The tools file alone, before a model is asked: an empty plan after its use line.
+    empty = place.source(rules.tools.use_line)
+    if not problems:
+        problems = check_with(empty, services, rules).errors
+    if problems:
+        sys.stderr.write(render_all(problems, empty))
+        print("error: the tools file has errors; no plan was written", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        planned = write(
+            rules,
+            place=place,
+            llm=services.llm,
+            model=config.llm.model,
+            variables=services.project.values,
+            check=lambda source, plan: check_with(source, services, plan),
+            audit=services.audit,
+            limits=config.plan,
+        )
+    except PlanError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    for attempt in planned.attempts:
+        if not attempt.accepted:
+            print(f"attempt {attempt.number} of {MAX_ATTEMPTS} was refused:", file=sys.stderr)
+            sys.stderr.write(
+                "".join(
+                    f"{text}\n" if not text.endswith("\n") else text for text in attempt.rendered
+                )
+            )
+    if planned.program is None or planned.check is None:
+        print(
+            f"error: the plan did not run: neither of the planner's {MAX_ATTEMPTS} attempts "
+            "passed the check",
+            file=sys.stderr,
+        )
+        return EXIT_FAILURE
+    program = planned.program
+    digest = hashlib.sha256(program.encode("utf-8")).hexdigest()
+    summary = summarize(planned.check, config.plan)
+    display = render_plan(program, name, rules.request, summary)
+    if args.print_only:
+        sys.stdout.write(display)
+        services.audit.write({"event": "plan", "step": "printed", "program_sha256": digest})
+        return EXIT_OK
+    path = Path(place.path)
+    if setup is not None:
+        services.approvals = _command_approver(config, setup, path, digest)
+    elif args.approvals == "interactive":
+        services.approvals = Interactive()
+    question = ApprovalRequest(
+        "plan",
+        "Run this plan?",
+        name,
+        function=PLAN_COMMAND,
+        plan=PlanText(
+            program, digest, rules.request.text, rules.request.origin, summary.to_json(), display
+        ),
+    )
+    decision = ask(services.approvals, question)
+    services.audit.write(
+        {
+            "event": "plan",
+            "step": "approval",
+            "program_sha256": digest,
+            "decision": "approved" if decision.approved else "denied",
+            **decision.audit(),
+        }
+    )
+    if not decision.approved:
+        print("error: the plan did not run: it was not approved", file=sys.stderr)
+        return EXIT_FAILURE
+    services.plan = PlanGuard(rules, config.plan)
+    source = place.source(program)
+    result = run_source(source, stdout=sys.stdout, services=services)
+    sys.stdout.flush()
+    if services.progress is not None and result.executed:
+        services.progress.summary()
+    if result.diagnostics:
+        sys.stderr.write(render_all(result.diagnostics, source))
+    if not result.executed:
+        print(f"error: the plan did not pass the check again; {name} was not run", file=sys.stderr)
     return EXIT_OK if result.ok else EXIT_FAILURE
 
 
@@ -708,6 +928,74 @@ def build_parser() -> argparse.ArgumentParser:
         "table has, with a value of its type; written to the audit log",
     )
     run_cmd.set_defaults(handler=_cmd_run)
+
+    plan_cmd = commands.add_parser(
+        "plan",
+        help="experimental: have a model write a program from a request, check it, show it, "
+        "and run it if you approve",
+        description=(
+            f"This command is experimental. A model writes one program from your request, "
+            f"once, before "
+            f"anything runs. It can call only what the tools file declares. The checker and "
+            f"the rules of a plan check it, you read it with a summary of what it can do, and "
+            f"it runs only if you approve it. {PLAN_TRUST}"
+        ),
+        allow_abbrev=False,
+    )
+    plan_cmd.add_argument("request", nargs="?", help="the request, in your own words")
+    plan_cmd.add_argument(
+        "--tools",
+        required=True,
+        metavar="PATH",
+        help=f"the {FILE_EXTENSION} file of use lines and extern declarations that the plan "
+        "may call; the plan can do no more than this file declares",
+    )
+    plan_cmd.add_argument(
+        "--request-file",
+        metavar="PATH",
+        help="read the request from this UTF-8 file instead of the command line",
+    )
+    plan_cmd.add_argument(
+        "--print-only",
+        action="store_true",
+        help="show the plan and its summary, and run nothing",
+    )
+    plan_cmd.add_argument(
+        "--approvals",
+        choices=("interactive", "deny", "command"),
+        default="interactive",
+        help="who approves the plan and every approval it asks for: the terminal (denied "
+        "without one), nobody, or the command of [approvals] in portun.toml",
+    )
+    plan_cmd.add_argument(
+        "--audit-log",
+        metavar="PATH",
+        help=f"where to append the audit log (default: [audit] log, else {DEFAULT_AUDIT_LOG} "
+        "next to the tools file); the request and every attempt are always written in full",
+    )
+    plan_cmd.add_argument(
+        "--audit-content",
+        action="store_true",
+        help="write full values, prompts and responses of the run to the audit log",
+    )
+    plan_cmd.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print a line on stderr for every sink call and model call of the run",
+    )
+    plan_cmd.add_argument(
+        "--llm-fixture",
+        metavar="PATH",
+        help="answer the planner and every model call of the run with the fake provider of "
+        "this JSON file; no real model is called",
+    )
+    plan_cmd.add_argument(
+        "--set",
+        action="append",
+        metavar="NAME=VALUE",
+        help="replace a value of [vars] in portun.toml for this plan",
+    )
+    plan_cmd.set_defaults(handler=_cmd_plan)
 
     init_cmd = commands.add_parser(
         "init",

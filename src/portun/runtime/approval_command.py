@@ -37,8 +37,9 @@ from typing import IO, Any, Final
 
 from portun.runtime.approval import ANSWERS, ApprovalRequest, Decision, look_alike_warnings
 
-PROTOCOL_VERSION: Final = 2
-"""Version 2 added the ``warnings`` of every shown value (ADR-0091)."""
+PROTOCOL_VERSION: Final = 3
+"""Version 2 added the ``warnings`` of every shown value (ADR-0091); version 3 the kind
+``plan`` and the ``plan`` of a request, ``null`` for every other kind (ADR-0096)."""
 MAX_ANSWER: Final = 64 * 1024
 """The most a command may write to stdout, in bytes."""
 _CHUNK: Final = 8192
@@ -194,6 +195,7 @@ def request_json(
         ],
         "always": request.remember is not None,
         "remember": request.remember,
+        "plan": request.plan.json() if request.plan is not None else None,
     }
 
 

@@ -29,7 +29,7 @@ def test_the_command_reads_the_request_as_one_line_of_json(tmp_path):
     assert decision.answer == "yes"
     [record] = received(tmp_path)
     assert record["request"] == {
-        "version": 2,
+        "version": 3,
         "id": REQUEST_ID,
         "kind": "approve",
         "function": "human.approve",
@@ -47,6 +47,7 @@ def test_the_command_reads_the_request_as_one_line_of_json(tmp_path):
         ],
         "always": False,
         "remember": None,
+        "plan": None,
     }
     raw = record["raw"]
     assert raw.endswith("\n")

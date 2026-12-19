@@ -59,7 +59,7 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "id": "a8d36ee24f2d847be79113967e3f24c8",
   "kind": "approve",
   "function": "human.approve",
@@ -86,22 +86,24 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
     }
   ],
   "always": false,
-  "remember": null
+  "remember": null,
+  "plan": null
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `version` | `2`, the version of this format |
+| `version` | `3`, the version of this format |
 | `id` | 128 random bits as 32 hex digits, new for every request |
-| `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`) or `sink` |
-| `function` | `human.approve`, `human.confirm`, or the name of the sink |
+| `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`), `sink`, or `plan` (a plan that `portun plan` asks to run) |
+| `function` | `human.approve`, `human.confirm`, the name of the sink, or `portun plan` |
 | `location` | the file and line of the call |
 | `prompt` | the question: a string the developer wrote (`S013` otherwise) |
 | `program` | the program's path from the folder of `portun.toml`, and the SHA-256 of the file when the run started |
 | `shown` | the values the person decides about: the text of each (as `repr` shows it), its label, where it came from, and its `warnings` |
 | `always` | whether `always` is a valid answer (only for a call that names a list to remember into) |
 | `remember` | the name of that list, or `null` |
+| `plan` | for a request of kind `plan`, the plan: see [Plans](#plans); `null` for every other kind |
 
 The JSON is ASCII: every other character, a control character or a letter from another
 script, arrives as a `\u` escape.
@@ -133,9 +135,52 @@ puts it in front of a person, as `approver/review.py` does:
     from read_invoices() (main.portun:21)
 ```
 
-Version 2 added `warnings`; version 1 had none and was never in a release. A command should
-answer no to a request of a version it does not know, as `review.py` does: such a request
-may lack what the person needs to see.
+#### Plans
+
+`portun plan` asks whether a plan that a model wrote may run, before anything runs
+([ADR-0096](DECISIONS.md)). Its request has the kind `plan`, the prompt
+`Run this plan?`, no shown values, and the plan:
+
+```json
+{
+  "text": "use \"tools.portun\"\nsend_email(\"bob@example.com\", \"Summary\", \"text\")\n",
+  "sha256": "88be3b199593705c87da5332001adb1b5fcd5fabc1dee695328da03c0077e60e",
+  "request": {"text": "Email the summary to bob@example.com.", "origin": "the command line"},
+  "summary": {
+    "sinks": [{"function": "send_email", "kind": "external", "asks": false, "lines": [2]}],
+    "values": [
+      {
+        "line": 2,
+        "function": "send_email",
+        "parameter": "to",
+        "argument": "\"bob@example.com\"",
+        "origins": [
+          {"text": "\"bob@example.com\"", "line": 2, "why": "word for word in the request"}
+        ]
+      }
+    ],
+    "human_approve": 0,
+    "human_confirm": 0,
+    "limits": {"max_sink_calls": 10, "max_llm_calls": 25, "max_steps": 10000}
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `text` | the whole program that would run, the `use` line of the tools file first |
+| `sha256` | the SHA-256 of `text`, the same as `program.sha256` |
+| `request` | the request the plan was written for, and where it came from |
+| `summary` | what the plan can do: the sinks it calls and on which lines (`asks` when a person is asked before each call), every value that reaches a parameter rule 5 guards and where it comes from, how many times it calls `human.approve` and `human.confirm`, and the limits of `[plan]` |
+
+Show the whole text before asking, and answer no if its SHA-256 is not the one the request
+names, as `approver/review.py` does. A plan is never offered **always**: it is approved for
+one run, and every `human.approve` and sink approval it asks for while it runs comes to the
+command as a request of its own.
+
+Version 3 added the kind `plan` and the `plan` field; version 2 added `warnings`; version 1
+had none and was never in a release. A command should answer no to a request of a version
+it does not know, as `review.py` does: such a request may lack what the person needs to see.
 
 ### The answer
 
@@ -327,7 +372,7 @@ allow? [y/N/a]
 always is offered from the request's `always` and `remember` fields:
 
 ```json
-{"version": 2, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees"}
+{"version": 3, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
 ```
 
 and answers `{"id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "answer": "always"}`.

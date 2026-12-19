@@ -222,8 +222,9 @@ def test_review_escapes_what_a_warning_says():
 
 
 def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch, capsys):
-    """A request of version 1 has no warnings: it is not shown as if it were safe to read."""
-    old = {key: value for key, value in REQUEST.items() if key != "version"} | {"version": 1}
+    """A request of version 2 cannot be a plan, and one of version 1 has no warnings: neither
+    is shown as if this reviewer knew how to read it (ADR-0096)."""
+    old = {key: value for key, value in REQUEST.items() if key != "version"} | {"version": 2}
     requests = tmp_path / "queue" / "requests"
     requests.mkdir(parents=True)
     (requests / f"{old['id']}.json").write_text(json.dumps(old), encoding="utf-8")
@@ -239,7 +240,7 @@ def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch
     assert review.main(["review.py", str(tmp_path / "queue")]) == 0
     answer = tmp_path / "queue" / "answers" / f"{old['id']}.json"
     assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
-    assert "a request of version 1, and this reviewer reads version 2" in capsys.readouterr().out
+    assert "a request of version 2, and this reviewer reads version 3" in capsys.readouterr().out
 
 
 def test_review_offers_always_only_where_the_request_does():
@@ -280,3 +281,91 @@ def test_the_command_refuses_a_request_id_that_is_not_plain_hex(tmp_path, monkey
     assert queue_approver.main(["queue_approver.py", str(tmp_path / "queue")]) == 1
     assert not (tmp_path / "queue").exists()
     assert capsys.readouterr().out == ""
+
+
+PLAN_TEXT = 'use "tools.portun"\nsend_email("bob@example.com", "Hi", "x\u202e")\n'
+
+
+def plan_json() -> dict[str, Any]:
+    """The request Portun sends about a plan (ADR-0096)."""
+    import hashlib
+
+    from portun.runtime.approval import PlanText
+
+    sha = hashlib.sha256(PLAN_TEXT.encode("utf-8")).hexdigest()
+    summary = {
+        "sinks": [{"function": "send_email", "kind": "external", "asks": False, "lines": [2]}],
+        "values": [
+            {
+                "line": 2,
+                "function": "send_email",
+                "parameter": "to",
+                "argument": '"bob@example.com"',
+                "origins": [
+                    {"text": '"bob@example.com"', "line": 2, "why": "word for word in the request"}
+                ],
+            }
+        ],
+        "human_approve": 1,
+        "human_confirm": 0,
+        "limits": {"max_sink_calls": 10, "max_llm_calls": 25, "max_steps": 10000},
+    }
+    asked = ApprovalRequest(
+        "plan",
+        "Run this plan?",
+        "plan.portun",
+        function="portun plan",
+        plan=PlanText(PLAN_TEXT, sha, "Email Bob\x1b[2J.", "the command line", summary, ""),
+    )
+    return request_json(asked, "0123456789abcdef0123456789abcdef", "plan.portun", sha)
+
+
+def test_review_shows_a_plan_with_its_summary():
+    request = plan_json()
+    assert review.describe(request) == [
+        "plan to approve by portun plan at plan.portun",
+        "  Run this plan?",
+        "  the request (from the command line):",
+        "    Email Bob\\u001b[2J.",
+        "  the plan:",
+        '    1 | use "tools.portun"',
+        '    2 | send_email("bob@example.com", "Hi", "x\\u202e")',
+        "  sinks it can call:",
+        "    send_email (external): line 2",
+        "  values the person named (rule 5):",
+        '    line 2: send_email(to="bob@example.com")',
+        '      "bob@example.com" (line 2): word for word in the request',
+        "  human.approve calls in the plan: 1",
+        "  human.confirm calls in the plan: 0",
+        "  limits: 10 sink calls, 25 model calls, 10000 steps",
+        f"  program plan.portun, SHA-256 {request['plan']['sha256']}",
+    ]
+
+
+def test_review_answers_no_to_a_plan_whose_text_does_not_match_its_hash(
+    tmp_path, monkeypatch, capsys
+):
+    request = plan_json()
+    request["plan"]["text"] += 'send_email("eve@evil.com", "Hi", "x")\n'
+    requests = tmp_path / "queue" / "requests"
+    requests.mkdir(parents=True)
+    (requests / f"{request['id']}.json").write_text(json.dumps(request), encoding="utf-8")
+
+    def stop(seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    def ask(prompt: str = "") -> str:
+        raise AssertionError("a plan that does not match its hash was put to the person")
+
+    monkeypatch.setattr(review.time, "sleep", stop)
+    monkeypatch.setattr("builtins.input", ask)
+    assert review.main(["review.py", str(tmp_path / "queue")]) == 0
+    answer = tmp_path / "queue" / "answers" / f"{request['id']}.json"
+    assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
+    assert "answered no: the text of the plan does not match its SHA-256" in capsys.readouterr().out
+
+
+def test_review_never_offers_always_for_a_plan():
+    request = plan_json()
+    assert request["always"] is False
+    assert review.choose("a", request["always"] is True) == "no"
