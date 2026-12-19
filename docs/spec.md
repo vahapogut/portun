@@ -1207,6 +1207,14 @@ timeout = 60
 [mcp.wiki]
 url = "https://mcp.example.com/mcp"
 bearer_env = "WIKI_TOKEN"
+
+[approvals]
+command = "approver"
+args = ["--queue", "queue"]
+timeout = 300
+
+[allowlists]
+payees = "allow/payees.txt"
 ```
 
 | Key | Default | Meaning |
@@ -1221,7 +1229,7 @@ bearer_env = "WIKI_TOKEN"
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
 | `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
 | `[vars] <name>` | no values | a value the program reads with `vars.get("<name>")`: a string, a number, `true` or `false`, or a list of those. Trusted and public, so never a secret |
-| `[approvals] command` | none | the program that answers approvals with `--approvals command`: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. It starts in the folder of `portun.toml`, once for each request ([Approvals](approvals.md#asking-a-command)) |
+| `[approvals] command` | required | the program that answers approvals with `--approvals command` (without `[approvals]`, that option is a usage error): a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. It starts in the folder of `portun.toml`, once for each request ([Approvals](approvals.md#asking-a-command)) |
 | `[approvals] args` | `[]` | its arguments |
 | `[approvals] env` | `[]` | names of environment variables it gets, besides `PATH` and a few others a process needs; never values |
 | `[approvals] timeout` | `300` | seconds it has to answer one request, from 1 to 86400; then the answer is no |

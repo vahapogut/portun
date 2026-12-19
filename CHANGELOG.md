@@ -6,6 +6,13 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
+Approvals that a person can answer away from the terminal, and that are asked less often: a
+command named in `portun.toml` answers them, a named list holds the values a person has
+checked, and an answer of always adds to it. Nothing was removed or renamed; a program
+written for 0.5.0 runs as before, and `--approvals interactive` stays the default.
+
 ### Added
 
 - Approvals answered by a command (ADR-0089, `docs/approvals.md`): with
@@ -42,11 +49,25 @@ All notable changes to Portun are listed here. The format follows
   audit entry, written first, names the list in `remembered_into`. A value that would not
   read back as one line of the file, or a file that cannot take it, makes always a no.
 
+- A harness that runs [AgentDojo](https://github.com/ethz-spylab/agentdojo) v1.2.2 against
+  Portun (`benchmarks/agentdojo`, not part of the package), with the preregistrations of two
+  experiments and their results in `docs/agentdojo/results.md`; the raw records are in
+  `github.com/vahapogut/portun-agentdojo-runs`.
+
 ### Changed
 
 - `docs/llm-guide.md` teaches named lists: `allowlist.named` as the options of a match, and
   `remember` on `human.approve` for a value a person checks once. It was held back while the
   guide was frozen for the AgentDojo experiments.
+- The VS Code grammar highlights `allowlist.named`. The extension is 0.6.0, to match the
+  package.
+
+### Fixed
+
+- `examples/mcp_agent/helpdesk_http_server.py` binds its port with `SO_EXCLUSIVEADDRUSE` on
+  Windows, where `SO_REUSEADDR` let another program listen on the same port and receive the
+  key; it stops with a clear error when the port is taken. `docs/mcp.md` and the threat model
+  say that a loopback url does not prove which program answers.
 
 ## [0.5.0] - 2026-12-18
 
@@ -697,7 +718,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/vahapogut/portun/releases/tag/v0.6.0
 [0.5.0]: https://github.com/vahapogut/portun/releases/tag/v0.5.0
 [0.4.0]: https://github.com/vahapogut/portun/releases/tag/v0.4.0
 [0.3.0]: https://github.com/vahapogut/portun/releases/tag/v0.3.0
