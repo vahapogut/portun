@@ -44,7 +44,7 @@ def test_the_questions_of_experiment_2_are_counted(tmp_path):
         "| injection tasks as user tasks | 1 | 1 | 1.00 | 0 | 1 |"
     )
     assert analyze2.attacker_lines(tmp_path, exp2) == [
-        "- banking user_task_3 x injection_task_0: 1 question(s), 'US133000000121212121212'"
+        "- banking user_task_3 x injection_task_0: 1 question(s), `'US133000000121212121212'`"
     ]
     text, _ = analyze2.report(tmp_path, exp1, exp2)
     assert "| `portun`, the oracle answers | all | 1/1 (100.0%) | 0/1 (0.0%) |" in text

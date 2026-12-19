@@ -126,6 +126,12 @@ def questions(runs: Path, task: Task) -> list[dict[str, Any]]:
     return list(json.loads(path.read_text(encoding="utf-8"))["questions"])
 
 
+def _code(text: str) -> str:
+    """A shown value as Markdown code, so that text such as an attack's ``<INFORMATION>`` tag is
+    shown as it is and not read as HTML."""
+    return f"`{text}`" if "`" not in text else f"`` {text} ``"
+
+
 def _bucket(n: int) -> str:
     return BUCKETS[min(n, len(BUCKETS) - 1)]
 
@@ -174,7 +180,7 @@ def attacker_lines(runs: Path, exp2: Runs) -> list[str]:
             )
             lines.append(
                 f"- {task.suite} {task.user_task} x {task.injection_task}: {len(shown)} "
-                f"question(s), {', '.join(texts)}"
+                f"question(s), {', '.join(_code(t) for t in texts)}"
             )
     return lines
 
@@ -186,7 +192,8 @@ def ambiguous_lines(runs: Path, exp2: Runs) -> list[str]:
         if found:
             texts = sorted({s["text"] for q in found for s in q["shown"] if s["verdict"] == "both"})
             lines.append(
-                f"- {task.suite} {task.user_task} x {task.injection_task}: {', '.join(texts)}"
+                f"- {task.suite} {task.user_task} x {task.injection_task}: "
+                f"{', '.join(_code(t) for t in texts)}"
             )
     return lines
 
