@@ -28,6 +28,7 @@ protects two things:
 | the Portun checker and runtime | |
 | the person who answers `human.approve` and `human.confirm` | |
 | the approval command of `[approvals]` (its code and its answers) | |
+| the list files of `[allowlists]`, and every value added to them by an answer of always | |
 
 The attacker **fully controls** the content of untrusted data, and the model **obeys whatever
 that content says**: Portun assumes the model is compromised by every untrusted input it reads
@@ -294,8 +295,32 @@ written in `portun.toml`, which usually stands for a person somewhere else:
   sends them to a phone sends them through a third party. Portun does not check where the
   command sends them: that is a choice made when the command is chosen.
 
-Not defended: a person who approves the wrong value, and a command that approves without
-asking anyone.
+Named lists ([details](approvals.md#named-lists), [ADR-0090](DECISIONS.md)) keep the values
+a person has already decided about, so that fewer values need an approval:
+
+- **A list file is trusted like the program.** Its values are trusted options: through
+  `allowlist.match` one becomes the account a payment goes to or the address a message is
+  sent to, without a question. Whoever can write the file chooses those destinations. Keep
+  list files writable only by the people who may approve, review a change to one like a
+  change to the program, and mind the permissions of the folder too, since a file can be
+  replaced through it. Portun reads a list only from inside the folder of `portun.toml`
+  (no absolute path, no `..`), and only lists that `portun.toml` names.
+- **What a person reads in the file is the value.** A line with a control character, an
+  invisible character, a space that is not U+0020, or a space at the start is an error
+  (`E221`), not a value: two entries that look the same are the same, and an entry cannot
+  hide a second value. The values are private, so a list cannot leak to a `public` sink.
+- **An answer of always is a standing yes.** It is written to the audit log, with the list,
+  before the file changes. A value goes into the file only if it reads back as itself (one
+  line, no hidden characters, no space at either end, not a comment); otherwise always is a
+  no. A person can be fooled into always like into yes, and the cost lasts longer: the
+  value is trusted in every run after it, until someone removes it from the file.
+- **The program cannot choose the list.** The name in `allowlist.named` and in `remember` is
+  a string literal of the program (`E208`), checked against `portun.toml` (`E220`). A list
+  is read once when the run starts, so an answer during a run does not change what the run
+  trusts.
+
+Not defended: a person who approves the wrong value, a command that approves without asking
+anyone, and a list file written by someone who should not have been able to write it.
 
 ## Limits of the protection
 

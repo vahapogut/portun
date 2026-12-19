@@ -8,7 +8,8 @@ A ```portun block may be followed by one of:
   program must still pass the checker.
 
 A ```portun block with none of these after it must pass the checker; the pure modules of the
-nearest ```toml block before it in the same file are declared too. The MCP servers of that
+nearest ```toml block before it in the same file are declared too, and the lists of its
+``[allowlists]`` exist, empty (the files are never read). The MCP servers of that
 block are the servers the checker knows (``E219``); before any ```toml block, it knows none
 and checks no server name. No MCP server is ever started: a tool answers only in a ``test``
 block, from ``extern.script``.
@@ -36,6 +37,7 @@ from pathlib import Path
 
 import pytest
 
+from portun.allowlists import NamedList, in_memory
 from portun.cli import build_parser
 from portun.config import load_config
 from portun.diagnostics import render_all
@@ -62,12 +64,16 @@ FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
 TEST_BLOCK = re.compile(r'^test "', re.MULTILINE)
 
 
-def run_example(program: str, variables: str = "{}", servers: str = "null") -> tuple[str, str]:
+def run_example(
+    program: str, variables: str = "{}", servers: str = "null", where: str = ""
+) -> tuple[str, str]:
     """``("output", text)`` for a program that ran without errors, else ``("error", text)``.
 
     ``variables`` is the ``[vars]`` table of the ``toml`` block before the program, as JSON;
-    ``servers`` the names of its ``[mcp]`` servers (``null``: no ``toml`` block yet)."""
+    ``servers`` the names of its ``[mcp]`` servers (``null``: no ``toml`` block yet); its
+    ``[allowlists]`` are found by ``where``."""
     source = Source(program, path="example.portun")
+    lists = named_lists(where)
     externs, pure = PythonExterns([]), PureModules(PURE, [])
     project = ProjectValues(json.loads(variables), "/home/ada/agent")
     mcp_servers = json.loads(servers)
@@ -75,7 +81,11 @@ def run_example(program: str, variables: str = "{}", servers: str = "null") -> t
         run = run_tests(
             source,
             make_services=lambda: services_for_tests(
-                externs=externs, pure=pure, project=project, mcp_servers=mcp_servers
+                externs=externs,
+                pure=pure,
+                project=project,
+                mcp_servers=mcp_servers,
+                allowlists=lists,
             ),
         )
         if run.check.errors:
@@ -92,6 +102,7 @@ def run_example(program: str, variables: str = "{}", servers: str = "null") -> t
         approvals=DenyAll(),
         audit=MemoryAudit(),
         project=project,
+        allowlists=lists,
     )
     result = run_source(source, stdout=out, services=services)
     if result.diagnostics:
@@ -108,7 +119,7 @@ def blocks() -> list[tuple[str, str, str, str, str, str, str, str]]:
     for doc in DOC_FILES:
         text = doc.read_bytes().decode("utf-8")
         fences = list(FENCE.finditer(text))
-        pure, variables, servers = "", "{}", "null"
+        pure, variables, servers, lists = "", "{}", "null", ()
         for i, block in enumerate(fences):
             kind, body = block.groups()
             if kind == "toml":
@@ -116,11 +127,22 @@ def blocks() -> list[tuple[str, str, str, str, str, str, str, str]]:
                 pure = ",".join(config.get("python", {}).get("pure", []))
                 variables = json.dumps(config.get("vars", {}), default=str)
                 servers = json.dumps(sorted(config.get("mcp", {})))
+                lists = tuple(config.get("allowlists", {}))
             following = fences[i + 1].groups() if i + 1 < len(fences) else ("", "")
             line = text.count("\n", 0, block.start()) + 1
             where = f"{doc.relative_to(ROOT).as_posix()}:{line}"
+            ALLOWLISTS[where] = lists
             found.append((where, kind, body, *following, pure, variables, servers))
     return found
+
+
+ALLOWLISTS: dict[str, tuple[str, ...]] = {}
+"""The names in ``[allowlists]`` of the ``toml`` block before each block, by ``where``."""
+
+
+def named_lists(where: str) -> dict[str, NamedList]:
+    """The lists of ``[allowlists]`` before the block at ``where``: each exists and is empty."""
+    return in_memory({name: [] for name in ALLOWLISTS.get(where, ())})
 
 
 BLOCKS = blocks()
@@ -159,10 +181,11 @@ def test_doc_example(
             pure_modules=PURE,
             variables=json.loads(variables),
             mcp_servers=json.loads(servers),
+            allowlists=named_lists(where),
         )
         assert check.errors == []
         return
-    assert run_example(program, variables, servers) == (kind, expected)
+    assert run_example(program, variables, servers, where) == (kind, expected)
 
 
 @pytest.mark.parametrize(
@@ -177,6 +200,7 @@ def test_doc_program_passes_the_checker(
         pure_modules=declared,
         variables=json.loads(variables),
         mcp_servers=json.loads(servers),
+        allowlists=named_lists(where),
     )
     assert check.errors == []
 

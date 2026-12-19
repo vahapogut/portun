@@ -43,10 +43,11 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final, TextIO
 
 from portun import ast as A
+from portun.allowlists import NamedList, named_list_text, remember, remember_problem
 from portun.blocks import (
     BREAK,
     CONTINUE,
@@ -63,9 +64,11 @@ from portun.declarations import (
     ExternInfo,
     SinkKind,
     check_declarations,
+    invalid_list,
     match_call,
     private_argument,
     type_text,
+    unknown_list,
     unknown_value,
 )
 from portun.diagnostics import (
@@ -1936,9 +1939,29 @@ class Interpreter:
             return self._allowlist_match(call, values, exprs)
         if name == "allowlist.filter":
             return self._allowlist_filter(call, values, exprs)
+        if name == "allowlist.named":
+            what = "allowlist.named() takes the name of a list"
+            named = self._named(values["name"], exprs.get("name"), what, call)
+            text = named_list_text(named.name)
+            return Labeled(list(named.values), self._private(text, call.span.line))
         if name in TEST_FUNCTIONS:
             return self._script(call, name, values["answers"])
         return self._llm(call, name, values, exprs, frame)
+
+    def _named(self, name: Labeled, expr: A.Expr | None, what: str, call: A.Call) -> NamedList:
+        """The list of ``[allowlists]`` that a literal names (ADR-0090), as the checker
+        requires it, refused here on its own too: the name is a string literal of the program,
+        never data's nor computed (``E208``), it is in the table (``E220``) and its file is a
+        valid list (``E221``)."""
+        literal = isinstance(expr, A.Constant) and isinstance(expr.value, str)
+        if not literal or not isinstance(name.value, str) or name.label != BOTTOM:
+            raise self._fault_at(Fault("R311", f"{what} as a string literal"), call.span)
+        named = self.services.allowlists.get(name.value)
+        if named is None:
+            raise self._fault_at(Fault("R311", unknown_list(name.value)), call.span)
+        if named.problem is not None:
+            raise self._fault_at(Fault("R313", invalid_list(named)), call.span)
+        return named
 
     def _project_value(self, call: A.Call, attr: str, values: dict[str, Labeled]) -> Labeled:
         """``vars.get`` and ``vars.project_dir`` (ADR-0083), as the checker labels them:
@@ -2037,31 +2060,70 @@ class Interpreter:
     def _approve(
         self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
     ) -> Labeled:
-        """``human.approve`` (§6.4, I5): an approved value becomes ``(trusted, public)``."""
+        """``human.approve`` (§6.4, I5): an approved value becomes ``(trusted, public)``.
+
+        With ``remember="payees"`` the person may also answer "always" (ADR-0090): a yes for
+        this run that adds the value to the list, for the runs after it. The entry that says
+        so is written before the file is: what later runs trust because of this answer is in
+        the audit log first. A value that would not read back as itself, or a file that
+        cannot take it, turns "always" into a no."""
         value, reason = values["value"], values["reason"]
         self._check_prompt(reason, exprs["reason"], "reason", call)
+        remember_into = values.get("remember")
+        named = None
+        if remember_into is not None:
+            what = "human.approve() takes the name of a list in remember"
+            named = self._named(remember_into, exprs.get("remember"), what, call)
         prompt = to_str(reason.value)
         shown = (Shown("value", to_repr(value.value), value.label),)
         request = ApprovalRequest(
-            "approve", prompt, self._location(call.span), shown, "human.approve"
+            "approve",
+            prompt,
+            self._location(call.span),
+            shown,
+            "human.approve",
+            named.name if named is not None else None,
         )
         answer = ask(self.services.approvals, request)
+        if answer.answer == "always" and named is not None:
+            problem = remember_problem(named, value.value)
+            if problem is not None:
+                answer = replace(answer, answer="no", problem=problem)
         approved = answer.approved
         extra: dict[str, Any] = {"reason": prompt, "answer": answer.audit()}
         if approved:
             extra["output_label"] = label_json(BOTTOM)
+        if answer.answer == "always" and named is not None:
+            extra["remembered_into"] = named.name
+        labels, raw = {"value": value.label}, {"value": value.value}
         self._audit(
             "declassify",
             call.span,
             "human.approve",
             "approved" if approved else "denied",
-            {"value": value.label},
-            {"value": value.value},
+            labels,
+            raw,
             # What a person let through is a destination from here on; what was refused
             # stays a preview (ADR-0076).
             frozenset({"value"}) if approved else frozenset(),
             **extra,
         )
+        if answer.answer == "always" and named is not None:
+            failure = remember(named, value.value)
+            if failure is not None:
+                answer = replace(answer, answer="no", problem=failure)
+                self._audit(
+                    "declassify",
+                    call.span,
+                    "human.approve",
+                    "failed",
+                    labels,
+                    raw,
+                    reason=prompt,
+                    answer=answer.audit(),
+                    remembered_into=named.name,
+                )
+                approved = False
         if not approved:
             raise self._denied(call.span, answer)
         return Labeled(copy_value(value.value), BOTTOM)

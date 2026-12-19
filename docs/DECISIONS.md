@@ -2458,3 +2458,70 @@ never made here: they go to the maintainers first.
   untrusted values in it like a person at the terminal; the request marks each value with its
   label and provenance so that the command can show them. Approvals over the network are left
   to the command; Portun and its tests never use the network for them.
+
+## ADR-0090: Named allowlists and an answer of always
+
+- **Status:** accepted.
+- **Context:** A program that pays, sends or writes to many destinations asks a person about
+  each one, every run, even about the account it pays every month. The options of
+  `allowlist.match` and `allowlist.filter` had to be written in the program, so a list that
+  grows meant editing the program. Approvals become practical when a decision a person made
+  once can count again, without letting data, a model or a careless file lower a label
+  (I5) or choose a destination (I1).
+- **Decision:**
+  1. **Lists are named in `portun.toml`.** `[allowlists]` maps a name (the rules of a
+     `[vars]` name) to the path of a file, relative to the folder of `portun.toml`. An
+     absolute path or `..` is refused, so a list stays inside the project; `\` is read as
+     `/`. The names are known to the checker, the runtime, `portun test` and the language
+     server.
+  2. **`allowlist.named("name")` is a trusted source, not a declassifier.** It returns the
+     values as a list of strings labeled `(trusted, private)`, with the provenance
+     `allowlist.named("name")`. The developer wrote the file, so its values are trusted
+     like a literal; they are private because such lists hold people and accounts, and no
+     option makes a list public. Reading a list lowers nothing: the existing rules of
+     `allowlist.match` and `allowlist.filter` (`S012`, `S016`) decide what a value may pick
+     from it, unchanged. I5 is unchanged: the declassifiers are still the four of it.
+  3. **The name is the program's own.** In `allowlist.named` and in `remember` it is a
+     string literal (`E208`), and it must be in `[allowlists]` (`E220`, a new code); the
+     runtime refuses the same programs on its own (`R311`). No data chooses a list.
+  4. **A plain file format; a line that hides something is an error.** UTF-8 (a BOM is
+     allowed), at most 1 MiB, split at `\n` only, so any other line break is a character of
+     a value. A line whose first character other than a space or a tab is `#` is a comment;
+     a `#` later in a line is part of the value. Blank lines and spaces, tabs and `\r` at
+     the end of a line are ignored. A line that starts with a space or a tab, or has a
+     control character (Cc), a space other than U+0020 (Zs), an invisible character (Cf,
+     Zl, Zp, Default_Ignorable_Code_Point) or a private, surrogate or unassigned one (Co,
+     Cs, Cn), makes the whole list invalid (`E221`, a new code, with the file, line and
+     character), never read with the line dropped: a person must see exactly the values
+     the program trusts. A value written twice counts once. A missing file is `E221` (an
+     empty file is an empty list). `E221` is reported where a line uses the list, so a
+     broken list that nothing uses stops nothing; the runtime reports it as `R313`.
+  5. **Read once per run.** Every list is read when the run starts (and once for all the
+     tests of a program), so every line of a run sees the same values, and what an answer
+     adds counts from the next run.
+  6. **`human.approve(..., remember="name")` offers always.** At the terminal the prompt
+     becomes `[y/N/a]` with a line saying what `a` does; an approval command is told by the
+     request's `always` and `remember` fields (ADR-0089); in tests, `human.script` accepts
+     `"always"`. Always is offered only where `remember` is given; elsewhere it is a no.
+     Always approves the value for this run like yes.
+  7. **A value is added only if it reads back as itself.** It must be a non-empty string,
+     with no line break, no character refused by item 4, no space at either end, not
+     starting with `#`, and the file must stay within 1 MiB. The file is read again when the
+     value is added and must still be a valid list; a file removed since the run started is
+     not created again. Otherwise always is a no (`R314`), with the reason in the audit log
+     and in the help of the error.
+  8. **The audit log first, then the file.** The entry of the approval names the list
+     (`remembered_into`) and is written before the file changes, so whatever later runs
+     trust because of an answer is in the log first. The new content goes to a temporary
+     file in the same folder, is flushed to disk, gets the old file's mode, and is renamed
+     over the old file (a link is followed to its target): a reader sees the old list or
+     the new one. A value already on the list is not added again. If writing fails, a
+     second entry with the decision `failed` records it, and the request is denied.
+- **Consequences.** New codes `E220` and `E221`; no invariant changes. A list file is
+  trusted like the program: whoever can write it chooses destinations that need no
+  question, so it must be writable only by those who may approve (threat model,
+  "Approvals"). An answer of always is a standing yes, as easy to obtain by deception as a
+  yes and longer lasting; it is attributed in the audit log like every answer. Two runs
+  that add to the same list at the same moment can lose one of the two values (the second
+  rename wins); nothing is trusted that was not answered, and the lost value is asked about
+  again. A list given in memory (tests) cannot be added to.

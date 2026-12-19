@@ -21,6 +21,7 @@ from typing import Any, TextIO
 
 from portun import ast as A
 from portun import loading
+from portun.allowlists import NamedList, in_memory
 from portun.checker import analyze_labels
 from portun.declarations import check_declarations
 from portun.diagnostics import Severity
@@ -250,10 +251,13 @@ def run_program(
     isolation: str = "audit-hook",
     variables: Mapping[str, Any] | None = None,
     project_dir: str = ".",
+    allowlists: Mapping[str, Iterable[str] | NamedList] | None = None,
 ) -> ProgramRun:
     """Run ``text`` with fake services and collect what happened.
 
     ``variables`` is ``[vars]`` and ``project_dir`` the folder ``vars.project_dir()`` names.
+    ``allowlists`` is ``[allowlists]``: lists read from files (:func:`read_list`), or values
+    given here, which nothing can be added to.
 
     ``pure`` and ``python_path`` are ``[python] pure`` and ``[python] path``;
     ``handle_label`` and ``test`` (run that test block) only apply to unchecked runs
@@ -284,6 +288,10 @@ def run_program(
         ),
         llm_max_retries=max_retries,
         project=ProjectValues(dict(variables or {}), project_dir),
+        allowlists={
+            name: named if isinstance(named, NamedList) else in_memory({name: named})[name]
+            for name, named in (allowlists or {}).items()
+        },
     )
     out = io.StringIO()
     source = Source(text, path=path)

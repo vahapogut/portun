@@ -24,6 +24,7 @@ from typing import TextIO
 
 from portun import ast as A
 from portun import effects, loading, owndefs
+from portun.allowlists import NamedList
 from portun.checker import analyze_labels
 from portun.declarations import Declarations, check_declarations
 from portun.diagnostics import Diagnostic, Severity
@@ -103,6 +104,7 @@ def check_source(
     ordered_human: bool = False,
     variables: Mapping[str, object] | None = None,
     mcp_servers: Collection[str] | None = None,
+    allowlists: Mapping[str, NamedList] | None = None,
 ) -> CheckResult:
     """Parse and check a program without running it.
 
@@ -110,6 +112,8 @@ def check_source(
     ``variables`` is ``[vars]``: the names ``vars.get`` may read (none without it).
     ``mcp_servers`` names the servers of ``[mcp]`` (``E219`` for any other); ``None`` when
     the configuration is not known, and then a server is only refused when it is started.
+    ``allowlists`` is ``[allowlists]``, read: the lists ``allowlist.named`` may read (none
+    without it).
     ``ordered_llm`` and ``ordered_human`` say that the model or the person that will run the
     program answer in order (ADR-0059); test programs are always checked that way, because
     ``llm.script`` and ``human.script`` answer in order."""
@@ -124,14 +128,22 @@ def check_source(
         return CheckResult(source, None, None, unloaded)
     program, blocks, diagnostics = split_tests(module, source)
     variables = variables if variables is not None else {}
+    allowlists = allowlists if allowlists is not None else {}
     main = check_program(
-        program, source, pure_modules, ordered_llm, ordered_human, variables, mcp_servers
+        program,
+        source,
+        pure_modules,
+        ordered_llm,
+        ordered_human,
+        variables,
+        mcp_servers,
+        allowlists,
     )
     found = {_key(d): d for d in (*diagnostics, *main.diagnostics)}
     tests: list[TestCase] = []
     for block in blocks:
         checked = check_program(
-            block.module, source, pure_modules, True, True, variables, mcp_servers
+            block.module, source, pure_modules, True, True, variables, mcp_servers, allowlists
         )
         for diag in checked.diagnostics:
             if _key(diag) not in found:
@@ -160,10 +172,11 @@ def check_program(
     ordered_human: bool = False,
     variables: Mapping[str, object] | None = None,
     mcp_servers: Collection[str] | None = None,
+    allowlists: Mapping[str, NamedList] | None = None,
 ) -> Checked:
     """Resolve names, check declarations, then labels (only without name and type errors)."""
     resolution = resolve(module, source, pure_modules)
-    declarations = check_declarations(module, source, variables, mcp_servers)
+    declarations = check_declarations(module, source, variables, mcp_servers, allowlists)
     diagnostics = [*resolution.diagnostics, *declarations.diagnostics]
     # ADR-0073: before the labels are looked at, because they are only as true as the
     # declarations. A program that weakens a shipped definition is never run (I9).
@@ -213,6 +226,7 @@ def run_source(
         ordered_human=answers_in_order(services.approvals),
         variables=services.project.values,
         mcp_servers=services.mcp.servers,
+        allowlists=services.allowlists,
     )
     if check.errors or check.module is None or check.resolution is None:
         return RunResult(check, executed=False, diagnostics=check.diagnostics)

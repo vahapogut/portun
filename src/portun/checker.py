@@ -79,6 +79,7 @@ from portun.abstract import (
     kind_shape,
     labels_only,
 )
+from portun.allowlists import named_list_text
 from portun.blocks import (
     has_assert,
     mutated_names,
@@ -1398,6 +1399,8 @@ class Checker:
         line = call.span.line
         if ns == "vars":
             return self._project_value(attr, exprs.get("name"), line)
+        if name == "allowlist.named":
+            return self._named_list(exprs.get("name"), line)
         floor = BOTTOM_VALUE
         if (ns == "llm" and self._ordered_llm) or (ns == "human" and self._ordered_human):
             floor = self._queue(state, call)
@@ -1464,6 +1467,21 @@ class Checker:
                 items = items.join(_constant_shape(item))
             return AValue(shape=container("list", items))
         return AValue(shape=_constant_shape(value) if value is not None else TOP_SHAPE)
+
+    def _named_list(self, name: A.Expr | None, line: int) -> AValue:
+        """``allowlist.named("payees")`` (ADR-0090): a list of strings, ``(trusted, private)``.
+
+        The developer wrote the file and named it in ``portun.toml``, so its values are
+        trusted like a literal; the program cannot change the list, and the name is a literal
+        (``E208``), so no data chooses it. They are private because such lists hold people and
+        accounts (I2). Reading one lowers nothing: ``allowlist.match`` and ``allowlist.filter``
+        still decide which value a line gets, with the rules of any trusted options."""
+        text = named_list_text(name.value if isinstance(name, A.Constant) else "")
+        label = Label(
+            confidentiality=Confidentiality.PRIVATE,
+            provenance=frozenset({self._ref(text, line)}),
+        )
+        return self._origin(label, container("list", STR), text, line)
 
     def _check_model(
         self, name: str, value: AValue | None, expr: A.Expr | None, state: State

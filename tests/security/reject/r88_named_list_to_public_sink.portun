@@ -1,0 +1,9 @@
+# Must be rejected: a named list is private (ADR-0090): the people and accounts on it never
+# reach a public sink (I2).
+
+extern python "world":
+    @sink(public)
+    @source(trusted, public)
+    def post(url: trusted[str], data: str) -> int
+
+post("https://example.com/", ", ".join(allowlist.named("contacts")))  # expect: S002

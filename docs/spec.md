@@ -548,10 +548,11 @@ call is visible to the checker by name. Arguments are checked like those of exte
 |---|---|---|
 | `llm.ask(prompt, model=None)` | the model's answer as a str | join of the inputs and the data-pc (I4) |
 | `llm.extract(data, record_type, instructions="", model=None)` | a record of type `record_type` | as `llm.ask`, private if the record has a `private[...]` field |
-| `human.approve(value, reason)` | a copy of `value` if a person approves | `(trusted, public)` |
+| `human.approve(value, reason, remember=None)` | a copy of `value` if a person approves | `(trusted, public)` |
 | `human.confirm(question, show=...)` | `True` or `False` | `(trusted, public)` |
 | `allowlist.match(value, options, ignore_case=False)` | the matching option, or `None` | integrity of `options`; private if any input is private |
 | `allowlist.filter(values, options, limit=N)` | a list of the options that `values` names | integrity of `options`; private if any input is private |
+| `allowlist.named("name")` | the values of the list file `name` in `[allowlists]` of `portun.toml`, a list of str | `(trusted, private)` |
 | `vars.get("name")` | the value of `name` in `[vars]` of `portun.toml` | `(trusted, public)` |
 | `vars.project_dir()` | the folder of `portun.toml` (of the program, without one), with `/` separators | `(trusted, private)` |
 | `llm.script(answers)` | `None` | test only |
@@ -593,6 +594,21 @@ call is visible to the checker by name. Arguments are checked like those of exte
   be trusted (`S012`). One item of the result is one pick, so a loop over it may call a sink
   and pass the item as a destination. The list as a whole, and anything put together from
   it, cannot reach a trusted parameter (`S016`, see [Choice levels](#choice-levels)).
+- `allowlist.named` reads a list the developer keeps in a file, one value per line, so that
+  the options of `allowlist.match` and `allowlist.filter` need not be written in the program:
+  `allowlist.match(iban, allowlist.named("payees"))`. The name is a string literal (`E208`)
+  and is in `[allowlists]` (`E220`), and the file must be a valid list (`E221`, checked
+  where a line uses it). The values are trusted like a literal, because the developer wrote
+  them, and private, because such lists hold people and accounts. Reading a list lowers
+  nothing: it is a source of trusted options, not a declassifier. Every list is read once,
+  when the run starts. See [Approvals](approvals.md#named-lists) for the format of the file.
+- `human.approve(value, reason=..., remember="payees")` lets the person answer **always**:
+  the value is approved for this run, and added to the file of that list for the runs after
+  it. `remember` is a string literal naming a list of `[allowlists]` (`E208`, `E220`,
+  `E221`). A value that cannot be written back as one line of the file (not a string, empty,
+  with a line break or a hidden character, with a space at either end, starting with `#`),
+  or a file that cannot take it, turns "always" into a no (`R314`, with the reason). The
+  audit entry names the list (`remembered_into`) and is written before the file is.
 - `llm.script`, `human.script` and `extern.script` only work in a test (`E214`); see
   [Tests](#10-tests).
 
@@ -1205,6 +1221,7 @@ bearer_env = "WIKI_TOKEN"
 | `[llm] max_retries` | `2` | extra attempts when `llm.extract` gets an invalid answer, from 0 to 10 |
 | `[audit] log` | none | the audit log, relative to `portun.toml`; without it, `audit.jsonl` next to the program |
 | `[vars] <name>` | no values | a value the program reads with `vars.get("<name>")`: a string, a number, `true` or `false`, or a list of those. Trusted and public, so never a secret |
+| `[allowlists] <name>` | no lists | the path of a list file, relative to `portun.toml` and inside its folder, that the program reads with `allowlist.named("<name>")` and that `human.approve(..., remember="<name>")` adds to ([Approvals](approvals.md#named-lists)) |
 | `[mcp.<name>] command` | `command` or `url` | the program that starts the MCP server `<name>` over stdio: a name, looked up in the absolute folders of `PATH` (never the current folder), or a path relative to `portun.toml`. The server starts in the folder of `portun.toml` |
 | `[mcp.<name>] args` | `[]` | its arguments (only with `command`) |
 | `[mcp.<name>] env` | `[]` | names of environment variables the server gets, besides `PATH` and a few others a process needs; never values (only with `command`) |

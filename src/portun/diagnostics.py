@@ -56,6 +56,8 @@ ERROR_CODES: dict[str, str] = {
     "E217": "unknown project value",
     "E218": "MCP tool without a declared effect",
     "E219": "unknown MCP server",
+    "E220": "unknown allowlist",
+    "E221": "invalid allowlist",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",

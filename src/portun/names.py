@@ -51,13 +51,14 @@ NAMESPACE_FUNCTIONS: Final[dict[str, dict[str, NamespaceParams]]] = {
         "script": (("answers", False),),
     },
     "human": {
-        "approve": (("value", False), ("reason", False)),
+        "approve": (("value", False), ("reason", False), ("remember", True)),
         "confirm": (("question", False), ("show", True)),
         "script": (("answers", False),),
     },
     "allowlist": {
         "match": (("value", False), ("options", False), ("ignore_case", True)),
         "filter": (("values", False), ("options", False), ("limit", False)),
+        "named": (("name", False),),
     },
     "extern": {
         "script": (("function", False), ("answers", True)),
@@ -74,6 +75,10 @@ in the place of the outside world (``extern.script``), so their names can never 
 or used as values (``E205``, ``E209``): every call to them is visible to the checker by
 name. ``extern`` also starts a declaration block; the parser tells the two apart by what
 follows the word.
+
+``allowlist.named`` reads a list file that ``[allowlists]`` names (ADR-0090): a trusted
+source, not a declassifier. ``human.approve(..., remember=...)`` names the list that an
+"always" answer adds the value to.
 
 ``vars`` reads what the developer wrote under ``[vars]`` in ``portun.toml`` (ADR-0083).
 It has no function that writes, so the values are read-only by construction.

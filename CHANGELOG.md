@@ -23,6 +23,19 @@ All notable changes to Portun are listed here. The format follows
 - The audit entry of every approval has an `answer` object: the answer, who gave it
   (`terminal`, `deny`, `script` or `command ...`) and, from a command, the request's id, the
   time it took and the reason for a no.
+- Named allowlists (ADR-0090, `docs/approvals.md`): `[allowlists]` in `portun.toml` names
+  list files of the project (one value per line, `#` comments, at most 1 MiB), and
+  `allowlist.named("payees")` reads one as a `(trusted, private)` list of strings, to use
+  as the options of `allowlist.match` and `allowlist.filter`. The name is a string literal
+  in `[allowlists]` (`E220`); a missing file, or a line with a control or invisible
+  character, a look-alike space or a space at the start, is `E221`. Lists are read once,
+  when the run starts.
+- `human.approve(value, reason=..., remember="payees")` offers the answer always: the
+  terminal asks `[y/N/a]`, an approval command gets `"always": true` and the list's name,
+  and `human.script` accepts `"always"`. Always approves the value for this run and adds it
+  to the list's file for the next ones (a temporary file renamed over the old one); the
+  audit entry, written first, names the list in `remembered_into`. A value that would not
+  read back as one line of the file, or a file that cannot take it, makes always a no.
 
 ## [0.5.0] - 2026-12-18
 

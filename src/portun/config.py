@@ -13,7 +13,7 @@ import math
 import re
 import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
@@ -181,6 +181,9 @@ class Config:
     """``[mcp.<name>]``: the MCP servers whose tools ``extern mcp`` blocks declare."""
     approvals: ApprovalsConfig | None = None
     """``[approvals]``: the command that answers approval requests, if there is one."""
+    allowlists: dict[str, str] = field(default_factory=dict)
+    """``[allowlists]``: the files ``allowlist.named("name")`` reads, each a path relative to
+    ``portun.toml`` with ``/`` (ADR-0090)."""
     warnings: tuple[str, ...] = ()
     """Problems that do not stop a program, each starting with the file path."""
 
@@ -218,8 +221,8 @@ class _Reader:
         except (OSError, UnicodeDecodeError) as exc:
             raise self.error(f"cannot read the file: {exc}") from None
         for key, value in data.items():
-            if key in ("vars", "mcp"):
-                continue  # their keys are names the developer chose: see `values`, `servers`
+            if key in ("vars", "mcp", "allowlists"):
+                continue  # their keys are names the developer chose: `values`, `servers`, ...
             if key not in _KEYS:
                 if not isinstance(value, dict):
                     raise self.error(
@@ -256,6 +259,7 @@ class _Reader:
             vars=self.values(data.get("vars", {})),
             mcp=self.servers(data.get("mcp", {})),
             approvals=self.approvals(data.get("approvals")),
+            allowlists=self.allowlists(data.get("allowlists", {})),
             warnings=tuple(self.warnings),
         )
 
@@ -315,6 +319,33 @@ class _Reader:
                 table, "approvals", APPROVAL_TIMEOUT_LIMIT, APPROVAL_TIMEOUT_DEFAULT
             ),
         )
+
+    def allowlists(self, table: Any) -> dict[str, str]:
+        """``[allowlists]`` (ADR-0090): a name for each list file of the project. A path stays
+        inside the folder of ``portun.toml``, so the files that decide destinations are found
+        and reviewed with the program; ``\\`` is read as ``/``."""
+        if not isinstance(table, dict):
+            raise self.error("[allowlists] must be a table")
+        found: dict[str, str] = {}
+        for name, value in table.items():
+            if not _VALUE_NAME.fullmatch(name):
+                raise self.error(f"[allowlists] '{name}' is not a valid name")
+            if not isinstance(value, str) or not value.strip():
+                raise self.error(
+                    f"[allowlists] {name} must be the path of a file, relative to portun.toml"
+                )
+            path = value.replace("\\", "/")
+            if (
+                PurePosixPath(path).is_absolute()
+                or PureWindowsPath(value).drive
+                or ".." in PurePosixPath(path).parts
+            ):
+                raise self.error(
+                    f"[allowlists] {name} must stay inside the folder of portun.toml: "
+                    "no absolute path and no '..'"
+                )
+            found[name] = path
+        return found
 
     def env_names(self, table: dict[str, Any], section: str) -> tuple[str, ...]:
         """``env``: names of environment variables. A value written there is refused without

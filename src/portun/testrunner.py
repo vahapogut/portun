@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import io
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from portun.allowlists import NamedList
 from portun.declarations import Declarations, SinkKind
 from portun.diagnostics import Diagnostic
 from portun.driver import STOPPING_ERRORS, CheckResult, TestCase, check_source
@@ -154,6 +155,7 @@ def services_for_tests(
     llm_max_retries: int = DEFAULT_MAX_RETRIES,
     project: ProjectValues | None = None,
     mcp_servers: Collection[str] | None = None,
+    allowlists: Mapping[str, NamedList] | None = None,
 ) -> Services:
     """Fresh services for one test: the fake model and person, and an in-memory audit log.
 
@@ -168,6 +170,7 @@ def services_for_tests(
         llm_max_retries=llm_max_retries,
         approvals=TestApprovals(),
         audit=MemoryAudit(),
+        allowlists=dict(allowlists or {}),
     )
 
 
@@ -205,6 +208,7 @@ def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestR
         pure_modules=services.pure.declared,
         variables=services.project.values,
         mcp_servers=services.mcp.servers,
+        allowlists=services.allowlists,
     )
     if check.errors or check.module is None:
         close_services(services)

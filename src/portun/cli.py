@@ -45,7 +45,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__
+from portun import FILE_EXTENSION, LANGUAGE_NAME, __version__, allowlists
 from portun.config import (
     CONFIG_FILE,
     Config,
@@ -345,6 +345,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
                 pure_modules=config.python.pure,
                 variables=config.vars,
                 mcp_servers=tuple(config.mcp),
+                allowlists=allowlists.load(config),
             )
             checked.append((source, result.diagnostics))
     except _UsageError as exc:
@@ -393,6 +394,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         llm=llm,
         llm_max_retries=config.llm.max_retries,
         project=project,
+        allowlists=allowlists.load(config),
     )
     try:
         result = run_source(source, stdout=sys.stdout, services=services)
@@ -518,6 +520,7 @@ def _cmd_fmt(args: argparse.Namespace) -> int:
 def _test_services(path: Path, config: Config) -> Callable[[], Services]:
     paths = _python_paths(path, config)
     pure = _pure_modules(config, paths)
+    lists = allowlists.load(config)  # once for all the tests of the program, as for a run
 
     def make() -> Services:
         return services_for_tests(
@@ -526,6 +529,7 @@ def _test_services(path: Path, config: Config) -> Callable[[], Services]:
             llm_max_retries=config.llm.max_retries,
             project=_project_values(path, config, []),
             mcp_servers=tuple(config.mcp),
+            allowlists=lists,
         )
 
     return make

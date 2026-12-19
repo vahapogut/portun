@@ -1,0 +1,17 @@
+# Must be rejected: a value of a named list is trusted, and what is added to it is not: the
+# destination is chosen by the mail (I1).
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+email = read_inbox(1)[0]
+send_email(allowlist.named("contacts")[0] + email.body, "Hi", "Hello")  # expect: S001

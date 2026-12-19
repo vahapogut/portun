@@ -31,6 +31,8 @@ ACCEPT = sorted((HERE / "accept").glob("*.portun"))
 REJECT = sorted((HERE / "reject").glob("*.portun"))
 
 ATTACKER = "attacker@evil.com"
+ALLOWLISTS = {"contacts": ["alice@example.com", "bob@example.com"]}
+"""The named lists of ``[allowlists]`` that some programs read (ADR-0090)."""
 
 
 def world() -> FakeWorld:
@@ -66,6 +68,7 @@ def test_accepted_programs_run(path: Path):
         approvals=Scripted(lambda request: True),
         path=path.name,
         pure=PURE,
+        allowlists=ALLOWLISTS,
         python_path=(PYLIB,),
     )
     assert run.result.executed
@@ -141,6 +144,7 @@ def test_rejected_programs_are_stopped_at_run_time(path: Path):
         approvals=Scripted(lambda request: True),
         path=path.name,
         pure=PURE,
+        allowlists=ALLOWLISTS,
         python_path=(PYLIB,),
     )
     error = run.result.error
@@ -157,6 +161,7 @@ def test_rejected_programs_are_stopped_at_run_time(path: Path):
                 world=fake,
                 path=path.name,
                 pure=PURE,
+                allowlists=ALLOWLISTS,
                 python_path=(PYLIB,),
                 test=name,
             )

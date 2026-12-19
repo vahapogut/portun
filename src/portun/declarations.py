@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from portun import ast as A
+from portun.allowlists import NamedList
 from portun.diagnostics import Diagnostic
 from portun.labels import TOP, Label
 from portun.names import (
@@ -239,9 +240,13 @@ class _DeclarationChecker:
         source: Source,
         variables: Mapping[str, object] | None = None,
         mcp_servers: Collection[str] | None = None,
+        allowlists: Mapping[str, NamedList] | None = None,
     ) -> None:
         self.source = source
         self.variables = variables
+        self.allowlists = allowlists
+        """``[allowlists]`` of ``portun.toml``, read; ``None`` when the caller did not look
+        (``E220`` and ``E221`` are then left to the runtime)."""
         """``[vars]`` of ``portun.toml``; ``None`` when the caller did not look (``E217``
         is then left to the runtime, which refuses an unknown name itself)."""
         self.mcp_servers = mcp_servers
@@ -916,6 +921,14 @@ class _DeclarationChecker:
         if name == "vars.get":
             self._value_call(call, self._arguments(call, name, functions[attr]))
             return
+        if name == "allowlist.named":
+            name_expr = self._arguments(call, name, functions[attr]).get("name")
+            self._list_name(name_expr, "allowlist.named() takes the name of a list")
+            return
+        if name == "human.approve":
+            remember = self._arguments(call, name, functions[attr]).get("remember")
+            self._list_name(remember, "human.approve() takes the name of a list in remember")
+            return
         if name != "llm.extract":
             self._arguments(call, name, functions[attr])
             return
@@ -947,6 +960,28 @@ class _DeclarationChecker:
         else:
             help = [f'add it to portun.toml: a line `{name.value} = "..."` under `[vars]`']
         self._report("E217", unknown_value(name.value), name.span, help)
+
+    def _list_name(self, name: A.Expr | None, what: str) -> None:
+        """ADR-0090: which list a line reads or adds to is written in the program (``E208``),
+        so data cannot choose the list; the name is one of ``[allowlists]`` (``E220``), and
+        its file is a valid list (``E221``). A file is only an error where it is used."""
+        if name is None:
+            return
+        if not (isinstance(name, A.Constant) and isinstance(name.value, str)):
+            self._report("E208", f"{what} as a string literal", name.span)
+            return
+        if self.allowlists is None:
+            return
+        named = self.allowlists.get(name.value)
+        if named is None:
+            if self.allowlists:
+                help = [f"[allowlists] has: {', '.join(sorted(self.allowlists))}"]
+            else:
+                line = f'{name.value} = "allow/{name.value}.txt"'
+                help = [f"add it to portun.toml: a line `{line}` under `[allowlists]`"]
+            self._report("E220", unknown_list(name.value), name.span, help)
+        elif named.problem is not None:
+            self._report("E221", invalid_list(named), name.span, list(named.help))
 
     def _filter_call(self, call: A.Call, mapping: dict[str, A.Expr]) -> None:
         """ADR-0079: how many options an untrusted list may name is written at the call,
@@ -1202,16 +1237,28 @@ def unknown_value(name: str) -> str:
     return f"'{name}' is not in [vars] of portun.toml"
 
 
+def unknown_list(name: str) -> str:
+    """The message of ``E220``, and of the runtime when it meets the name on its own."""
+    return f"'{name}' is not in [allowlists] of portun.toml"
+
+
+def invalid_list(named: NamedList) -> str:
+    """The message of ``E221``, and of the runtime when it meets the list on its own."""
+    return f"allowlist '{named.name}' is invalid: {named.problem}"
+
+
 def check_declarations(
     module: A.Module,
     source: Source,
     variables: Mapping[str, object] | None = None,
     mcp_servers: Collection[str] | None = None,
+    allowlists: Mapping[str, NamedList] | None = None,
 ) -> Declarations:
     """Collect the declarations of ``module`` and report ``E204``-``E213`` and ``E218``,
-    ``E217`` when ``variables`` (``[vars]`` of ``portun.toml``) is given, and ``E219`` when
-    ``mcp_servers`` (the servers of ``[mcp]``) is."""
-    decls = _DeclarationChecker(source, variables, mcp_servers).run(module)
+    ``E217`` when ``variables`` (``[vars]`` of ``portun.toml``) is given, ``E219`` when
+    ``mcp_servers`` (the servers of ``[mcp]``) is, and ``E220`` and ``E221`` when
+    ``allowlists`` (the lists of ``[allowlists]``, read) is."""
+    decls = _DeclarationChecker(source, variables, mcp_servers, allowlists).run(module)
     decls.diagnostics.sort(key=lambda d: (d.span.line, d.span.col))
     return decls
 

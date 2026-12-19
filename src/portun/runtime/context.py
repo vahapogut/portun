@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from portun.allowlists import NamedList
 from portun.runtime.approval import ApprovalHandler, DenyAll
 from portun.runtime.audit import AuditSink, MemoryAudit
 from portun.runtime.externs import ExternResolver, NoExterns
@@ -53,6 +54,8 @@ class Services:
     progress: Progress | None = None
     project: ProjectValues = field(default_factory=ProjectValues)
     """``portun run --verbose``: told about every audit entry after it is written."""
+    allowlists: Mapping[str, NamedList] = field(default_factory=dict)
+    """``[allowlists]``, read once when the run starts (ADR-0090)."""
 
 
 def answers_in_order(fake: object) -> bool:

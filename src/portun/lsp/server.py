@@ -20,7 +20,7 @@ from lsprotocol import types
 from pygls.lsp.server import LanguageServer
 from pygls.uris import to_fs_path
 
-from portun import LANGUAGE_NAME, __version__
+from portun import LANGUAGE_NAME, __version__, allowlists
 from portun.config import ConfigError, config_for
 from portun.diagnostics import Diagnostic, Severity, format_flow
 from portun.driver import check_source
@@ -61,6 +61,7 @@ def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
         pure_modules=config.python.pure,
         variables=config.vars,
         mcp_servers=tuple(config.mcp),
+        allowlists=allowlists.load(config),
     )
     return [_convert(diag, source) for diag in result.diagnostics]
 

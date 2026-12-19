@@ -1,0 +1,19 @@
+# Must be accepted: a sender is checked against a named list of portun.toml (ADR-0090). The
+# list is trusted, written by the developer, and private, like an address book.
+
+record Email:
+    sender: str
+    subject: str
+    body: str
+
+extern python "portun_demo.mail":
+    @source(untrusted, private)
+    def read_inbox(limit: int) -> list[Email]
+
+    @sink(external, allow_untrusted_control=True)
+    def send_email(to: dest[str], subject: str, body: str) -> None
+
+for email in read_inbox(20):
+    to = allowlist.match(email.sender, allowlist.named("contacts"), ignore_case=True)
+    if to is not None:
+        send_email(to, "Re: your mail", f"We received: {email.subject}")

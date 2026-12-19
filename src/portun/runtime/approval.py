@@ -34,6 +34,7 @@ from portun.labels import Label
 from portun.runtime.terminal import ascii_form, describe_character, escape, outside_ascii
 
 YES: Final = frozenset({"y", "yes"})
+ALWAYS: Final = frozenset({"a", "always"})
 ANSWERS: Final = ("yes", "no", "always")
 """The answers a decision can have. ``always`` is a yes that also remembers the value."""
 
@@ -128,11 +129,17 @@ class DenyAll:
 
 
 class Scripted:
-    """Answer from a list (in order, then deny) or from a function of the request."""
+    """Answer from a list (in order, then deny) or from a function of the request.
+
+    ``True`` is a yes and the string ``"always"`` an always (ADR-0090); anything else is a
+    no."""
 
     source: Final = "script"
 
-    def __init__(self, answers: Iterable[bool] | Callable[[ApprovalRequest], bool] = ()) -> None:
+    def __init__(
+        self,
+        answers: Iterable[bool | str] | Callable[[ApprovalRequest], bool | str] = (),
+    ) -> None:
         self._function = answers if callable(answers) else None
         self._answers = [] if callable(answers) else list(answers)
         self.requests: list[ApprovalRequest] = []
@@ -140,12 +147,19 @@ class Scripted:
         """Answers from a list come in order (ADR-0059)."""
 
     def decide(self, request: ApprovalRequest) -> bool:
+        return self.answer(request).approved
+
+    def answer(self, request: ApprovalRequest) -> Decision:
         self.requests.append(request)
         if self._function is not None:
-            return self._function(request) is True
-        if not self._answers:
-            return False
-        return self._answers.pop(0) is True
+            given: object = self._function(request)
+        else:
+            given = self._answers.pop(0) if self._answers else False
+        if given is True:
+            return Decision("yes", self.source)
+        if given == "always":
+            return Decision("always", self.source)
+        return Decision("no", self.source)
 
 
 _HEADLINES: Final = {
@@ -156,7 +170,8 @@ _HEADLINES: Final = {
 
 
 class Interactive:
-    """Ask a person on the terminal: ``y`` or ``yes`` approves, anything else denies."""
+    """Ask a person on the terminal: ``y`` or ``yes`` approves, ``a`` or ``always`` approves
+    and remembers where the request offers it (ADR-0090), anything else denies."""
 
     source: Final = "terminal"
 
@@ -185,13 +200,21 @@ class Interactive:
             out.write("  denied: there is no terminal to ask\n")
             out.flush()
             return Decision("no", self.source, problem="there is no terminal to ask")
-        out.write("allow? [y/N] ")
+        offered = request.remember is not None
+        if offered:
+            target = escape(str(request.remember), keep="")
+            out.write(f"  a = allow, and add the value to {target} for the runs after this one\n")
+        out.write("allow? [y/N/a] " if offered else "allow? [y/N] ")
         out.flush()
         try:
-            answer = self._stdin.readline()
+            typed = self._stdin.readline().strip().lower()
         except (OSError, UnicodeDecodeError):
             return Decision("no", self.source)
-        return Decision("yes" if answer.strip().lower() in YES else "no", self.source)
+        if typed in YES:
+            return Decision("yes", self.source)
+        if offered and typed in ALWAYS:
+            return Decision("always", self.source)
+        return Decision("no", self.source)
 
 
 def _look_alike_warning(text: str) -> list[str]:

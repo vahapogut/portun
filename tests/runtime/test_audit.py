@@ -46,7 +46,7 @@ TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 REQUIRED = {"time", "event", "decision", "function", "location", "labels"}
 OPTIONAL = {"values", "code", "reason", "output_label", "model", "matched", "provider", "attempts"}
 OPTIONAL |= {"duration_ms", "input_tokens", "output_tokens"}
-OPTIONAL |= {"answer"}
+OPTIONAL |= {"answer", "remembered_into"}
 ANSWER_KEYS = {"answer", "by", "id", "seconds", "problem"}
 """Who answered an approval, and how (ADR-0089)."""
 
@@ -114,6 +114,9 @@ def check_entry(entry: dict) -> None:
         assert {"answer", "by"} <= set(answer) <= ANSWER_KEYS
         assert answer["answer"] in ("yes", "no", "always")
         assert (answer["answer"] != "no") is (entry["decision"] == "approved")
+    if "remembered_into" in entry:
+        assert entry["function"] == "human.approve"
+        assert isinstance(entry["remembered_into"], str)
 
 
 PROGRAM = """\

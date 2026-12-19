@@ -13,6 +13,9 @@ Three things in a program ask a person before they go on: `human.approve(value, 
 Every answer is written to the audit log with who gave it (invariant I5). A request that is
 denied stops the program with `R314`.
 
+A program can also ask less often: values a person has already decided about go in a
+[named list](#named-lists), and a person who answers [always](#always) adds a value to one.
+
 ## Asking a command
 
 A person is not always at the terminal when a program runs: it may run on a schedule, on a
@@ -189,6 +192,155 @@ What to look after when you write one:
 - **Give the person time.** Set `timeout` to how long an answer may take, up to a day. When
   it runs out the answer is no, and the program stops at that request.
 
+## Named lists
+
+A program that pays invoices asks about every account, even the one it pays every month. A
+named list keeps the values a person has already decided about in a file next to the
+program, so the program asks only about new ones ([ADR-0090](DECISIONS.md)). The list is
+named in `portun.toml`, with the path of its file from the folder of `portun.toml`:
+
+```toml
+[allowlists]
+payees = "allow/payees.txt"
+```
+
+The file has one value per line:
+
+```text
+# Accounts we pay every month
+DE89370400440532013000
+GB33BUKB20201555555555
+```
+
+The program reads it with `allowlist.named("payees")`, a list of strings, and uses it as the
+options of `allowlist.match` or `allowlist.filter`:
+
+```portun
+record Invoice:
+    payee: str
+    iban: str
+    amount: float
+
+extern python "payments":
+    @source(untrusted, private)
+    def read_invoices() -> list[Invoice]
+
+    @sink(external, allow_untrusted_control=True)
+    def pay(iban: dest[str], amount: float) -> None
+
+for invoice in read_invoices():
+    known = allowlist.match(invoice.iban, allowlist.named("payees"))
+    if known is not None:
+        pay(known, invoice.amount)
+    else:
+        account = human.approve(invoice.iban, reason="Pay this new account?", remember="payees")
+        pay(account, invoice.amount)
+```
+
+The values of a named list are **trusted**, like a literal in the program: the developer
+wrote them. They are **private**, because such lists hold people and accounts, so a list
+cannot reach a `public` sink (I2). Reading a list lowers no label: the account comes from
+the list through `allowlist.match`, by the same rules as options written in the program.
+
+- The name is a string literal (`E208`) and one of `[allowlists]`
+  ([`E220`](errors/E220.md)), so no data chooses which list a line reads.
+- The path is relative to the folder of `portun.toml` and stays inside it: no absolute path
+  and no `..`.
+- Every list is read once, when the run starts. A value added to the file during a run
+  counts from the next run.
+
+### The file
+
+- UTF-8 text, at most 1 MiB, one value per line.
+- A line whose first character other than a space or a tab is `#` is a comment. A `#` after
+  the first character is part of the value.
+- Blank lines are ignored, and so are spaces and tabs at the end of a line, and a `\r` before
+  the line break.
+- A value may not start with a space or a tab, and may not contain a control character, an
+  invisible character (such as U+200B ZERO WIDTH SPACE or U+202E RIGHT-TO-LEFT OVERRIDE), a
+  character that looks like a space but is not U+0020 (such as U+00A0 NO-BREAK SPACE), or a
+  private or unassigned one. A file with such a line is an error
+  ([`E221`](errors/E221.md)), never read with the line left out.
+- A value written twice counts once.
+- A missing file is `E221`; an empty file is an empty list.
+
+`portun check` reports `E220` and `E221` where a line reads or adds to the list, and so do
+`portun run` (before anything runs), `portun test` and the language server. A list that no
+line uses is not read for errors.
+
+## Always
+
+`human.approve(value, reason=..., remember="payees")` lets the person answer **always**:
+the value is approved for this run, as with yes, and added to the end of the list's file, so
+that the next run finds it in the list and does not ask. `remember` is a string literal
+naming a list of `[allowlists]`, like `allowlist.named`.
+
+At the terminal, a request that offers always shows a third answer:
+
+```text
+  a = allow, and add the value to payees for the runs after this one
+allow? [y/N/a]
+```
+
+`a` or `always` answers always; `y` or `yes` answers yes; anything else is no. Without
+`remember`, the prompt stays `allow? [y/N]` and `a` is a no. An approval command learns that
+always is offered from the request's `always` and `remember` fields:
+
+```json
+{"version": 1, "id": "84915a5901092e1c856be054898466bb", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}]}], "always": true, "remember": "payees"}
+```
+
+and answers `{"id": "84915a5901092e1c856be054898466bb", "answer": "always"}`.
+
+Before the file changes, the audit entry is written, with the list it names:
+
+```json
+{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "'GB33BUKB20201555555555'"}, "reason": "Pay this new account?", "answer": {"answer": "always", "by": "command python", "id": "84915a5901092e1c856be054898466bb", "seconds": 0.093}, "remembered_into": "payees", ...}
+```
+
+The new file is written next to the old one, with its mode, and renamed over it, so a reader
+sees the old list or the new one and never half of each. A value already on the list is not
+added twice.
+
+Always is a **no**, with the reason shown under `R314` and written to the audit log, when
+the value could not be read back from the file as itself:
+
+- it is not a string, or it is empty;
+- it has a line break, a control character or one of the hidden characters above;
+- it starts or ends with a space, or starts with `#`;
+- it would make the file larger than 1 MiB;
+- the file is no longer a valid list, was removed, or cannot be written. When writing fails
+  after the entry above, a second entry with the decision `failed` says so.
+
+```text
+error[R314]: approval denied
+  --> main.portun:18:19
+   |
+18 |         account = human.approve(invoice.iban, reason="Pay this new account?", remember="payees")
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no valid answer came for this request
+   |
+   = help: denied because the value has a line break, so it cannot be added to payees
+```
+
+Two runs that add to the same list at the same moment may each write their own new file, and
+the second rename then drops the value of the first. Nothing is approved that was not
+answered: the lost value is asked about again on the next run.
+
+## Writing a program with named lists
+
+For whoever writes the program, a person or a model:
+
+- Put the values that a person has checked once (accounts, recipients, hosts) in a named list
+  and match each untrusted value against it, instead of writing the values in the program or
+  asking about every one.
+- Match the whole value: `allowlist.match(invoice.iban, allowlist.named("payees"))`, not a
+  part of it and not a value put together from several (`S016`).
+- Ask a person only when the match finds nothing, and pass `remember` where a yes is likely
+  to hold for the next run. Leave it out for one-off decisions.
+- Pass the name of a list as a string literal; data never chooses the list.
+- A named list is private: use it for destinations and choices, never as text sent to a
+  `public` sink.
+
 ## Security
 
 The approval command is trusted like the person it stands for: it decides what runs. It is
@@ -196,3 +348,9 @@ part of the configuration, so whoever can change `portun.toml` or the command's 
 who approves; keep both writable only by you. A request carries text that an attacker may
 have written, and a person can be fooled by it, wherever they read it
 ([threat model](threat-model.md#approvals)).
+
+The files of named lists are trusted in the same way: whoever can write one chooses where a
+program may send, pay or write without asking. Keep them writable only by the people who may
+approve, and review a change to one like a change to the program. An answer of always is a
+standing yes: before giving it, check the value as carefully as one that will be used every
+month.

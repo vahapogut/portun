@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from portun.allowlists import in_memory
 from portun.driver import check_source
 from portun.source import Source
 
@@ -24,6 +25,8 @@ ACCEPT = sorted((HERE / "accept").glob("*.portun"))
 EXPECT = re.compile(r"#\s*expect:\s*([A-Z0-9, ]+)$")
 PURE = ("portun_test_labels",)
 """The pure module some programs import (tests/bridge/pylib)."""
+ALLOWLISTS = in_memory({"contacts": ["alice@example.com", "bob@example.com"]})
+"""The named lists of ``[allowlists]`` that some programs read (ADR-0090)."""
 
 
 def expected(source: Source) -> Counter[tuple[str, int]]:
@@ -48,12 +51,12 @@ def test_rejected(path: Path):
     source = Source.from_file(path)
     want = expected(source)
     assert want, "a reject case needs at least one `# expect:` marker"
-    result = check_source(source, pure_modules=PURE)
+    result = check_source(source, pure_modules=PURE, allowlists=ALLOWLISTS)
     got = Counter((d.code, d.span.line) for d in result.diagnostics)
     assert got == want, "\n".join(d.message for d in result.diagnostics)
 
 
 @pytest.mark.parametrize("path", ACCEPT, ids=lambda p: p.stem)
 def test_accepted(path: Path):
-    result = check_source(Source.from_file(path), pure_modules=PURE)
+    result = check_source(Source.from_file(path), pure_modules=PURE, allowlists=ALLOWLISTS)
     assert [(d.code, d.span.line, d.message) for d in result.diagnostics] == []
