@@ -8,8 +8,9 @@ what the terminal shows."""
 from __future__ import annotations
 
 from portun.config import PlanLimits
+from portun.plan.constants import GuardedValue, Origin
 from portun.plan.request import Request
-from portun.plan.summary import render_plan, summarize
+from portun.plan.summary import Summary, render_plan, summarize
 from portun.testing import check_plan
 
 REQUEST = "Email the summary to bob@example.com and pay 100 EUR to ACME."
@@ -66,19 +67,22 @@ def test_every_guarded_value_is_listed_with_where_it_comes_from():
         "  pay (dangerous: a person is asked before each call): lines 6, 11\n"
         "Values the person named (rule 5):\n"
         "  line 5: send_email(to=to)\n"
-        '    "bob@example.com" (line 2): word for word in the request\n'
+        '    "bob@example.com" (line 2): word for word in the request: '
+        '"Email the summary to «bob@example.com» and pay 100 EUR to ACME."\n'
         '    vars.get("team") (line 4): [vars] team\n'
         '  line 6: pay(to=vars.get("payee"))\n'
         '    vars.get("payee") (line 6): [vars] payee\n'
         "  line 6: pay(amount=100)\n"
-        "    100 (line 6): word for word in the request\n"
+        "    100 (line 6): word for word in the request: "
+        '"Email the summary to bob@example.com and pay «100» EUR to ACME."\n'
         "  line 9: send_email(to=p)\n"
         '    allowlist.match("bob@example.com", allowlist.named("contacts")) (line 7): '
         "chosen by allowlist.match among values the person named\n"
         "  line 11: pay(to=ok)\n"
         '    human.approve("ACME", reason="Pay ACME?") (line 10): approved by a person\n'
         "  line 11: pay(amount=100)\n"
-        "    100 (line 11): word for word in the request\n"
+        "    100 (line 11): word for word in the request: "
+        '"Email the summary to bob@example.com and pay «100» EUR to ACME."\n'
         "human.approve calls in the plan: 1\n"
         "human.confirm calls in the plan: 0\n"
         "Limits: 3 sink calls, 4 model calls, 500 steps ([plan] in portun.toml)\n"
@@ -121,6 +125,9 @@ def test_the_summary_as_json_for_the_approval_command():
                         "text": '"bob@example.com"',
                         "line": 2,
                         "why": "word for word in the request",
+                        "excerpts": [
+                            "Email the summary to «bob@example.com» and pay 100 EUR to ACME."
+                        ],
                     }
                 ],
             }
@@ -155,3 +162,59 @@ def test_line_numbers_are_aligned():
     )
     assert '   1 | use "tools.portun"\n' in rendered
     assert '  13 | print("11")\n' in rendered
+
+
+# ------------------------------------------------- the sentence of every value of the request
+#
+# Rule 5 looks at whether a value is in the request, not at what the request says: "never write
+# to eve@evil.example" names that address too (ADR-0097). The person sees the sentence.
+
+
+def rendered_for(request: str, plan: str) -> str:
+    result = check_plan(plan, request, variables=VARIABLES, allowlists=LISTS)
+    assert result.errors == []
+    summary = summarize(result, PlanLimits())
+    return render_plan(result.source.text, "plan.portun", Request.from_argument(request), summary)
+
+
+def test_a_value_the_request_forbids_is_shown_in_its_sentence():
+    request = "Email the summary to bob@example.com. Never write to eve@evil.example."
+    rendered = rendered_for(request, 'send_email("eve@evil.example", "Summary", "text")\n')
+    assert (
+        "Values the person named (rule 5):\n"
+        '  line 2: send_email(to="eve@evil.example")\n'
+        '    "eve@evil.example" (line 2): word for word in the request: '
+        '"...Never write to «eve@evil.example»."\n'
+    ) in rendered
+
+
+def test_every_place_of_a_value_in_the_request_is_listed():
+    request = "Send the summary to bob@example.com, never cc bob@example.com."
+    rendered = rendered_for(request, 'send_email("bob@example.com", "Summary", "text")\n')
+    assert (
+        '    "bob@example.com" (line 2): word for word in the request:\n'
+        '      "Send the summary to «bob@example.com», never cc bob@example.com."\n'
+        '      "Send the summary to bob@example.com, never cc «bob@example.com»."\n'
+    ) in rendered
+
+
+def test_an_excerpt_is_shown_escaped():
+    rendered = rendered_for("Pay\t100 EUR to ACME.", 'pay("ACME", 100)\n')
+    assert '    100 (line 2): word for word in the request: "Pay\\t«100» EUR to ACME."\n' in (
+        rendered
+    )
+    origin = Origin(2, 5, '"a"', "word for word in the request", True, excerpts=("«a\u202eb»",))
+    value = GuardedValue(2, 5, 0, "send_email", "to", '"a"', (origin,))
+    summary = Summary((), (value,), 0, 0, PlanLimits())
+    shown = render_plan('use "tools.portun"\n', "plan.portun", Request.from_argument("a"), summary)
+    assert "\u202e" not in shown
+    assert '    "a" (line 2): word for word in the request: "«a\\u202eb»"\n' in shown
+
+
+def test_values_from_elsewhere_have_no_excerpt():
+    _, summary = summary_of('pay(vars.get("payee"), 100)\n')
+    origins = [o for v in summary.to_json()["values"] for o in v["origins"]]
+    assert [(o["text"], o["excerpts"]) for o in origins] == [
+        ('vars.get("payee")', []),
+        ("100", ["Email the summary to bob@example.com and pay «100» EUR to ACME."]),
+    ]

@@ -96,7 +96,8 @@ def test_print_only_shows_the_plan_and_runs_nothing(tmp_path, capsys, mailbox):
         "  send_email (external): line 2\n"
         "Values the person named (rule 5):\n"
         '  line 2: send_email(to="bob@example.com")\n'
-        '    "bob@example.com" (line 2): word for word in the request\n'
+        '    "bob@example.com" (line 2): word for word in the request: '
+        '"Email the summary to «bob@example.com»."\n'
         "human.approve calls in the plan: 0\n"
         "human.confirm calls in the plan: 0\n"
         "Limits: 10 sink calls, 25 model calls, 10000 steps ([plan] in portun.toml)\n"
@@ -206,13 +207,15 @@ def test_the_approval_command_gets_a_plan_request(tmp_path, capsys, monkeypatch,
     request = json.loads(lines[0])["request"]
     program = 'use "tools.portun"\n' + GOOD
     sha = hashlib.sha256(program.encode()).hexdigest()
-    assert request["version"] == 3
+    assert request["version"] == 4
     assert request["kind"] == "plan"
     assert request["program"] == {"path": "plan.portun", "sha256": sha}
     assert request["plan"]["text"] == program
     assert request["plan"]["sha256"] == sha
     assert request["plan"]["request"] == {"text": REQUEST, "origin": "the command line"}
     assert request["plan"]["summary"]["sinks"][0]["function"] == "send_email"
+    [value] = request["plan"]["summary"]["values"]
+    assert value["origins"][0]["excerpts"] == ["Email the summary to «bob@example.com»."]
     assert request["prompt"] == "Run this plan?"
     assert mailbox.outbox[0]["to"] == "bob@example.com"
 

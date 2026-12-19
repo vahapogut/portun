@@ -221,10 +221,12 @@ def test_review_escapes_what_a_warning_says():
     assert "    in ASCII: \\u202e'x'" in lines
 
 
-def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch, capsys):
-    """A request of version 2 cannot be a plan, and one of version 1 has no warnings: neither
-    is shown as if this reviewer knew how to read it (ADR-0096)."""
-    old = {key: value for key, value in REQUEST.items() if key != "version"} | {"version": 2}
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch, capsys, version):
+    """A request of version 1 has no warnings, one of version 2 cannot be a plan, and the plan
+    of one of version 3 has no sentences of the request (ADR-0097): none is shown as if this
+    reviewer knew how to read it."""
+    old = {key: value for key, value in REQUEST.items() if key != "version"} | {"version": version}
     requests = tmp_path / "queue" / "requests"
     requests.mkdir(parents=True)
     (requests / f"{old['id']}.json").write_text(json.dumps(old), encoding="utf-8")
@@ -240,7 +242,9 @@ def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch
     assert review.main(["review.py", str(tmp_path / "queue")]) == 0
     answer = tmp_path / "queue" / "answers" / f"{old['id']}.json"
     assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
-    assert "a request of version 2, and this reviewer reads version 3" in capsys.readouterr().out
+    assert f"a request of version {version}, and this reviewer reads version 4" in (
+        capsys.readouterr().out
+    )
 
 
 def test_review_offers_always_only_where_the_request_does():
@@ -302,9 +306,31 @@ def plan_json() -> dict[str, Any]:
                 "parameter": "to",
                 "argument": '"bob@example.com"',
                 "origins": [
-                    {"text": '"bob@example.com"', "line": 2, "why": "word for word in the request"}
+                    {
+                        "text": '"bob@example.com"',
+                        "line": 2,
+                        "why": "word for word in the request",
+                        "excerpts": [
+                            "Email «bob@example.com»\u202e now.",
+                            "...cc «bob@example.com».",
+                        ],
+                    }
                 ],
-            }
+            },
+            {
+                "line": 2,
+                "function": "send_email",
+                "parameter": "subject",
+                "argument": '"Hi"',
+                "origins": [
+                    {
+                        "text": '"Hi"',
+                        "line": 2,
+                        "why": "word for word in the request",
+                        "excerpts": ["Say «Hi»."],
+                    }
+                ],
+            },
         ],
         "human_approve": 1,
         "human_confirm": 0,
@@ -334,7 +360,11 @@ def test_review_shows_a_plan_with_its_summary():
         "    send_email (external): line 2",
         "  values the person named (rule 5):",
         '    line 2: send_email(to="bob@example.com")',
-        '      "bob@example.com" (line 2): word for word in the request',
+        '      "bob@example.com" (line 2): word for word in the request:',
+        '        "Email «bob@example.com»\\u202e now."',
+        '        "...cc «bob@example.com»."',
+        '    line 2: send_email(subject="Hi")',
+        '      "Hi" (line 2): word for word in the request: "Say «Hi»."',
         "  human.approve calls in the plan: 1",
         "  human.confirm calls in the plan: 0",
         "  limits: 10 sink calls, 25 model calls, 10000 steps",

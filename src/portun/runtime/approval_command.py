@@ -37,9 +37,11 @@ from typing import IO, Any, Final
 
 from portun.runtime.approval import ANSWERS, ApprovalRequest, Decision, look_alike_warnings
 
-PROTOCOL_VERSION: Final = 3
+PROTOCOL_VERSION: Final = 4
 """Version 2 added the ``warnings`` of every shown value (ADR-0091); version 3 the kind
-``plan`` and the ``plan`` of a request, ``null`` for every other kind (ADR-0096)."""
+``plan`` and the ``plan`` of a request, ``null`` for every other kind (ADR-0096); version 4
+the ``excerpts`` of every origin in the summary of a plan: the sentences of the request that
+a value comes from (ADR-0097)."""
 MAX_ANSWER: Final = 64 * 1024
 """The most a command may write to stdout, in bytes."""
 _CHUNK: Final = 8192

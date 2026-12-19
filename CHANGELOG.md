@@ -31,7 +31,9 @@ All notable changes to Portun are listed here. The format follows
   asked about it.
 - The person sees the plan with line numbers and a summary (the sinks it can call, every
   value of rule 5 and where it comes from, the number of `human.approve` and `human.confirm`
-  calls, the limits) and answers `Run this plan? [y/N]`. With `--approvals command` the
+  calls, the limits) and answers `Run this plan? [y/N]`. Rule 5 checks that a value is in the
+  request, not what the request says about it ("never write to X" names X too), so every
+  value of the request is shown with each sentence it is in, the value marked (ADR-0097). With `--approvals command` the
   approval command gets a request of kind `plan`; `--print-only` shows the plan and runs
   nothing. No option skips the check or the approval.
 - The audit log gets the request, the planner's provider and model, the tools file and the
@@ -41,10 +43,11 @@ All notable changes to Portun are listed here. The format follows
 
 ### Changed
 
-- The request to the approval command is version 3: it has a `plan` field, the text of the
-  plan, its SHA-256, the request and the summary for a request of kind `plan`, and `null`
-  otherwise. A plan is never offered always. `examples/approvals/approver/review.py` shows
-  plans, checks their SHA-256 and answers no to a request of another version.
+- The request to the approval command is version 4: it has a `plan` field, the text of the
+  plan, its SHA-256, the request and the summary (with the sentences of the request every
+  value comes from, `excerpts`) for a request of kind `plan`, and `null` otherwise. A plan is
+  never offered always. `examples/approvals/approver/review.py` shows plans and their
+  sentences, checks their SHA-256 and answers no to a request of another version.
 
 ## [0.6.0] - 2026-12-19
 

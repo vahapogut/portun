@@ -71,7 +71,7 @@ class PlanText:
     display: str
 
     def json(self) -> dict[str, Any]:
-        """The plan in the request to the approval command (version 3, ADR-0096)."""
+        """The plan in the request to the approval command (version 4, ADR-0096, ADR-0097)."""
         return {
             "text": self.text,
             "sha256": self.sha256,

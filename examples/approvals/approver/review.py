@@ -16,9 +16,12 @@ come from the developer.
 A request of kind ``plan`` asks whether a plan that a model wrote with ``portun plan`` may run:
 it is shown whole, with line numbers, after the request it was written for and before its
 summary. The plan is answered no without being shown if its text does not match its SHA-256.
+Rule 5 only checks that a value is in the request, not what the request says about it ("never
+write to eve@evil.example" names that address too), so every value of the request is shown
+with the sentences it is in, the value marked: read them.
 
-It reads version 3 of the request, the first that can be a plan. A request of another version
-is answered no without being shown.
+It reads version 4 of the request, the first whose plan has those sentences. A request of
+another version is answered no without being shown.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-VERSION = 3
+VERSION = 4
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 HEADLINES = {
     "approve": "approval needed",
@@ -107,7 +110,15 @@ def describe_plan(plan: dict[str, Any]) -> list[str]:
         lines.append(f"    line {int(value['line'])}: {call}{printable(value['argument'])})")
         for origin in value["origins"]:
             where = f"{printable(origin['text'])} (line {int(origin['line'])})"
-            lines.append(f"      {where}: {printable(origin['why'])}")
+            head = f"      {where}: {printable(origin['why'])}"
+            excerpts = [f'"{printable(excerpt)}"' for excerpt in origin["excerpts"]]
+            if len(excerpts) == 1:
+                lines.append(f"{head}: {excerpts[0]}")
+            elif excerpts:
+                lines.append(f"{head}:")
+                lines += [f"        {excerpt}" for excerpt in excerpts]
+            else:
+                lines.append(head)
     lines.append(f"  human.approve calls in the plan: {int(summary['human_approve'])}")
     lines.append(f"  human.confirm calls in the plan: {int(summary['human_confirm'])}")
     limits = summary["limits"]
@@ -184,8 +195,8 @@ def main(argv: list[str]) -> int:
                     version = printable(request.get("version"))
                     print(
                         f"\nanswered no: a request of version {version}, and this reviewer"
-                        f" reads version {VERSION} (an older request has no warnings and is"
-                        " never a plan)"
+                        f" reads version {VERSION} (an older request may lack what a person"
+                        " needs to see)"
                     )
                     write_answer(queue, request_id, "no")
                     answered.add(request_id)

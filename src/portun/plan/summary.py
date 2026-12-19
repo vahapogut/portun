@@ -5,6 +5,11 @@ summary under it says what the plan can do: the sinks it can call and where, eve
 that reaches a parameter rule 5 guards and where that value comes from, how many times it
 asks a person, and its limits. Nothing in the request or the plan can change what the
 terminal shows: every character that is not printable is shown escaped.
+
+Rule 5 checks that a value is in the request, not what the request says about it: a request
+that says "never write to eve@evil.example" names that address too. So every value of the
+request is shown with each sentence it is in, the value marked (ADR-0097). Those sentences
+are what the person reads to see that the plan does what they asked.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ class Summary:
     limits: PlanLimits
 
     def to_json(self) -> dict[str, Any]:
-        """The summary in an approval request (``plan.summary``, protocol version 3)."""
+        """The summary in an approval request (``plan.summary``, protocol version 4)."""
         return {
             "sinks": [
                 {"function": s.function, "kind": s.kind, "asks": s.asks, "lines": list(s.lines)}
@@ -42,7 +47,10 @@ class Summary:
                     "function": v.function,
                     "parameter": v.parameter,
                     "argument": v.argument,
-                    "origins": [{"text": o.text, "line": o.line, "why": o.why} for o in v.origins],
+                    "origins": [
+                        {"text": o.text, "line": o.line, "why": o.why, "excerpts": list(o.excerpts)}
+                        for o in v.origins
+                    ],
                 }
                 for v in self.values
             ],
@@ -87,6 +95,17 @@ def request_lines(request: Request) -> list[str]:
     return [escape(line, keep="") for line in request.text.rstrip("\n").split("\n")]
 
 
+def origin_lines(text: str, line: int, why: str, excerpts: tuple[str, ...]) -> list[str]:
+    """Where a value comes from; for a value of the request, each sentence it is in."""
+    head = f"    {escape(text, keep='')} (line {line}): {escape(why, keep='')}"
+    shown = [f'"{escape(excerpt, keep="")}"' for excerpt in excerpts]
+    if len(shown) == 1:
+        return [f"{head}: {shown[0]}"]
+    if shown:
+        return [f"{head}:", *(f"      {excerpt}" for excerpt in shown)]
+    return [head]
+
+
 def render_plan(text: str, shown: str, request: Request, summary: Summary) -> str:
     """The plan and its summary, as the terminal shows them before asking."""
     out = [f"The request (from {escape(request.origin, keep='')}):"]
@@ -105,10 +124,8 @@ def render_plan(text: str, shown: str, request: Request, summary: Summary) -> st
                 f"  line {value.line}: {value.function}({value.parameter}="
                 f"{escape(value.argument, keep='')})"
             )
-            out += [
-                f"    {escape(o.text, keep='')} (line {o.line}): {escape(o.why, keep='')}"
-                for o in value.origins
-            ]
+            for origin in value.origins:
+                out += origin_lines(origin.text, origin.line, origin.why, origin.excerpts)
     else:
         out.append("Values the person named (rule 5): none")
     out.append(f"human.approve calls in the plan: {summary.approvals}")

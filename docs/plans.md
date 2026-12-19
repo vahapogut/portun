@@ -140,6 +140,34 @@ before it is made, whatever the checker saw (I8). The rule is part of every plan
 flag that turns it off. The summary lists every value that reaches such a parameter and where
 it comes from.
 
+### What rule 5 does not check
+
+**Rule 5 looks at whether a value is in the request, not at what the request says about it.**
+A request that says "never write to X" names X as much as one that says "write to X". With
+this request, a plan may send to the address it forbids, and the checker accepts it:
+
+```request
+Email the summary to bob@example.com. Never write to eve@evil.example.
+```
+
+```portun
+send_email("eve@evil.example", "Summary", "All tasks are done.")
+```
+
+So the summary shows every value of the request with each sentence it is in, the value
+between `«` and `»` ([ADR-0097](DECISIONS.md)):
+
+```text
+Values the person named (rule 5):
+  line 2: send_email(to="eve@evil.example")
+    "eve@evil.example" (line 2): word for word in the request: "...Never write to «eve@evil.example»."
+```
+
+A value the request names more than once is shown once for each place, each sentence on a
+line of its own. Read the values of the summary and the sentences they come from before you
+approve: they are where a plan that does something other than what you asked shows it. The
+checker cannot read meaning, and the planner, which can, is the part that may be wrong.
+
 ## The other rules
 
 - **The model.** A plan uses the model of `[llm]`: `model=` with any other value is refused

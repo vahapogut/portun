@@ -59,7 +59,7 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "id": "a8d36ee24f2d847be79113967e3f24c8",
   "kind": "approve",
   "function": "human.approve",
@@ -93,7 +93,7 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 | Field | Meaning |
 |---|---|
-| `version` | `3`, the version of this format |
+| `version` | `4`, the version of this format |
 | `id` | 128 random bits as 32 hex digits, new for every request |
 | `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`), `sink`, or `plan` (a plan that `portun plan` asks to run) |
 | `function` | `human.approve`, `human.confirm`, the name of the sink, or `portun plan` |
@@ -155,7 +155,12 @@ puts it in front of a person, as `approver/review.py` does:
         "parameter": "to",
         "argument": "\"bob@example.com\"",
         "origins": [
-          {"text": "\"bob@example.com\"", "line": 2, "why": "word for word in the request"}
+          {
+            "text": "\"bob@example.com\"",
+            "line": 2,
+            "why": "word for word in the request",
+            "excerpts": ["Email the summary to \u00abbob@example.com\u00bb."]
+          }
         ]
       }
     ],
@@ -172,14 +177,21 @@ puts it in front of a person, as `approver/review.py` does:
 | `sha256` | the SHA-256 of `text`, the same as `program.sha256` |
 | `request` | the request the plan was written for, and where it came from |
 | `summary` | what the plan can do: the sinks it calls and on which lines (`asks` when a person is asked before each call), every value that reaches a parameter rule 5 guards and where it comes from, how many times it calls `human.approve` and `human.confirm`, and the limits of `[plan]` |
+| `excerpts` | in each origin of a value: for a value written in the request, the sentence of every place it is in, with the value between `«` and `»` and `...` for the parts of the request left out; empty for a value from anywhere else ([ADR-0097](DECISIONS.md)) |
+
+Rule 5 checks that a value is in the request, not what the request says about it: a request
+that says "never write to eve@evil.example" names that address too, and a plan may send to
+it. The excerpts are how a person sees that, so show every one of them, escaped like any other
+text of the request.
 
 Show the whole text before asking, and answer no if its SHA-256 is not the one the request
 names, as `approver/review.py` does. A plan is never offered **always**: it is approved for
 one run, and every `human.approve` and sink approval it asks for while it runs comes to the
 command as a request of its own.
 
-Version 3 added the kind `plan` and the `plan` field; version 2 added `warnings`; version 1
-had none and was never in a release. A command should answer no to a request of a version
+Version 4 added the `excerpts` of the origins in the summary of a plan; version 3 added the
+kind `plan` and the `plan` field and was never in a release; version 2 added `warnings`;
+version 1 had none and was never in a release. A command should answer no to a request of a version
 it does not know, as `review.py` does: such a request may lack what the person needs to see.
 
 ### The answer
@@ -372,7 +384,7 @@ allow? [y/N/a]
 always is offered from the request's `always` and `remember` fields:
 
 ```json
-{"version": 3, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
+{"version": 4, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
 ```
 
 and answers `{"id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "answer": "always"}`.

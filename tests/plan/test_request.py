@@ -181,3 +181,75 @@ def test_a_request_is_never_made_from_anything_but_text():
         Request.from_argument(["send", "mail"])  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         Request("made up", "the command line")  # only from_argument and from_file make one
+
+
+# ------------------------------------------------------- where a value is in the request (ADR-0097)
+#
+# Rule 5 looks at whether a value is in the request, not at what the request says about it: a
+# request that says "never write to eve@evil.example" names that address too. So the summary
+# shows every place a value of the request comes from, in its sentence, with the value marked.
+
+
+def test_an_excerpt_is_the_sentence_of_the_value_with_the_value_marked():
+    request = Request.from_argument(
+        "Email the report to bob@example.com. Never write to eve@evil.example."
+    )
+    assert request.excerpts("eve@evil.example") == ("...Never write to «eve@evil.example».",)
+    assert request.excerpts("bob@example.com") == ("Email the report to «bob@example.com». ...",)
+
+
+def test_a_request_of_one_sentence_is_shown_whole():
+    request = Request.from_argument("Pay 250 EUR to ACME.")
+    assert request.excerpts(250) == ("Pay «250» EUR to ACME.",)
+    assert request.excerpts("ACME") == ("Pay 250 EUR to «ACME».",)
+
+
+def test_every_place_of_a_value_is_shown():
+    request = Request.from_argument("Send it to bob@example.com, and copy bob@example.com.")
+    assert request.excerpts("bob@example.com") == (
+        "Send it to «bob@example.com», and copy bob@example.com.",
+        "Send it to bob@example.com, and copy «bob@example.com».",
+    )
+
+
+def test_only_the_places_that_match_are_shown():
+    request = Request.from_argument("Pay 1000 EUR to bob@example.com.evil.org, not 100.")
+    assert request.excerpts(100) == ("Pay 1000 EUR to bob@example.com.evil.org, not «100».",)
+    assert request.excerpts("bob@example.com") == ()
+    assert request.excerpts("Bob") == ()
+
+
+def test_a_number_is_marked_as_the_request_writes_it():
+    request = Request.from_argument("Pay 250.00 EUR to ACME.")
+    assert request.excerpts(250) == ("Pay «250.00» EUR to ACME.",)
+
+
+def test_a_line_ends_a_sentence():
+    request = Request.from_argument("Pay ACME 250 EUR\nNever pay EVIL 250 EUR")
+    assert request.excerpts(250) == ("Pay ACME «250» EUR...", "...Never pay EVIL «250» EUR")
+
+
+def test_a_long_sentence_is_cut_at_words_around_the_value():
+    words = " ".join(f"word{n}" for n in range(30))
+    request = Request.from_argument(f"{words} bob@example.com {words}.")
+    [excerpt] = request.excerpts("bob@example.com")
+    assert excerpt.startswith("...word")
+    assert excerpt.endswith("...")
+    inner = excerpt.removeprefix("...").removesuffix("...")
+    assert len(inner) <= 80 + len("«»")
+    assert "«bob@example.com»" in inner
+    shown = inner.replace("«bob@example.com»", " ").split()
+    assert all(w in words.split() for w in shown)  # no word is cut in two
+
+
+def test_a_value_longer_than_the_window_is_shown_alone():
+    value = "x" * 90
+    request = Request.from_argument(f"Write {value} into the file notes.txt.")
+    assert request.excerpts(value) == (f"...«{value}»...",)
+
+
+def test_values_that_never_come_from_the_request_have_no_excerpt():
+    request = Request.from_argument("Set urgent to True and None.")
+    assert request.excerpts(True) == ()
+    assert request.excerpts(None) == ()
+    assert request.excerpts("") == ()

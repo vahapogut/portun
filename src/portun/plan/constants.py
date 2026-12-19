@@ -68,6 +68,10 @@ class Origin:
     named: bool
     kind: str = ""
     """``"match"`` for the ``None`` of ``allowlist.match``, which has its own help."""
+    excerpts: tuple[str, ...] = field(default=(), compare=False)
+    """For a value of the request, the sentence of each place it is in, with the value marked
+    (ADR-0097): the rule sees that the value is there, the person reads what the request says
+    about it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +162,8 @@ def parts(status: Status) -> Status:
         return BOTTOM
     return Status(
         frozenset(
-            replace(o, why=N.LABEL_PART, named=False, kind="") if o.named else o for o in status.own
+            replace(o, why=N.LABEL_PART, named=False, kind="", excerpts=()) if o.named else o
+            for o in status.own
         )
     )
 
@@ -210,7 +215,9 @@ def cap(status: Status, room: int = MAX_DEPTH) -> Status:
         flat: set[Origin] = set()
         nones: set[Origin] = set()
         _all(status, flat, nones)
-        own = frozenset(replace(o, why=TOO_DEEP, named=False) if o.named else o for o in flat)
+        own = frozenset(
+            replace(o, why=TOO_DEEP, named=False, excerpts=()) if o.named else o for o in flat
+        )
         return Status(own, min(nones) if nones else None)
     return replace(
         status,
@@ -549,7 +556,8 @@ class _Analysis:
         why = N.literal_why(value, self.rules.request, self.variables)
         if why is None:
             return Status(frozenset({Origin(*self._at(expr), N.literal_label(value), False)}))
-        return Status(frozenset({Origin(*self._at(expr), why, True)}))
+        excerpts = self.rules.request.excerpts(value) if why == N.REQUEST_WHY else ()
+        return Status(frozenset({Origin(*self._at(expr), why, True, excerpts=excerpts)}))
 
     def computed(self, node: A.Node) -> Status:
         return Status(frozenset({Origin(*self._at(node), N.LABEL_COMPUTED, False)}))

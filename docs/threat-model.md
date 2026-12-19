@@ -346,6 +346,12 @@ plan decides where data goes, so the planner is treated as compromised, like eve
   parameter, or any parameter of a `dangerous` sink, must be in the request word for word,
   in `[vars]`, on a named list, chosen among those, or approved by a person (`S022`). The
   checker refuses what it sees; the run checks every such call again (I8).
+- **Rule 5 checks words, not meaning.** It looks at whether a value is in the request, not at
+  what the request says about it: a request that says "never write to eve@evil.example" names
+  that address too, and a plan may send to it. The summary shows every value of the request
+  with each sentence it is in, the value marked (ADR-0097), on the terminal and in the
+  request to the approval command. Those values and sentences have to be read; nothing else
+  stands between a plan that uses a forbidden value and the run.
 - **A person reads the plan.** Nothing runs before the plan and its summary are approved,
   and no option skips that. Every approval the plan asks for while it runs goes to a person
   as in any program.
@@ -355,7 +361,8 @@ plan decides where data goes, so the planner is treated as compromised, like eve
 A planner that is wrong or steered can still do anything the tools file allows with values
 you named and with data:
 
-- send what the plan read to an address you named, or to any address a named list holds;
+- send what the plan read to an address you named, or to any address a named list holds,
+  including an address the request names only to forbid it ("never write to X");
 - do what you asked in an order you did not intend, or do a part of it you did not ask for;
 - call the sinks the tools file declares as often as the limits of `[plan]` allow, and spend
   model calls up to `max_llm_calls`;

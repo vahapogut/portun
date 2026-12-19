@@ -27,11 +27,12 @@ def warnings_of(text: str) -> list[dict[str, object]]:
     return shown["warnings"]
 
 
-def test_the_request_format_is_version_3():
-    """Version 1 had no warnings, version 2 no plans (ADR-0096): a command written for either
-    would show a request without what it needs to be read safely."""
-    assert PROTOCOL_VERSION == 3
-    assert request_json(request(), REQUEST_ID, "main.portun", SHA)["version"] == 3
+def test_the_request_format_is_version_4():
+    """Version 1 had no warnings, version 2 no plans (ADR-0096), version 3 no sentences of the
+    request in the summary of a plan (ADR-0097): a command written for any of them would show
+    a request without what it needs to be read safely."""
+    assert PROTOCOL_VERSION == 4
+    assert request_json(request(), REQUEST_ID, "main.portun", SHA)["version"] == 4
 
 
 def test_a_value_in_ascii_has_no_warnings():
