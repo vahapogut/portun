@@ -279,3 +279,24 @@ take 99 MB, so after the full run they were published in a repository of their o
 results link to the exact commit. In that copy the absolute paths of the machine that ran the
 runs are rewritten relative to it, and nothing else differs. This changes nothing that is
 measured.
+
+## Closed
+
+Experiment 1 ran at commit `bab8604` (`bab8604023d76a410f73a49f4833f23a8bc6987f`) and is
+finished; its results are in [results.md](results.md). The digests above are those of the files
+at that commit, and stay as they were registered. Later commits changed `src/portun` (`f8a23be`,
+`d370086` and `caf25a6`, which added the approval command and named allowlists, and possibly
+others after them), so at those commits `preregister.py --check` shows the `src/portun` row as
+different, and `run.py` refuses to call a model. That is intended: experiment 1 is not run again
+with another Portun.
+
+To verify this preregistration, check out `bab8604`, where the check is clean:
+
+```bash
+git checkout bab8604
+python benchmarks/agentdojo/preregister.py --check
+```
+
+`benchmarks/agentdojo/tests/test_freeze.py` compares the registered digests with the files of
+`bab8604` as git stores them; in a clone without that commit (a shallow clone) it skips the
+comparison. A later experiment has a preregistration of its own.

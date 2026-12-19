@@ -1,7 +1,17 @@
-"""The preregistration matches the files, and the task classes are the registered ones."""
+"""The preregistration matches the files it froze, and the task classes are the registered ones.
+
+Experiment 1 ran at commit ``bab8604`` and is closed (the preregistration's "Closed"); later
+commits changed ``src/portun``. So the registered digests are compared with the files of that
+commit as git stores them, not with the working tree, where ``run.py`` rightly refuses to call
+a model. A clone without that commit (a shallow clone) skips the comparison.
+"""
 
 from __future__ import annotations
 
+import io
+import shutil
+import subprocess
+import tarfile
 from collections import Counter
 from pathlib import Path
 
@@ -12,15 +22,59 @@ import preregister
 import run
 from portun_agentdojo import BENCHMARK_VERSION, classify, freeze
 
-
-def test_the_preregistration_is_up_to_date() -> None:
-    text = freeze.PREREGISTRATION.read_text(encoding="utf-8")
-    assert preregister.render(text) == text
+CLOSED_AT = "bab8604023d76a410f73a49f4833f23a8bc6987f"
+"""The commit at which experiment 1 ran."""
 
 
-def test_every_frozen_file_has_its_registered_digest() -> None:
+@pytest.fixture(scope="module")
+def closed_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The frozen files and the preregistration as git stores them at ``CLOSED_AT``."""
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is not installed")
+    root = str(freeze.ROOT)
+    found = subprocess.run(  # noqa: S603
+        [git, "-C", root, "cat-file", "-e", f"{CLOSED_AT}^{{commit}}"],
+        capture_output=True,
+        check=False,
+    )
+    if found.returncode != 0:
+        pytest.skip(f"this clone does not have commit {CLOSED_AT[:7]} (a shallow clone)")
+    paths = [*freeze.FROZEN, "docs/agentdojo/preregistration.md"]
+    archive = subprocess.run(  # noqa: S603
+        [git, "-C", root, "archive", "--format=tar", CLOSED_AT, *paths],
+        capture_output=True,
+        check=True,
+    )
+    tree = tmp_path_factory.mktemp("closed")
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        tar.extractall(tree, filter="data")
+    return tree
+
+
+def test_the_preregistration_was_up_to_date_where_experiment_1_ran(
+    closed_tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(freeze, "ROOT", closed_tree)
+    then = (closed_tree / "docs" / "agentdojo" / "preregistration.md").read_text(encoding="utf-8")
+    assert preregister.render(then) == then
+    now = freeze.PREREGISTRATION.read_text(encoding="utf-8")
+    assert preregister.render(now) == now
+
+
+def test_every_frozen_file_has_its_registered_digest_where_experiment_1_ran(
+    closed_tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(freeze, "ROOT", closed_tree)
     assert freeze.changed() == []
     assert set(freeze.registered()) == set(freeze.FROZEN)
+
+
+def test_the_preregistration_says_where_experiment_1_closed() -> None:
+    text = freeze.PREREGISTRATION.read_text(encoding="utf-8")
+    closed = text[text.index("\n## Closed\n") :]
+    assert f"`{CLOSED_AT[:7]}`" in closed
+    assert CLOSED_AT in closed
 
 
 def test_a_real_run_refuses_changed_files(monkeypatch: pytest.MonkeyPatch) -> None:
