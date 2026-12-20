@@ -6,6 +6,61 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-20
+
+Outcomes in the audit log, a strict mode for tests, and fixes. Nothing was removed or renamed;
+a program written for 0.7.0 runs as before. A tool that counts calls in an audit file must
+now leave out the new `result` entries.
+
+### Added
+
+- Audit files pair each call with its outcome (schema 2, ADR-0099): every line has
+  `schema_version`, `portun_version` and a `run_id`, and an allowed sink call or MCP read has
+  a `call_id` and is followed by a `result` entry: `succeeded`, `failed` (the function of a
+  `local` sink raised before it returned) or `unknown`. If the result cannot be written,
+  `R315` says that the call may have taken effect. New log files are readable by their owner
+  only where the system supports it.
+- `python -m portun.audit_summary` copies events, decisions, times, identifiers, codes and
+  counters from an audit file, never values, paths or text.
+- `portun test --no-real-effects` (ADR-0100): a sink call that the test did not script stops
+  the test with `R313` before the function is called. The summary of `portun test` also
+  counts real `public` and `local` calls.
+- `portun plan` prints the path of its audit log, which holds the full request and answers
+  even with `--print-only`, and writes the time of each attempt and, when the provider
+  reports them, its tokens.
+- `portun init` writes a `.gitignore` for audit logs and lock files where there is none.
+
+### Changed
+
+- The invoice example checks that an email comes from the contact and that the invoice is
+  theirs: before, one contact could get the invoice of another. The threat model describes
+  this limit ("Allowed recipient, wrong content"), and the README lists three limits under
+  its first paragraph.
+- The payment example checks the invoice, payee, currency and amount in cents against the
+  orders, pays an invoice once per run, and a person approves the whole invoice.
+- The optional extras need pygls 2.0, anthropic 1.17.0 and openai 1.55.3 or later; CI tests
+  the lowest and the latest versions.
+- The release workflow tests the built wheel and source archive in a job of its own
+  (`scripts/check_dist.sh`) before it publishes them. The source archive holds the files that
+  its tests read.
+- `portun check --format json` writes characters outside ASCII as JSON escapes.
+- The VS Code extension is 0.7.1. It checks again after a short pause in typing, and when
+  `portun.toml` or a `.portun`, `.txt` or `.list` file changes.
+
+### Fixed
+
+- Two runs that add to the same named list at the same moment no longer lose a value: a
+  writer takes a lock (ADR-0101).
+- Process isolation works when the Python of a virtual environment is reached through a
+  link to the folder of a managed installation.
+- `check`, `test`, `fmt`, `init`, `explain` and `mcp` no longer stop with a traceback when the
+  terminal cannot show a character.
+- The language server places diagnostics after characters outside the Basic Multilingual
+  Plane in the position encoding that the editor chose. `portun lsp` says when pygls is too
+  old instead of saying that it is missing.
+- The starter program of `portun init` is formatted as `portun fmt` formats it.
+- `SECURITY.md` names 0.7 as the supported release.
+
 ## [0.7.0] - 2026-12-20
 
 Plans written by a model, as an experimental command: `portun plan` asks the model of
@@ -783,7 +838,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/vahapogut/portun/releases/tag/v0.7.1
 [0.7.0]: https://github.com/vahapogut/portun/releases/tag/v0.7.0
 [0.6.0]: https://github.com/vahapogut/portun/releases/tag/v0.6.0
 [0.5.0]: https://github.com/vahapogut/portun/releases/tag/v0.5.0

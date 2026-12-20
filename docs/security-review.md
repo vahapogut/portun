@@ -8,6 +8,19 @@ and what it does not, is in the [threat model](threat-model.md).
 Every path below exists in the repository, and `tests/docs/test_security_review.py` checks
 that every file, function and test named here still exists.
 
+## Current regression coverage (0.7.1)
+
+These checks extend the historical record. They do not constitute an independent review.
+
+| Feature | Boundary tested | Tests |
+|---|---|---|
+| MCP | Tool declarations, server replies and private arguments | `tests/mcp/test_runtime.py`, `tests/mcp/test_private_arguments.py` |
+| Approval command | Responses and plan requests | `tests/approvals/test_command.py`, `tests/approvals/test_plan_requests.py` |
+| Named lists | Refused values, concurrent additions and failed writes | `tests/allowlists/test_remember.py` |
+| Experimental planner | Request constraints, approval and execution limits | `tests/plan/test_command.py`, `tests/plan/test_limits.py` |
+| Audit log | Result correlation and unknown outcomes | `tests/runtime/test_audit.py` |
+| Scripted tests | Refusal of unscripted sinks in strict mode | `tests/test_cli_test.py` |
+
 ## How the invariants are enforced
 
 Two layers enforce the same rules:

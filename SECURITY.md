@@ -5,7 +5,7 @@ Any way around that guarantee is a vulnerability, and we want to hear about it.
 
 ## Supported versions
 
-Portun is alpha software. Security fixes go to the latest minor release (currently 0.2) and to
+Portun is alpha software. Security fixes go to the latest minor release (currently 0.7) and to
 `main`.
 
 ## Published advisories
@@ -15,7 +15,7 @@ Portun is alpha software. Security fixes go to the latest minor release (current
 | [GHSA-9476-pw48-2w23](https://github.com/vahapogut/portun/security/advisories/GHSA-9476-pw48-2w23) | High | before 0.1.3 | 0.1.3 |
 | [GHSA-mhcc-p2rc-95cg](https://github.com/vahapogut/portun/security/advisories/GHSA-mhcc-p2rc-95cg) | Moderate | before 0.2.0 | 0.2.0 |
 
-Use 0.2.0 or later. Every version before 0.2.0 is yanked on PyPI.
+Use the latest patch in the supported minor release. Every version before 0.2.0 is yanked on PyPI.
 
 ## Reporting a vulnerability privately
 
@@ -61,7 +61,7 @@ Anything that breaks one of Portun's security invariants (I1–I9), for example:
 - `portun run` executes a program that has security errors (I9);
 - API keys or other secrets appear in logs or audit files.
 
-## Out of scope for v0.1
+## Out of scope
 
 These are documented limitations, not vulnerabilities. Hardening ideas about
 them are still welcome as regular issues:

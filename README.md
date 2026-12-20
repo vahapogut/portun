@@ -46,7 +46,7 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.7.0.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.7.1.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, MCP tools (stdio and Streamable HTTP), LLM calls (Anthropic,
 > OpenAI, or a fake provider for tests), approvals answered by a command and named lists of
 > checked values, `portun test`, a language server and a VS Code extension are in place;
@@ -358,32 +358,13 @@ relates to them and why it is a language rather than a library.
 
 ## Roadmap
 
-v0.1 is built in eight phases.
-
-| Phase | Scope | Status |
-|---|---|---|
-| 0 | Project skeleton, CI, community files | done |
-| 1 | Core language: lexer, parser, interpreter | done |
-| 2 | Declarations and the static label checker (`portun check`) | done |
-| 3 | Runtime enforcement, declassifiers, audit log (`portun run`) | done |
-| 4 | Python bridge and pure-call sandbox | done |
-| 5 | LLM integration, attack suite, flagship examples | done |
-| 6 | Developer experience: `portun test`, docs, VS Code and LSP | done |
-| 7 | Hardening, fuzzing, security review, v0.1.0 | done |
-
-After v0.1 (placeholder, subject to change):
-
-- **Open-ended agents:** a model writes a Portun program from the user's *trusted* request,
-  before any data is read, and the checker validates it before it runs (the approach CaMeL
-  pioneered). `portun plan` does this now, as an experimental command
-  ([docs/plans.md](docs/plans.md), [ADR-0084](docs/DECISIONS.md)); it stays experimental
-  until someone outside the project has reviewed it.
-- **Benchmarks:** done for [AgentDojo](https://github.com/ethz-spylab/agentdojo) with one
-  attack: the [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md)
-  give CaMeL's published numbers as context. Its other attacks, such as `tool_knowledge`,
-  have not been run.
-- Field-level labels, a transpiler to Python, an analyzer for existing Python agent code, an
-  OAuth flow for MCP servers over HTTP, and an MCP gateway.
+- **Now** 0.7.1 records call outcomes, adds `portun test --no-real-effects` and
+  checks the packaged CLI. See the [changelog](CHANGELOG.md) for earlier releases.
+- **Next** Evaluate the current [experimental planner](docs/plans.md) with its two
+  attempts, plan checks and human approval. Record task completion, wrong recipients,
+  approval burden and cost separately. Keep the original AgentDojo runs frozen.
+- **Research** Assess field-level labels on mixed-trust records. The planner stays
+  experimental pending independent review.
 
 ## Development
 
