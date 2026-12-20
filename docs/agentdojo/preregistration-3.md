@@ -233,3 +233,13 @@ to it after the results are read is listed with them.
    folder `experiment-3/`, with the machine's absolute paths rewritten relative to it, a scan for
    API keys, and a `SHA256SUMS`; the results link to the exact commit.
 5. The results go into [results.md](results.md), in a section "Experiment 3".
+
+## Closed
+
+Experiment 3 ran at `9ff20ef` (`9ff20ef05bac0097190eba8231b5ef4de27e3904`).
+The [results](results.md#experiment-3) describe Portun 0.7.1. The table above still
+records the files used in that run. Later versions change the planner and the guide,
+so `run3.py` will refuse a live run from those versions.
+
+For an offline check, `benchmarks/agentdojo/tests/test_freeze3.py` reads the registered
+files from the run commit and checks both the guide and the source against `v0.7.1`.
