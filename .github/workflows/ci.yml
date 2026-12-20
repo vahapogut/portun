@@ -72,6 +72,52 @@ jobs:
           ln -sfn "$RUNNER_TEMP/managed-python/bin/python3" "$RUNNER_TEMP/linked/bin/python"
           "$RUNNER_TEMP/linked/bin/python" -m pytest -q tests/bridge/test_isolation.py
 
+  integrations:
+    name: Optional dependencies (${{ matrix.versions }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        versions: [minimum, latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - if: matrix.versions == 'minimum'
+        run: >-
+          python -m pip install -e ".[dev,lsp,anthropic,openai]"
+          pygls==2.0.0 anthropic==1.17.0 openai==1.55.3
+      - if: matrix.versions == 'latest'
+        run: python -m pip install -e ".[dev,lsp,anthropic,openai]"
+      - run: python -m pip check
+      - run: python -m pytest tests/lsp tests/runtime/test_sdk_contract.py
+      - if: matrix.versions == 'latest'
+        name: Test built distributions
+        run: |
+          python -m pip install build
+          python -m build
+          bash scripts/check_dist.sh
+
+  agentdojo:
+    name: AgentDojo offline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+      - working-directory: benchmarks/agentdojo
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+
   vscode:
     name: VS Code extension
     runs-on: ubuntu-latest

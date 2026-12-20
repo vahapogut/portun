@@ -43,8 +43,8 @@ dev = [
   "ruff>=0.6",
 ]
 lsp = ["pygls>=2.0"]
-anthropic = ["anthropic>=0.40"]
-openai = ["openai>=1.50"]
+anthropic = ["anthropic>=1.17.0"]
+openai = ["openai>=1.55.3"]
 
 [project.urls]
 Repository = "https://github.com/vahapogut/portun"
@@ -96,6 +96,17 @@ packages = ["src/portun", "src/portun_demo"]
 include = [
   "/src",
   "/tests",
+  # Files read by the documentation and editor tests in this source archive.
+  "/docs/images",
+  "/.github/workflows/ci.yml",
+  "/.github/workflows/release.yml",
+  "/editors/vscode/.gitignore",
+  "/editors/vscode/LICENSE",
+  "/editors/vscode/README.md",
+  "/editors/vscode/package.json",
+  "/editors/vscode/language-configuration.json",
+  "/editors/vscode/src",
+  "/editors/vscode/syntaxes",
   "/docs/errors",
   "/docs/approvals.md",
   "/docs/DECISIONS.md",

@@ -350,7 +350,10 @@ def test_the_sandbox_can_read_python_and_portun_but_not_the_user_site():
     norm = [os.path.normcase(os.path.abspath(r)) for r in roots]
     assert os.path.normcase(os.path.abspath(sys.prefix)) in norm
     assert any(r.endswith("portun_test_labels.py") for r in norm)
-    portun_root = os.path.normcase(str(Path(__file__).resolve().parents[2] / "src"))
+    import portun
+
+    # The installed package may be a wheel or an editable checkout.
+    portun_root = os.path.normcase(str(Path(portun.__file__).resolve().parent.parent))
     assert portun_root in norm
     user_site = os.path.normcase(os.path.abspath(__import__("site").getusersitepackages()))
     assert user_site not in norm

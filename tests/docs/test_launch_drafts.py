@@ -14,6 +14,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH = ROOT / "docs" / "launch"
+if (ROOT / "PKG-INFO").is_file() and not LAUNCH.exists():
+    pytest.skip("Launch drafts are repository-only", allow_module_level=True)
 NAMES = ["README.md", "show-hn.md", "post.md", "short-posts.md", "faq.md", "checklist.md"]
 DRAFTS = [LAUNCH / name for name in NAMES]
 POSTS = [LAUNCH / name for name in ("show-hn.md", "post.md", "short-posts.md")]

@@ -37,3 +37,17 @@ def test_the_release_publishes_without_a_stored_token():
     assert 'version="${TAG#v}"' in text
     # The tag reaches the shell as an environment variable, never pasted into the script.
     assert "${{ inputs.tag }}" not in text.split("env:", 1)[1]
+
+
+def test_release_tests_the_kept_distributions_in_a_job_of_their_own():
+    # The test installs tools from PyPI. In the build job they could change the files before
+    # they are kept; in a job of their own they test the kept files and change nothing.
+    release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+    build = release.split("\n  build:\n", 1)[1].split("\n  check:\n", 1)[0]
+    check = release.split("\n  check:\n", 1)[1].split("\n  publish:\n", 1)[0]
+    assert "check_dist.sh" not in build
+    assert "actions/upload-artifact" in build
+    assert "needs: build" in check
+    assert check.index("actions/download-artifact") < check.index("bash scripts/check_dist.sh")
+    assert "id-token" not in check
+    assert "needs: [build, check]" in release.split("\n  publish:\n", 1)[1]

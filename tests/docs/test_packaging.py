@@ -105,3 +105,19 @@ def test_the_project_links_point_at_the_repository():
     urls = config["project"]["urls"]
     assert urls["Repository"] == REPOSITORY
     assert all(url.startswith(REPOSITORY) for url in urls.values())
+
+
+def test_minimum_supported_sdks_and_source_archive():
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    extras = config["project"]["optional-dependencies"]
+    assert extras["lsp"] == ["pygls>=2.0"]
+    assert extras["anthropic"] == ["anthropic>=1.17.0"]
+    assert extras["openai"] == ["openai>=1.55.3"]
+    for name in (
+        "editors/vscode/package.json",
+        "editors/vscode/README.md",
+        "editors/vscode/.gitignore",
+        "editors/vscode/LICENSE",
+        ".github/workflows/release.yml",
+    ):
+        assert shipped(ROOT / name, sdist_includes())
