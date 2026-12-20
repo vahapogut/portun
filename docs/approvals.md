@@ -419,9 +419,11 @@ error[R314]: approval denied
    = help: denied because the value has a line break, so it cannot be added to payees
 ```
 
-Two runs that add to the same list at the same moment may each write their own new file, and
-the second rename then drops the value of the first. Nothing is approved that was not
-answered: the lost value is asked about again on the next run.
+Portun writers lock a stable sibling file (`.NAME.portun.lock`) while reading,
+merging and replacing the list. The empty lock file stays in place. Closing the file
+releases the lock. Leave it in place while writers may be active. Editors and other
+programs that ignore the lock can still overwrite changes. The filesystem must
+support file locking and atomic replacement.
 
 ## Writing a program with named lists
 

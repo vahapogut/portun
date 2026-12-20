@@ -23,6 +23,7 @@ htmlcov/
 # Portun runtime output
 audit.jsonl
 *.audit.jsonl
+.*.portun.lock
 # replies written by the helpdesk server of examples/mcp_agent
 outbox.jsonl
 # payments and approval requests of examples/approvals

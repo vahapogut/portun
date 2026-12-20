@@ -2919,3 +2919,19 @@ never made here: they go to the maintainers first.
 - **Alternatives:** Making it the default: existing tests that call local functions on
   purpose would fail. A new code: `R313` already means "this run does not provide it".
 - **Consequences:** `check_dist.sh` runs the tests of a new project with the option.
+
+## ADR-0101: Writers of a named list take a lock
+
+- **Status:** accepted. Changes item 8 and the consequences of ADR-0090.
+- **Context:** Two runs that answered always at the same moment could each write a new file,
+  and the second rename dropped the value of the first.
+- **Decision:** A writer locks `.NAME.portun.lock` next to the list (an exclusive lock that
+  closing the file releases), then reads the list, checks it, adds the value and renames
+  the new file over the old one, all under the lock. The lock file stays in place, so a
+  writer that waits on it locks the same file as the one holding it. The list is read once,
+  and the bytes that are checked are the bytes that are extended. A failure to lock is a
+  failed write: always is a no (`R314`).
+- **Invariants:** unchanged.
+- **Alternatives:** Locking the list itself: its rename changes the file that others wait on.
+- **Consequences:** Writers that do not take the lock, such as an editor, can still overwrite
+  a value. `portun init` ignores `.*.portun.lock` in the `.gitignore` it writes.

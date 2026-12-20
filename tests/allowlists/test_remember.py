@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -229,7 +230,7 @@ def test_a_write_that_fails_is_a_no_and_the_audit_log_says_so(tmp_path, monkeypa
     problem = "the value could not be added to payees: Permission denied"
     assert done.result.error.diagnostic.help == [f"denied because {problem}"]
     assert path.read_text(encoding="utf-8") == "DE89370400440532013000\n"
-    assert list(path.parent.iterdir()) == [path]
+    assert set(path.parent.iterdir()) == {path, path.with_name(f".{path.name}.portun.lock")}
     assert done.world.outbox == []
     first, second = approvals(done)
     assert (first["decision"], first["answer"]["answer"], first["remembered_into"]) == (
@@ -276,3 +277,40 @@ def test_always_where_nothing_names_a_list_is_a_no(tmp_path):
     ]
     [request] = done.approvals
     assert request.remember is None
+
+
+def test_simultaneous_writers_merge_refresh_and_deduplicate(tmp_path):
+    path = tmp_path / "payees.txt"
+    path.write_bytes(b"# trusted\n")
+    writer = """
+import sys, pathlib
+from portun.allowlists import read_list, remember
+named = read_list("payees", "payees.txt", pathlib.Path(sys.argv[1]))
+print("ready", flush=True)
+input()
+problem = remember(named, sys.argv[2])
+if problem:
+    raise SystemExit(problem)
+"""
+    children = [
+        subprocess.Popen(
+            [sys.executable, "-c", writer, str(tmp_path), value],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        for value in ("alice", "bob", "alice")
+    ]
+    try:
+        for child in children:
+            assert child.stdout.readline().strip() == "ready"
+        for child in children:
+            child.stdin.write("go\n")
+            child.stdin.flush()
+        for child in children:
+            assert child.wait(timeout=20) == 0
+    finally:
+        for child in children:
+            child.kill()
+            child.communicate()
+    assert sorted(path.read_text(encoding="utf-8").splitlines()) == ["# trusted", "alice", "bob"]

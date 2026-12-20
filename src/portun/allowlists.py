@@ -23,7 +23,7 @@ import os
 import stat
 import tempfile
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
@@ -90,27 +90,39 @@ def in_memory(lists: Mapping[str, Iterable[str]]) -> dict[str, NamedList]:
     }
 
 
-def load(config: Any) -> dict[str, NamedList]:
+_Decoded = tuple[tuple[str, ...], str | None, tuple[str, ...]]
+_Decoder = Callable[[bytes, str], _Decoded]
+
+
+def load(config: Any, *, decode: _Decoder | None = None) -> dict[str, NamedList]:
     """Every list of ``config.allowlists``, read from the folder of ``portun.toml``."""
     folder = config.root if config.root is not None else Path(".")
-    return {name: read_list(name, file, folder) for name, file in config.allowlists.items()}
+    return {
+        name: read_list(name, file, folder, decode=decode)
+        for name, file in config.allowlists.items()
+    }
 
 
-def read_list(name: str, file: str, folder: Path) -> NamedList:
+def read_list(name: str, file: str, folder: Path, *, decode: _Decoder | None = None) -> NamedList:
     """The list ``name`` in ``file``, a path relative to ``folder``."""
     path = folder / PurePosixPath(file)
-    values, problem, help = _read(path, file)
+    _, (values, problem, help) = _read(path, file, decode)
     return NamedList(name, file, path, values, problem, help)
 
 
-def _read(path: Path, file: str) -> tuple[tuple[str, ...], str | None, tuple[str, ...]]:
+def _read(path: Path, file: str, decode: _Decoder | None = None) -> tuple[bytes, _Decoded]:
     try:
         with path.open("rb") as stream:
             data = stream.read(LIMIT + 1)
     except FileNotFoundError:
-        return (), f"{file} does not exist", _MISSING_HELP
+        return b"", ((), f"{file} does not exist", _MISSING_HELP)
     except OSError as error:
-        return (), f"{file} cannot be read: {error.strerror or error}", ()
+        return b"", ((), f"{file} cannot be read: {error.strerror or error}", ())
+    return data, (decode or decode_list)(data, file)
+
+
+def decode_list(data: bytes, file: str) -> _Decoded:
+    """Validate an exact snapshot. Only the editor caches this pure operation."""
     if len(data) > LIMIT:
         return (), f"{file} is larger than {_SIZE}", ()
     try:
@@ -185,10 +197,11 @@ def remember_problem(named: NamedList, value: object) -> str | None:
         return f"the value starts or ends with a space, so it cannot be added to {name}"
     if value.startswith("#"):
         return f"the value starts with #, which marks a comment, so it cannot be added to {name}"
-    current = _current(named)
-    if isinstance(current, str):
-        return f"the value could not be added to {name}: {current}"
-    known = parse(current.decode("utf-8-sig"), named.file)
+    if named.path is None:
+        return f"the value could not be added to {name}: the list has no file"
+    current, (known, error, _) = _read(named.path, named.file)
+    if error is not None:
+        return f"the value could not be added to {name}: {error}"
     if value not in known and len(_appended(current, value)) > LIMIT:
         return f"the value would make {name} larger than {_SIZE}"
     return None
@@ -201,12 +214,44 @@ def remember(named: NamedList, value: str) -> str | None:
     temporary file in the same folder, with the mode of the old file, and renamed over it,
     so a reader never sees a list cut in half. A value already on the list is not added
     again."""
-    current = _current(named)
-    if isinstance(current, str) or named.path is None:
-        return f"the value could not be added to {named.name}: {current}"
-    if value in parse(current.decode("utf-8-sig"), named.file):
-        return None
-    target = named.path.resolve()
+    failure = f"the value could not be added to {named.name}: "
+    if named.path is None:
+        return failure + "the list has no file"
+    try:
+        target = named.path.resolve()
+        with _writer_lock(target):
+            current, (known, problem, _) = _read(target, named.file)
+            if problem is not None:
+                return failure + problem
+            if value in known:
+                return None
+            updated = _appended(current, value)
+            if len(updated) > LIMIT:
+                return f"the value would make {named.name} larger than {_SIZE}"
+            _replace(target, updated)
+    except OSError as error:
+        return failure + (error.strerror or str(error))
+    return None
+
+
+@contextlib.contextmanager
+def _writer_lock(target: Path) -> Iterator[None]:
+    # Lock a stable sibling. Replacing the list changes its inode. Unlinking
+    # the lock would let another writer bypass waiters holding the old inode.
+    with target.with_name(f".{target.name}.portun.lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        yield  # closing the descriptor releases the lock, even on failure
+
+
+def _replace(target: Path, updated: bytes) -> None:
     temporary: str | None = None
     try:
         mode = stat.S_IMODE(target.stat().st_mode)
@@ -214,33 +259,16 @@ def remember(named: NamedList, value: str) -> str | None:
             prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
         )
         with os.fdopen(handle, "wb") as stream:
-            stream.write(_appended(current, value))
+            stream.write(updated)
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, mode)
         os.replace(temporary, target)
         temporary = None
-    except OSError as error:
-        return f"the value could not be added to {named.name}: {error.strerror or error}"
     finally:
         if temporary is not None:
             with contextlib.suppress(OSError):
                 os.unlink(temporary)
-    return None
-
-
-def _current(named: NamedList) -> bytes | str:
-    """The bytes of the file now, if it is still a valid list; else why not."""
-    if named.path is None:
-        return "the list has no file"
-    path = named.path.resolve()
-    _, problem, _ = _read(path, named.file)
-    if problem is not None:
-        return problem
-    try:
-        return path.read_bytes()
-    except OSError as error:
-        return f"{named.file} cannot be read: {error.strerror or error}"
 
 
 def _appended(current: bytes, value: str) -> bytes:
