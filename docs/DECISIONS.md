@@ -3006,3 +3006,26 @@ can disappear between directory enumeration and reading its timestamp, stopping 
 reviewer. Read each timestamp and request inside the same error handler, then sort the
 successfully read entries by timestamp and id. A missing file produces no decision.
 Other requests remain available and the command's timeout still denies unanswered calls.
+
+## ADR-0108: Separate endorsement from permission to publish
+
+A person may trust a recipient without consenting to disclose their address.
+Approval clears integrity and choice restrictions but retains confidentiality.
+A choice inherits the whole menu's confidentiality even for typed input because
+the checker cannot predict the answer. Confirmation returns the person's own
+public boolean, never the displayed data. Remembered lists remain private.
+Rule 5 still recognizes endorsed values and I2 independently checks publication.
+
+Only an approved explicit publication releases a private value. Require a real
+trusted boolean and reject untrusted control (including earlier assertions)
+that could enable publication. A trusted dynamic flag is allowed, but where it
+may be false the checker must keep the private bound (I8). Use literal True
+for a public sink. No publication flag on menus in this release.
+
+## ADR-0109: Make publication visible before consent
+
+Version 6 carries a boolean publish field on approve requests. Reviewers must
+warn immediately before consent, reject unsupported versions and distinguish
+a normal yes from permission to publish. Record made_public on successful
+publication only. A version bump tells custom reviewers to upgrade because
+a silent change could turn an ordinary approval into a disclosure.

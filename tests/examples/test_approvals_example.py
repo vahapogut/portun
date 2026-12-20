@@ -243,7 +243,7 @@ def test_review_escapes_what_a_warning_says():
     assert "    in ASCII: \\u202e'x'" in lines
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 6])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 7])
 def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch, capsys, version):
     """A request of version 1 has no warnings, one of version 2 cannot be a plan, and the plan
     of one of version 3 has no sentences of the request (ADR-0097): none is shown as if this
@@ -264,7 +264,7 @@ def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch
     assert review.main(["review.py", str(tmp_path / "queue")]) == 0
     answer = tmp_path / "queue" / "answers" / f"{old['id']}.json"
     assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
-    assert f"a request of version {version}, and this reviewer reads version 5" in (
+    assert f"a request of version {version}, and this reviewer reads version 6" in (
         capsys.readouterr().out
     )
 
@@ -518,3 +518,8 @@ def test_a_completed_request_can_disappear_while_the_queue_is_sorted(tmp_path, m
     # A directory listing can include a file already removed by the command.
     monkeypatch.setattr(Path, "glob", lambda self, pattern: iter([completed, pending]))
     assert review.waiting(tmp_path) == [(pending.stem, item)]
+
+
+def test_review_warns_about_publication():
+    assert "  This makes the value public" in review.describe(REQUEST | {"publish": True})
+    assert "  This makes the value public" not in review.describe(REQUEST)

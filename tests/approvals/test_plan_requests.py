@@ -1,5 +1,5 @@
 """A person approves a plan (ADR-0096): the request of kind `plan`, on the terminal and
-through the approval command (version 5 of the request, ADR-0103)."""
+through the approval command (version 6 of the request, ADR-0109)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_the_command_gets_the_plan_its_request_and_its_summary(tmp_path):
     assert decision.answer == "yes"
     [record] = received(tmp_path)
     request = record["request"]
-    assert request["version"] == 5
+    assert request["version"] == 6
     assert request["kind"] == "plan"
     assert request["function"] == "portun plan"
     assert request["location"] == "plan.portun"

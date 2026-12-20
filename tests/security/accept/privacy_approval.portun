@@ -1,0 +1,10 @@
+use demo.mail
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+x = read_inbox(1)[0].body
+post_comment(1, human.approve(x, "Publish?", publish=True))
+post_comment(1, human.approve("hello", "Check"))
+send_email(human.approve(x, "Recipient?"), "Hello", x)
+post_comment(1, human.choose(["a"], "Which?"))

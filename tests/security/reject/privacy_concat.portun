@@ -1,0 +1,8 @@
+use demo.mail
+extern python "portun_demo.issues":
+    @sink(public)
+    def post_comment(issue_id: trusted[int], text: str) -> None
+
+x = read_inbox(1)[0].body
+y = human.approve(x, "Check")
+post_comment(1, "x" + y)  # expect: S002

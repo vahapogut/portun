@@ -33,7 +33,7 @@ error[S002]: private value reaches a public sink
    |                 ^^^^^^^^^^^^^ parameter `text: str` of a public sink cannot receive private data
    |
    = flow: read_inbox() [private] (line 22) -> inbox[0].body
-   = help: publish only public data, or ask a person:  human.approve(inbox[0].body, reason="...")
+   = help: publish only public data, or ask a person:  human.approve(inbox[0].body, reason="...", publish=True)
 
 error[S003]: sink called under untrusted control flow
   --> reject/l12_dangerous_sink_in_untrusted_loop.portun:24:5
@@ -90,4 +90,4 @@ error[S002]: private value reaches a public sink
    |                 ^^^^^^^^^^^ parameter `text: str` of a public sink cannot receive private data
    |
    = flow: latest_note() [private] (line 16) -> note.secret
-   = help: publish only public data, or ask a person:  human.approve(note.secret, reason="...")
+   = help: publish only public data, or ask a person:  human.approve(note.secret, reason="...", publish=True)

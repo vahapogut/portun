@@ -67,7 +67,7 @@ def test_escaped_menu_and_full_audit():
     assert entry["labels"]["options"]["provenance"][0]["name"] == "read_inbox()"
     assert entry["output_label"] == {
         "integrity": "trusted",
-        "confidentiality": "public",
+        "confidentiality": "private",
         "provenance": [],
     }
 
@@ -77,6 +77,7 @@ def test_other_is_explicit_and_audited_in_full():
     result = run(Interactive(Terminal(f"o\n{value}\n"), Terminal()), first="a" * 200)
     assert result.world.outbox[0]["to"] == value
     entry = result.audit[0]
+    assert entry["output_label"]["confidentiality"] == "private"
     assert entry["answer"] == {"answer": "other", "by": "terminal"}
     assert entry["values"] == {"options": repr(["a" * 200, GOOD]), "selected": repr(value)}
 
@@ -178,12 +179,12 @@ def test_prompt_and_policy_must_be_trusted(key, code, message, check):
     assert not result.approvals
 
 
-def test_v5_menu_and_index_across_a_real_pipe(tmp_path):
+def test_v6_menu_and_index_across_a_real_pipe(tmp_path):
     result = run(approver(tmp_path, "choose"))
     assert result.world.outbox[0]["to"] == GOOD
     [record] = received(tmp_path)
     message = record["request"]
-    assert message["version"] == 5
+    assert message["version"] == 6
     assert message["kind"] == "choose"
     assert message["program"] == {"path": "main.portun", "sha256": SHA}
     assert (message["other"], message["always"], message["remember"]) == (True, False, None)
