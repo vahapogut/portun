@@ -30,6 +30,11 @@ All notable changes to Portun are listed here. The format follows
   `--mark-untrusted` and `--no-mark-untrusted`. Terminal escaping stays on, including
   for tabs, carriage returns and bidi controls.
 
+### Fixed
+
+- The example reviewer keeps processing requests when the queue command removes a
+  completed request during a directory scan.
+
 ## [0.7.1] - 2026-12-20
 
 Outcomes in the audit log, a strict mode for tests, and fixes. Nothing was removed or renamed;

@@ -2998,3 +2998,11 @@ Enable marks on a terminal by default. Leave machine output unchanged unless the
 opts in. Both `run` and `plan` accept either override. Terminal output always escapes
 nonprinting characters except line feeds, even with marks off. A plain pipe retains
 the existing tab and newline layout. This preserves existing redirected output and tests.
+
+## ADR-0107: Sort only requests the reviewer could read
+
+**Accepted.** The queue command removes requests after reading their answers. A request
+can disappear between directory enumeration and reading its timestamp, stopping the
+reviewer. Read each timestamp and request inside the same error handler, then sort the
+successfully read entries by timestamp and id. A missing file produces no decision.
+Other requests remain available and the command's timeout still denies unanswered calls.

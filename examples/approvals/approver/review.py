@@ -191,16 +191,18 @@ def waiting(queue: Path) -> list[tuple[str, dict[str, Any]]]:
     if not requests.is_dir():
         return []
     found = []
-    for path in sorted(requests.glob("*.json"), key=lambda p: p.stat().st_mtime):
+    for path in requests.glob("*.json"):
         if not REQUEST_ID.fullmatch(path.stem) or (answers / path.name).exists():
             continue
         try:
+            # The command can remove a completed request after the directory listing.
+            modified = path.stat().st_mtime_ns
             request = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue  # the command was stopped and removed it, or it is not finished yet
         if isinstance(request, dict) and request.get("id") == path.stem:
-            found.append((path.stem, request))
-    return found
+            found.append((modified, path.stem, request))
+    return [(key, request) for _, key, request in sorted(found)]
 
 
 def main(argv: list[str]) -> int:

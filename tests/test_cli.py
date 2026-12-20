@@ -143,6 +143,8 @@ def test_run_has_no_option_to_skip_the_check():
         "--audit-log",
         "--audit-content",
         "--approvals",
+        "--mark-untrusted",
+        "--no-mark-untrusted",
         "--llm-fixture",
         "--verbose",
         "--set",
@@ -272,3 +274,15 @@ def test_the_cli_never_loads_the_unchecked_test_runner():
     cli_source = Path(cli.__file__).read_text(encoding="utf-8")
     assert "testing" not in cli_source
     assert "run_unchecked" not in cli_source
+
+
+@pytest.mark.parametrize("flag", ["--mark-untrusted", "--no-mark-untrusted"])
+def test_marking_flags_never_skip_the_checker(tmp_path, flag, capsys):
+    path = write(
+        tmp_path,
+        'use demo.mail\nprint("must not run")\nsend_email(read_inbox(1)[0].sender, "s", "b")\n',
+    )
+    assert main(["run", flag, str(path)]) == EXIT_FAILURE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error[S001]" in captured.err

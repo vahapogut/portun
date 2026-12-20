@@ -506,3 +506,15 @@ def test_review_and_queue_choose(copy, monkeypatch, typed, expected):
 def test_the_reviewer_cannot_choose_from_a_pipe(monkeypatch):
     monkeypatch.setattr(sys, "stdin", io.StringIO("1\n"))
     assert review.pick({**REQUEST, "kind": "choose", "other": False}) == {"answer": "no"}
+
+
+def test_a_completed_request_can_disappear_while_the_queue_is_sorted(tmp_path, monkeypatch):
+    requests = tmp_path / "requests"
+    requests.mkdir()
+    completed = requests / ("a" * 32 + ".json")
+    pending = requests / ("b" * 32 + ".json")
+    item = {"id": pending.stem}
+    pending.write_text(json.dumps(item), encoding="utf-8")
+    # A directory listing can include a file already removed by the command.
+    monkeypatch.setattr(Path, "glob", lambda self, pattern: iter([completed, pending]))
+    assert review.waiting(tmp_path) == [(pending.stem, item)]
