@@ -260,3 +260,25 @@ def test_an_entry_that_cannot_be_read_counts_every_other_file(tmp_path, capsys, 
     monkeypatch.chdir(tmp_path)
     assert main(["check"]) == EXIT_FAILURE
     assert "1 other .portun file in this project was not checked" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("output_format", ["text", "json"])
+def test_redirected_windows_output_escapes_unrepresentable_text(
+    tmp_path, monkeypatch, output_format
+):
+    import io
+    import sys
+
+    source = tmp_path / "bad.portun"
+    source.write_text('print("\U0001f600", missing)\n', encoding="utf-8")
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1254")
+    monkeypatch.setattr(sys, "stdout", stream)
+    assert main(["check", str(source), "--format", output_format]) == EXIT_FAILURE
+    stream.flush()
+    text = raw.getvalue().decode("cp1254")
+    assert "missing" in text
+    if output_format == "json":
+        assert json.loads(text)
+    else:
+        assert "\\U0001f600" in text

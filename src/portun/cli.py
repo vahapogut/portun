@@ -387,13 +387,13 @@ def _cmd_check(args: argparse.Namespace) -> int:
         for note in notes:
             print(note, file=sys.stderr)
         items = [to_json(d) for _, diags in checked for d in diags]
-        print(json.dumps(items, indent=2, ensure_ascii=False))
+        print(json.dumps(items, indent=2))
     else:
         for note in notes:
-            print(note)
+            _write_out(note + "\n")
         blocks = [render_all(diags, source) for source, diags in checked if diags]
         if blocks:
-            sys.stdout.write("\n".join(blocks) + "\n")
+            _write_out("\n".join(blocks) + "\n")
         result = _plural(errors, "error") if errors else "no errors"
         print(f"checked {_plural(len(checked), 'file')}: {result}")
     return EXIT_FAILURE if errors else EXIT_OK
@@ -679,15 +679,15 @@ def _cmd_test(args: argparse.Namespace) -> int:
     real = {"external": 0, "dangerous": 0, "public": 0, "local": 0}
     for source, run in shown:
         name = display_path(source.path)
-        print(name)
+        _write_out(name + "\n")
         if run.check.errors:
             broken += 1
-            sys.stdout.write(render_all(run.check.diagnostics, source))
+            _write_out(render_all(run.check.diagnostics, source))
             count = _plural(len(run.check.errors), "error")
-            print(f"{name}: {count} found; its tests were not run")
+            _write_out(f"{name}: {count} found; its tests were not run" + "\n")
             continue
         for outcome in run.outcomes:
-            print(f"  {'ok' if outcome.passed else 'FAILED':<6}  {outcome.name}")
+            _write_out(f"  {'ok' if outcome.passed else 'FAILED':<6}  {outcome.name}" + "\n")
         for outcome in run.outcomes:
             for kind, count in outcome.real_calls.items():
                 real[kind] += count
@@ -695,12 +695,12 @@ def _cmd_test(args: argparse.Namespace) -> int:
                 passed += 1
                 continue
             failed += 1
-            print(f"\n--- {name}: {outcome.name}")
+            _write_out(f"\n--- {name}: {outcome.name}" + "\n")
             if outcome.output:
                 print("output:")
                 for line in outcome.output.splitlines():
-                    print(f"  {line}")
-            sys.stdout.write(render_all(outcome.diagnostics, source))
+                    _write_out(f"  {line}" + "\n")
+            _write_out(render_all(outcome.diagnostics, source))
     total = passed + failed
     parts = [f"{passed} passed"] if total else []
     if failed:
@@ -730,21 +730,21 @@ def _cmd_fmt(args: argparse.Namespace) -> int:
         try:
             text = format_source(source)
         except PortunSyntaxError as exc:
-            print(render_all([exc.diagnostic], source))
+            _write_out(render_all([exc.diagnostic], source) + "\n")
             broken += 1
             continue
         except FormatterError as exc:
-            print(f"error: {exc}")
+            _write_out(f"error: {exc}" + "\n")
             broken += 1
             continue
         if path.read_bytes() == text.encode("utf-8"):
             continue
         changed += 1
         if args.check:
-            print(f"would reformat {display_path(path)}")
+            _write_out(f"would reformat {display_path(path)}" + "\n")
         else:
             path.write_bytes(text.encode("utf-8"))
-            print(f"reformatted {display_path(path)}")
+            _write_out(f"reformatted {display_path(path)}" + "\n")
     unchanged = len(sources) - changed - broken
     if args.check:
         summary = (
@@ -796,7 +796,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print(f"created {_relative(path)}")
     print("\nnext steps:")
     if args.dir != ".":
-        print(f"  cd {args.dir}")
+        _write_out(f"  cd {args.dir}" + "\n")
     print("  portun check")
     print("  portun run main.portun")
     print("  portun test")
@@ -831,7 +831,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     if text is None:
         print(f"error: the page for {args.code.upper()} is not installed", file=sys.stderr)
         return EXIT_FAILURE
-    sys.stdout.write(text)
+    _write_out(text)
     return EXIT_OK
 
 
@@ -869,7 +869,7 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
         return EXIT_FAILURE
     finally:
         servers.close()
-    sys.stdout.write(
+    _write_out(
         draft(
             server,
             tools,
