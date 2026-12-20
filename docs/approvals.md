@@ -1,8 +1,8 @@
 # Approvals
 
-Three things in a program ask a person before they go on: `human.approve(value, reason=...)`,
-`human.confirm(question)`, and every call of a `dangerous` sink or of a sink declared
-`require_approval=True`. Who answers is chosen when the program is run:
+The program asks a person when it calls `human.approve`, `human.confirm`, `human.choose`,
+a `dangerous` sink or any sink declared with `require_approval=True`.
+Choose who answers when you run it.
 
 | `portun run --approvals` | Who answers |
 |---|---|
@@ -10,11 +10,41 @@ Three things in a program ask a person before they go on: `human.approve(value, 
 | `deny` | nobody: every request is denied |
 | `command` | the command of `[approvals]` in `portun.toml` ([below](#asking-a-command)) |
 
-Every answer is written to the audit log with who gave it (invariant I5). A request that is
-denied stops the program with `R314`.
+Every answer is written to the audit log with who gave it (invariant I5). A denial stops
+the program with `R314` except for `human.confirm`, which returns `False`.
 
 A program can also ask less often: values a person has already decided about go in a
 [named list](#named-lists), and a person who answers [always](#always) adds a value to one.
+
+## Choosing a value
+
+When several contacts could be the recipient, ask the person to pick one.
+
+```portun
+use demo.mail
+to = human.choose(my_contacts(), reason="Who should receive this?", other=True)
+send_email(to, "Meeting", "See you at noon.")
+```
+
+Enter the number printed next to a row, starting at **1**. With `other=True`, enter
+`o` and then type a value at the separate prompt. Press Enter without a number to
+deny. Both input and the menu display must be terminals for interactive selection.
+
+The list may be untrusted or private. Each row shows its escaped string, the list's
+label and sources, and warnings for letters outside ASCII. Read those warnings before
+choosing. Only the selected or typed string becomes trusted and public. The reason must
+be trusted (`S013`) and so must the boolean `other` (`S024`, default `False`).
+A menu takes 1 to 100 strings, each up to 4096 characters and together up to 16384.
+An empty or oversized menu stops the program. Portun refuses blank answers, control and
+format characters, combining marks and invisible fillers, whether typed or selected.
+Use precomposed letters where possible. Typed answers have the same 4096-character limit.
+A missing or invalid choice stops the program with `R314`.
+
+The `declassify` event records every displayed option and its provenance, plus the selected
+string and the row number or `other`. These values are logged in full even without
+`--audit-content`. Protect the log as you would the contact list. A menu refused before
+display records the option count. Support for `human.choose(..., remember="list")` is
+planned for a later release.
 
 ## Asking a command
 
@@ -59,7 +89,7 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "id": "bb9d35cc93d4998191958a283d2443fb",
   "kind": "approve",
   "function": "human.approve",
@@ -93,14 +123,15 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 | Field | Meaning |
 |---|---|
-| `version` | `4`, the version of this format |
+| `version` | `5`, the version of this format |
 | `id` | 128 random bits as 32 hex digits, new for every request |
-| `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`), `sink`, or `plan` (a plan that `portun plan` asks to run) |
-| `function` | `human.approve`, `human.confirm`, the name of the sink, or `portun plan` |
+| `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`), `choose` (`human.choose`), `sink`, or `plan` (a plan that `portun plan` asks to run) |
+| `function` | `human.approve`, `human.confirm`, `human.choose`, the name of the sink, or `portun plan` |
 | `location` | the file and line of the call |
 | `prompt` | the question: a string the developer wrote (`S013` otherwise) |
 | `program` | the program's path from the folder of `portun.toml`, and the SHA-256 of the file when the run started |
 | `shown` | the values the person decides about: the text of each (as `repr` shows it), its label, where it came from, and its `warnings` |
+| `other` | only on `choose`, whether the person can enter a value |
 | `always` | whether `always` is a valid answer (only for a call that names a list to remember into) |
 | `remember` | the name of that list, or `null` |
 | `plan` | for a request of kind `plan`, the plan: see [Plans](#plans); `null` for every other kind |
@@ -166,6 +197,7 @@ puts it in front of a person, as `approver/review.py` does:
     ],
     "human_approve": 0,
     "human_confirm": 0,
+    "human_choose": 0,
     "limits": {"max_sink_calls": 10, "max_llm_calls": 25, "max_steps": 10000}
   }
 }
@@ -176,7 +208,7 @@ puts it in front of a person, as `approver/review.py` does:
 | `text` | the whole program that would run, the `use` line of the tools file first |
 | `sha256` | the SHA-256 of `text`, the same as `program.sha256` |
 | `request` | the request the plan was written for, and where it came from |
-| `summary` | what the plan can do: the sinks it calls and on which lines (`asks` when a person is asked before each call), every value that reaches a parameter rule 5 guards and where it comes from, how many times it calls `human.approve` and `human.confirm`, and the limits of `[plan]` |
+| `summary` | what the plan can do: the sinks it calls and on which lines (`asks` when a person is asked before each call), every value that reaches a parameter rule 5 guards and where it comes from, how many times it calls `human.approve`, `human.choose` and `human.confirm`, and the limits of `[plan]` |
 | `excerpts` | in each origin of a value: for a value written in the request, the sentence of every place it is in, with the value between `«` and `»` and `...` for the parts of the request left out; empty for a value from anywhere else ([ADR-0097](DECISIONS.md)) |
 
 Rule 5 checks that a value is in the request, not what the request says about it: a request
@@ -186,13 +218,80 @@ text of the request.
 
 Show the whole text before asking, and answer no if its SHA-256 is not the one the request
 names, as `approver/review.py` does. A plan is never offered **always**: it is approved for
-one run, and every `human.approve` and sink approval it asks for while it runs comes to the
+one run. Each human call and sink approval during execution goes to the
 command as a request of its own.
 
+Version 5 adds `choose`, its `other` flag and the plan summary count `human_choose`.
 Version 4 added the `excerpts` of the origins in the summary of a plan; version 3 added the
 kind `plan` and the `plan` field and was never in a release; version 2 added `warnings`;
 version 1 had none and was never in a release. A command should answer no to a request of a version
 it does not know, as `review.py` does: such a request may lack what the person needs to see.
+
+### A complete choice request
+
+For a one-line `main.portun` ending in LF, the format is as follows.
+
+```portun
+human.choose(["Alice", "Bob"], reason="Recipient?", other=True)
+```
+
+```json
+{
+  "version": 5,
+  "id": "49ea7304278b459e93493128dcd2c96b",
+  "kind": "choose",
+  "other": true,
+  "function": "human.choose",
+  "location": "main.portun:1",
+  "prompt": "Recipient?",
+  "program": {
+    "path": "main.portun",
+    "sha256": "98e49ed80c4e93babf3673d556ce59ca6a3bd520c025ff44e3ef64d49b2196a8"
+  },
+  "shown": [
+    {
+      "name": "1",
+      "text": "'Alice'",
+      "label": {
+        "integrity": "trusted",
+        "confidentiality": "public"
+      },
+      "provenance": [],
+      "warnings": []
+    },
+    {
+      "name": "2",
+      "text": "'Bob'",
+      "label": {
+        "integrity": "trusted",
+        "confidentiality": "public"
+      },
+      "provenance": [],
+      "warnings": []
+    }
+  ],
+  "always": false,
+  "remember": null,
+  "plan": null
+}
+```
+
+Each `shown` name is the row number. A command returns a number, never a replacement
+for the displayed string. To choose Bob, return this single object.
+
+```json
+{"id": "49ea7304278b459e93493128dcd2c96b", "answer": "choose", "index": 2}
+```
+
+Only when `other` is true may a command instead return a value the person entered.
+
+```json
+{"id": "49ea7304278b459e93493128dcd2c96b", "answer": "other", "value": "Carol"}
+```
+
+The index must be an integer in the displayed range. A boolean, zero, extra fields,
+a mismatched id, or an unsolicited `other` is a denial. A menu never accepts `yes` or
+`always`. Every request accepts an explicit `no`.
 
 ### The answer
 
@@ -202,11 +301,12 @@ The command writes one JSON object to stdout and exits with code 0:
 {"id": "a8d36ee24f2d847be79113967e3f24c8", "answer": "no"}
 ```
 
-`answer` is `yes`, `no` or `always`. Anything else is a **no**, and so is:
+For requests other than `choose`, the only answers are `yes`, `no` and `always`.
+Portun treats each of these errors as a **no** for every request kind.
 
 - an `id` other than the request's, or none;
 - output that is not UTF-8, not JSON, more than one JSON value, not an object, an object with
-  a key other than `id` and `answer`, or with a key twice;
+  a field outside the exact answer format, or with a key twice;
 - `always` where the request does not offer it;
 - no answer within `timeout` seconds. The limit is for the whole answer: output that keeps
   trickling in does not extend it, and the command has to exit for its answer to count;
@@ -217,7 +317,7 @@ The command writes one JSON object to stdout and exits with code 0:
 When the command exits or is stopped, everything it started is stopped too: on POSIX its
 process group, on Windows its job object.
 
-What the command writes is never shown and never logged. Its stderr is read and thrown away,
+The log records the decision and any chosen value. Raw output is discarded, including stderr,
 so it cannot put text on the terminal that looks like Portun's own, and the reason for a no
 is one of Portun's own sentences, never a quote of the command's output. The reason is
 written to the audit log and shown under the error:
@@ -389,7 +489,7 @@ allow? [y/N/a]
 always is offered from the request's `always` and `remember` fields:
 
 ```json
-{"version": 4, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
+{"version": 5, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
 ```
 
 and answers `{"id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "answer": "always"}`.

@@ -1,5 +1,5 @@
 """A person approves a plan (ADR-0096): the request of kind `plan`, on the terminal and
-through the approval command (version 4 of the request, ADR-0097)."""
+through the approval command (version 5 of the request, ADR-0103)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ SUMMARY = {
     "values": [],
     "human_approve": 0,
     "human_confirm": 0,
+    "human_choose": 0,
     "limits": {"max_sink_calls": 10, "max_llm_calls": 25, "max_steps": 10000},
 }
 DISPLAY = 'The plan (plan.portun):\n  1 | use "tools.portun"\n'
@@ -48,7 +49,7 @@ def test_the_command_gets_the_plan_its_request_and_its_summary(tmp_path):
     assert decision.answer == "yes"
     [record] = received(tmp_path)
     request = record["request"]
-    assert request["version"] == 4
+    assert request["version"] == 5
     assert request["kind"] == "plan"
     assert request["function"] == "portun plan"
     assert request["location"] == "plan.portun"

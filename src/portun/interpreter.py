@@ -106,6 +106,7 @@ from portun.resolver import Resolution, comprehension_names, labelled_conflicts,
 from portun.runtime.approval import ApprovalRequest, Decision, Shown, ask
 from portun.runtime.audit import AuditLog, label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
+from portun.runtime.choice import INVALID_CHOICE, MENU_LIMIT, fits_menu, visible
 from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import to_portun
 from portun.runtime.llm import CALL_FAILED, INVALID_ANSWER, run_extract
@@ -2024,6 +2025,8 @@ class Interpreter:
         reject_handles((v.value for v in values.values()), f"{name}()")
         if ns == "vars":
             return self._project_value(call, attr, values)
+        if name == "human.choose":
+            return self._choose(call, values, exprs)
         if name == "human.approve":
             return self._approve(call, values, exprs)
         if name == "human.confirm":
@@ -2134,7 +2137,9 @@ class Interpreter:
             script(to_python(answers.value))
         return Labeled(None, BOTTOM)
 
-    def _check_prompt(self, value: Labeled, expr: A.Expr, what: str, call: A.Call) -> None:
+    def _check_prompt(
+        self, value: Labeled, expr: A.Expr, what: str, call: A.Call, function: str
+    ) -> None:
         """``S013``: the text shown to the person must come from the developer. A refused
         prompt is audited, and nobody is asked."""
         if not value.label.untrusted:
@@ -2147,8 +2152,86 @@ class Interpreter:
             message="confirmation question is not trusted" if what == "question" else None,
             help=[f"write the {what} as a string literal in the program"],
         )
-        function = "human.approve" if what == "reason" else "human.confirm"
         raise self._blocked(error, call.span, function, {what: value}, event="approval")
+
+    def _choose(
+        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
+    ) -> Labeled:
+        """I5: only the original row or an explicitly allowed entry crosses this boundary.
+        Write the complete decision before making the selected string available to a plan.
+        """
+        options, reason = values["options"], values["reason"]
+        other = values.get("other", Labeled(False, BOTTOM))
+        self._check_prompt(reason, exprs["reason"], "reason", call, "human.choose")
+        if other.label.untrusted:
+            error = self._security(
+                "S024",
+                exprs["other"].span,
+                "the other flag must be trusted",
+                origin=other.label,
+                help=["write other=True or other=False in the program"],
+            )
+            raise self._blocked(
+                error, call.span, "human.choose", {"other": other}, event="approval"
+            )
+        items = options.value
+        if (
+            type(items) is not list
+            or type(reason.value) is not str
+            or type(other.value) is not bool
+            or any(type(item) is not str for item in items)
+        ):
+            raise self._fault_at(Fault("R322", ERROR_CODES["R322"]), call.span)
+
+        raw: dict[str, Any] = {}
+        selected = None
+        if fits_menu(items):
+            raw["options"] = items
+            shown = tuple(
+                Shown(str(i), to_repr(item), options.label) for i, item in enumerate(items, 1)
+            )
+            request = ApprovalRequest(
+                "choose",
+                reason.value,
+                self._location(call.span),
+                shown,
+                "human.choose",
+                other=other.value,
+            )
+            answer = ask(self.services.approvals, request)
+            if answer.answer == "choose" and answer.index is not None:
+                selected = items[answer.index - 1]
+            elif answer.answer == "other":
+                selected = answer.value
+            if selected is not None and not visible(selected):
+                answer = replace(answer, answer="no", problem=INVALID_CHOICE)
+                selected = None
+        else:
+            answer = Decision("no", "runtime", problem=MENU_LIMIT)
+
+        extra: dict[str, Any] = {}
+        if selected is not None:
+            raw["selected"] = selected
+            extra["output_label"] = label_json(BOTTOM)
+        self._audit(
+            "declassify",
+            call.span,
+            "human.choose",
+            "approved" if selected is not None else "denied",
+            {"options": options.label},
+            raw,
+            frozenset(raw),
+            reason=reason.value,
+            other=other.value,
+            option_count=len(items),
+            answer=answer.audit(),
+            **extra,
+        )
+        if selected is None:
+            raise self._denied(call.span, answer)
+        if self.plan is not None:
+            self.plan.approved(selected)
+        return Labeled(selected, BOTTOM)
 
     def _approve(
         self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
@@ -2161,7 +2244,7 @@ class Interpreter:
         the audit log first. A value that would not read back as itself, or a file that
         cannot take it, turns "always" into a no."""
         value, reason = values["value"], values["reason"]
-        self._check_prompt(reason, exprs["reason"], "reason", call)
+        self._check_prompt(reason, exprs["reason"], "reason", call, "human.approve")
         remember_into = values.get("remember")
         named = None
         if remember_into is not None:
@@ -2228,7 +2311,7 @@ class Interpreter:
     ) -> Labeled:
         """``human.confirm`` (§6.4): the answer is a trusted ``bool``."""
         question = values["question"]
-        self._check_prompt(question, exprs["question"], "question", call)
+        self._check_prompt(question, exprs["question"], "question", call, "human.confirm")
         show = values.get("show")
         shown = (Shown("show", to_repr(show.value), show.label),) if show is not None else ()
         prompt = to_str(question.value)

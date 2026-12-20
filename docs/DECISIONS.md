@@ -2935,3 +2935,52 @@ never made here: they go to the maintainers first.
 - **Alternatives:** Locking the list itself: its rename changes the file that others wait on.
 - **Consequences:** Writers that do not take the lock, such as an editor, can still overwrite
   a value. `portun init` ignores `.*.portun.lock` in the `.gitignore` it writes.
+
+## ADR-0102: A person may choose a single string
+
+**Accepted.** Picking the first contact silently guesses a recipient. The maintainer approved
+adding `human.choose` to I5. Like `human.approve`, it releases one value as trusted and public,
+with no choice influence. Storage and control rules still apply. The list can carry either
+label on both axes. A reason must be trusted (S013). To keep the caller in charge of whether
+free entry is available, `other` must be a trusted boolean (S024). Reject wrong literal types
+with E223 and check types again at run time (R322).
+
+A person needs to see the whole menu. Refuse empty menus, more than 100 strings, more than
+4096 characters in a string or more than 16384 in the menu (R314). These bounds keep the
+review finite without silently dropping or shortening a choice. Number each string and show
+its escaped representation, look-alike warnings and the whole list's label and provenance.
+Portun tracks one label per collection. A pipe on either side of an interactive menu, no
+answer or an invalid answer denies the call. Require visible text for either route into a
+trusted string. Reject control and format characters, combining marks and invisible fillers,
+even on a selected row, so they cannot later reach a trusted terminal write. This can refuse
+some legitimate spellings with combining marks. Prefer precomposed text.
+
+Record the options, their origins, the decision and any selected string in full before
+returning it. For a refused oversized menu record the count instead of copying unbounded
+input. Protect this log as private data. A choice grants no persistent permission.
+
+## ADR-0103: Approval protocol 5 uses the displayed numbers
+
+**Accepted.** A yes cannot identify an option. A `choose` request adds `other` and numbers
+its `shown` entries from 1, so the person's number and the command's integer index agree.
+Accept only the matching id and exact fields for an index, an allowed typed value, or denial.
+Resolve an index against the original list inside the interpreter. A command cannot replace
+a row or use a choice to approve another request. A test can queue a literal dictionary
+with one `index` or `value` in `human.script`. It uses the same validation. Older reviewers
+must reject the new version until updated.
+
+## ADR-0104: Count choices in plans and name only the selected value
+
+**Accepted.** Rule 5 recognizes the string a person selects or types. At run time register
+only this string, never the list. A computed destination still needs its own authorization.
+Count calls in the plan text alongside approvals and confirmations, including in protocol
+5's summary. Prompt the planner to ask for a missing recipient instead of choosing a contact
+by position. A counter is a count of call sites, so a loop can ask more than once.
+
+## ADR-0105: Verify experiment 3 at the revision that ran
+
+**Accepted.** Experiment 3 measured 0.7.1. Changing the planner and guide would invalidate
+a comparison between the frozen table and a later working tree. As for experiments 1 and 2,
+verify every registered digest from a Git archive of the original run commit. Also compare
+the source and guide against the release tag and require the original preregistration to
+remain intact. The live runner still refuses changed inputs. No new measurement is implied.

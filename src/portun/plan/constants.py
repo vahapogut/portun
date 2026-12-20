@@ -4,7 +4,7 @@ Rule 5: a value that a generated plan passes to a ``dest[...]`` or ``trusted[...
 parameter, or to any parameter of a ``dangerous`` sink, must be a value the person named:
 a constant of the request (ADR-0092), a value of ``[vars]`` or an element of one, an element
 of a named list, a value chosen by ``allowlist.match`` or ``allowlist.filter`` from such
-values, or a value that ``human.approve`` returned. The labels cannot decide this: a literal
+values, or a value a person approved or chose. The labels cannot decide this: a literal
 the plan wrote is trusted, but the plan's author is the model.
 
 This analysis is separate from the label analysis (ADR-0093, 4) and small on purpose. For
@@ -123,6 +123,7 @@ class PlanAnalysis:
     sinks: tuple[SinkUse, ...] = ()
     approvals: int = 0
     confirmations: int = 0
+    choices: int = 0
 
 
 # ---------------------------------------------------------------------------- the lattice
@@ -305,7 +306,7 @@ class _Analysis:
                 span=error.span,
                 label="the values of this loop are too complex to follow (rule 5 of a plan)",
             )
-        approvals, confirmations = _counts(module)
+        approvals, confirmations, choices = _counts(module)
         sinks = []
         for name, lines in self.sink_lines.items():
             sink = self.decls.externs[name].sink
@@ -316,7 +317,12 @@ class _Analysis:
         sinks.sort(key=lambda s: (s.lines[0] if s.lines else 0, s.function))
         values = sorted(self.values.values(), key=lambda v: (v.line, v.col, v.order))
         return PlanAnalysis(
-            list(self.reports.values()), tuple(values), tuple(sinks), approvals, confirmations
+            list(self.reports.values()),
+            tuple(values),
+            tuple(sinks),
+            approvals,
+            confirmations,
+            choices,
         )
 
     def function(self, fn: A.FunctionDef, outer: Env) -> None:
@@ -759,6 +765,8 @@ class _Analysis:
             if name == "match":
                 return Status(frozenset({chosen}), origin(MAYBE_NONE, False, "match"))
             return Status(items=Status(frozenset({chosen})))
+        if namespace == "human" and name == "choose":
+            return Status(frozenset({origin("chosen by a person", True)}))
         if namespace == "human" and name == "approve":
             return approved(given("value"), origin("approved by a person", True))
         if namespace == "human" and name == "confirm":
@@ -863,9 +871,9 @@ def _target_names(target: A.Expr) -> set[str]:
     return set()
 
 
-def _counts(module: A.Module) -> tuple[int, int]:
-    """How many ``human.approve`` and ``human.confirm`` calls the plan's text has."""
-    counts = {"approve": 0, "confirm": 0}
+def _counts(module: A.Module) -> tuple[int, int, int]:
+    """Count each human call site once, including calls inside loops (ADR-0104)."""
+    counts = {"approve": 0, "confirm": 0, "choose": 0}
 
     def visit(node: object) -> None:
         if isinstance(node, A.Call):
@@ -885,7 +893,7 @@ def _counts(module: A.Module) -> tuple[int, int]:
                 visit(value)
 
     visit(module)
-    return counts["approve"], counts["confirm"]
+    return counts["approve"], counts["confirm"], counts["choose"]
 
 
 def _first_line(span: Span, source: Source) -> Span:

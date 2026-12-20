@@ -6,7 +6,7 @@
 request, one JSON object on one line, to its stdin. It puts the request in
 ``<queue>/requests/<id>.json`` and waits for ``<queue>/answers/<id>.json``, which
 ``approver/review.py`` writes once a person has answered. Then it prints the answer as
-Portun expects it, ``{"id": "<id>", "answer": "yes" | "no" | "always"}``, and exits.
+Portun expects it, including the index or typed value for a choice, and exits.
 
 Nothing here uses the network. ``docs/approvals.md`` describes how to put a phone in the place
 of ``review.py``. Portun stops this command when the time limit of ``[approvals]`` runs out,
@@ -45,6 +45,27 @@ def read_answer(path: Path, offered_always: bool) -> str:
     return str(given)
 
 
+def read_choice(path: Path) -> dict[str, object]:
+    """Relay only the reviewer's exact fields. Portun checks the index or typed value."""
+
+    def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError
+        return result
+
+    try:
+        answer = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    except (OSError, ValueError, RecursionError):
+        return {"answer": "no"}
+    if isinstance(answer, dict):
+        if set(answer) == {"answer", "index"} and answer["answer"] == "choose":
+            return answer
+        if set(answer) == {"answer", "value"} and answer["answer"] == "other":
+            return answer
+    return {"answer": "no"}
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: queue_approver.py <queue folder>", file=sys.stderr)
@@ -64,11 +85,14 @@ def main(argv: list[str]) -> int:
     try:
         while not answered.exists():
             time.sleep(POLL)
-        answer = read_answer(answered, request.get("always") is True)
+        if request.get("kind") == "choose":
+            payload = read_choice(answered)
+        else:
+            payload = {"answer": read_answer(answered, request.get("always") is True)}
     finally:
         pending.unlink(missing_ok=True)
         answered.unlink(missing_ok=True)
-    print(json.dumps({"id": request_id, "answer": answer}))
+    print(json.dumps({"id": request_id, **payload}))
     return 0
 
 

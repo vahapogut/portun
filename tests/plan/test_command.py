@@ -102,6 +102,7 @@ def test_print_only_shows_the_plan_and_runs_nothing(tmp_path, capsys, mailbox):
         '"Email the summary to «bob@example.com»."\n'
         "human.approve calls in the plan: 0\n"
         "human.confirm calls in the plan: 0\n"
+        "human.choose calls in the plan: 0\n"
         "Limits: 10 sink calls, 25 model calls, 10000 steps ([plan] in portun.toml)\n"
     )
     assert mailbox.outbox == []
@@ -254,7 +255,7 @@ def test_the_approval_command_gets_a_plan_request(tmp_path, capsys, monkeypatch,
     request = json.loads(lines[0])["request"]
     program = 'use "tools.portun"\n' + GOOD
     sha = hashlib.sha256(program.encode()).hexdigest()
-    assert request["version"] == 4
+    assert request["version"] == 5
     assert request["kind"] == "plan"
     assert request["program"] == {"path": "plan.portun", "sha256": sha}
     assert request["plan"]["text"] == program

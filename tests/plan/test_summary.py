@@ -39,6 +39,7 @@ def test_a_plan_without_sinks():
         "Values the person named (rule 5): none\n"
         "human.approve calls in the plan: 0\n"
         "human.confirm calls in the plan: 0\n"
+        "human.choose calls in the plan: 0\n"
         "Limits: 10 sink calls, 25 model calls, 10000 steps ([plan] in portun.toml)\n"
     )
 
@@ -85,6 +86,7 @@ def test_every_guarded_value_is_listed_with_where_it_comes_from():
         '"Email the summary to bob@example.com and pay «100» EUR to ACME."\n'
         "human.approve calls in the plan: 1\n"
         "human.confirm calls in the plan: 0\n"
+        "human.choose calls in the plan: 0\n"
         "Limits: 3 sink calls, 4 model calls, 500 steps ([plan] in portun.toml)\n"
     )
 
@@ -105,6 +107,7 @@ def test_the_counts_and_limits():
     assert rendered.endswith(
         "human.approve calls in the plan: 2\n"
         "human.confirm calls in the plan: 1\n"
+        "human.choose calls in the plan: 0\n"
         "Limits: 3 sink calls, 4 model calls, 500 steps ([plan] in portun.toml)\n"
     )
     assert '    human.approve("ACME", reason="Pay?") (line 2): approved by a person\n' in rendered
@@ -134,6 +137,7 @@ def test_the_summary_as_json_for_the_approval_command():
         ],
         "human_approve": 0,
         "human_confirm": 0,
+        "human_choose": 0,
         "limits": {"max_sink_calls": 10, "max_llm_calls": 25, "max_steps": 10000},
     }
 

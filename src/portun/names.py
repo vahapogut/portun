@@ -52,6 +52,7 @@ NAMESPACE_FUNCTIONS: Final[dict[str, dict[str, NamespaceParams]]] = {
     },
     "human": {
         "approve": (("value", False), ("reason", False), ("remember", True)),
+        "choose": (("options", False), ("reason", False), ("other", True)),
         "confirm": (("question", False), ("show", True)),
         "script": (("answers", False),),
     },

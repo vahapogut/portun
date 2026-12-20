@@ -6,6 +6,7 @@ its stdin, then closes it, and reads one JSON object from its stdout::
 
     {"id": "<the id of the request>", "answer": "yes" | "no" | "always"}
 
+For a menu, use "choose" and an integer index or "other" and a value (ADR-0103).
 Anything else is a no (I7: fail closed): an answer for another id, output that is not one
 JSON object, an unknown answer, ``always`` where the request does not offer it, a non-zero
 exit code, a crash, more than 64 KiB of output, or no answer within the time limit of
@@ -13,8 +14,8 @@ exit code, a crash, more than 64 KiB of output, or no answer within the time lim
 extend it, and the command has to exit for its answer to count.
 
 The command is trusted like an MCP server's: it decides what runs, and it is found and
-started by the same rules (:mod:`portun.runtime.commands`). What it writes is still never
-shown and never logged. Its stderr is read and thrown away, so it cannot put text that looks
+started by the same rules (:mod:`portun.runtime.commands`). Only a validated decision and
+any selected value reach the log. Stderr is discarded, so it cannot put text that looks
 like Portun's own on the terminal, and the reason for a no is one of the fixed sentences
 here, never a quote of its output. When the command exits or is stopped, everything it
 started is stopped too: on POSIX its process group, on Windows its job object.
@@ -32,16 +33,24 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any, Final
 
-from portun.runtime.approval import ANSWERS, ApprovalRequest, Decision, look_alike_warnings
+from portun.runtime.approval import (
+    ANSWERS,
+    ApprovalRequest,
+    Decision,
+    look_alike_warnings,
+    validate_choice,
+)
+from portun.runtime.choice import INVALID_CHOICE
 
-PROTOCOL_VERSION: Final = 4
+PROTOCOL_VERSION: Final = 5
 """Version 2 added the ``warnings`` of every shown value (ADR-0091); version 3 the kind
 ``plan`` and the ``plan`` of a request, ``null`` for every other kind (ADR-0096); version 4
 the ``excerpts`` of every origin in the summary of a plan: the sentences of the request that
-a value comes from (ADR-0097)."""
+a value comes from (ADR-0097). Version 5 adds numbered choices (ADR-0103)."""
 MAX_ANSWER: Final = 64 * 1024
 """The most a command may write to stdout, in bytes."""
 _CHUNK: Final = 8192
@@ -90,13 +99,14 @@ class CommandApprover:
         message = request_json(request, request_id, self.program, self.program_sha256)
         data = (json.dumps(message, ensure_ascii=True) + "\n").encode("ascii")
         output, problem = self._run(data)
-        answer = "no"
-        if problem is None:
-            answer, problem = _parse(output, request_id, offered=request.remember is not None)
-        seconds = self._clock() - start
-        if problem is not None:
-            return Decision("no", self.source, request_id, seconds, problem)
-        return Decision(answer, self.source, request_id, seconds)
+        decision = (
+            Decision("no", self.source, problem=problem)
+            if problem is not None
+            else _parse(output, request_id, request)
+        )
+        return replace(
+            decision, by=self.source, request_id=request_id, seconds=self._clock() - start
+        )
 
     def _run(self, data: bytes) -> tuple[bytes, str | None]:
         """Start the command, give it ``data``, and wait for it to exit: its output, and the
@@ -175,6 +185,7 @@ def request_json(
         "version": PROTOCOL_VERSION,
         "id": request_id,
         "kind": request.kind,
+        **({"other": request.other} if request.kind == "choose" else {}),
         "function": request.function,
         "location": request.location,
         "prompt": request.prompt,
@@ -218,32 +229,56 @@ def _constant(name: str) -> Any:
     raise ValueError(name)  # NaN and Infinity are not JSON
 
 
-def _parse(output: bytes, request_id: str, *, offered: bool) -> tuple[str, str | None]:
-    """The answer in ``output``, or ``("no", <why it cannot be used>)``."""
+def _parse(output: bytes, request_id: str, request: ApprovalRequest) -> Decision:
+    """Only the exact answer shape for this request can authorize it (ADR-0103)."""
     try:
         text = output.decode("utf-8")
     except UnicodeDecodeError:
-        return "no", "the approval command's answer is not UTF-8 text"
+        return Decision("no", "command", problem="the approval command's answer is not UTF-8 text")
     if not text.strip():
-        return "no", "the approval command wrote no answer"
+        return Decision("no", "command", problem="the approval command wrote no answer")
     try:
         value = json.loads(text, object_pairs_hook=_pairs, parse_constant=_constant)
     except _DuplicateKey:
-        return "no", "the approval command's answer has a key twice"
+        return Decision("no", "command", problem="the approval command's answer has a key twice")
     except (ValueError, RecursionError):
-        return "no", NOT_JSON
+        return Decision("no", "command", problem=NOT_JSON)
     if not isinstance(value, dict):
-        return "no", "the approval command's answer is not a JSON object"
-    if set(value) - {"id", "answer"}:
-        return "no", "the approval command's answer has a key other than id and answer"
+        return Decision(
+            "no", "command", problem="the approval command's answer is not a JSON object"
+        )
     if value.get("id") != request_id:
-        return "no", "the approval command's answer does not carry the id of this request"
+        return Decision(
+            "no",
+            "command",
+            problem="the approval command's answer does not carry the id of this request",
+        )
     answer = value.get("answer")
+    if request.kind == "choose":
+        if answer == "no" and set(value) == {"id", "answer"}:
+            return Decision("no", "command")
+        if answer == "choose" and set(value) == {"id", "answer", "index"}:
+            return validate_choice(request, Decision("choose", "command", index=value["index"]))
+        if answer == "other" and set(value) == {"id", "answer", "value"}:
+            return validate_choice(request, Decision("other", "command", value=value["value"]))
+        return Decision("no", "command", problem=INVALID_CHOICE)
+    if set(value) - {"id", "answer"}:
+        return Decision(
+            "no",
+            "command",
+            problem="the approval command's answer has a key other than id and answer",
+        )
     if not isinstance(answer, str) or answer not in ANSWERS:
-        return "no", "the approval command's answer is not yes, no or always"
-    if answer == "always" and not offered:
-        return "no", "the approval command answered always, which this request does not offer"
-    return answer, None
+        return Decision(
+            "no", "command", problem="the approval command's answer is not yes, no or always"
+        )
+    if answer == "always" and request.remember is None:
+        return Decision(
+            "no",
+            "command",
+            problem="the approval command answered always, which this request does not offer",
+        )
+    return Decision(answer, "command")
 
 
 def _new_id() -> str:

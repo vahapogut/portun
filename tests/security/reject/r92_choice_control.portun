@@ -1,0 +1,6 @@
+# A choice does not remove control dependence on a message.
+use demo.mail
+to = "nobody"
+if read_inbox(1):
+    to = human.choose(["Alice"], reason="Recipient?")
+send_email(to, "Reply", "Hello")  # expect: S001

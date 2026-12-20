@@ -21,7 +21,7 @@ summary). They may **not**:
   on untrusted data, unless the sink says `allow_untrusted_control=True` (`S003`).
 
 And a `private` value never goes into a `public` sink (`S002`). To use an untrusted value in a
-trusted place, pass it through a **declassifier**: `allowlist.match` or `human.approve`.
+trusted place, pass it through a **declassifier**: `allowlist.match`, `human.choose` or `human.approve`.
 
 ## 2. A complete program
 
@@ -277,11 +277,11 @@ ask: `human.approve(invoice.iban, reason="Pay this new account?", remember="paye
 person answer *always*, which adds the value to the list for later runs. Leave `remember` out
 for one-off decisions. Names are string literals of the table (`E220`; a bad file is `E221`).
 
-Use `allowlist.match` when the right answers are known in advance (contacts, categories, URLs,
-a named list); `human.approve` when a person must decide; `human.confirm` to let a person decide
-whether something happens. Match whole values, not parts (`f"{user}@{domain}"` is `S016`), and
-compute from a match where it is used: `send_email(team + "@example.com", ...)`, not a variable
-set after `if team is not None:`.
+For an unnamed recipient, use `human.choose(contacts, reason="Recipient?", other=True)`.
+Any label on the list of strings is allowed. The chosen or typed string becomes trusted
+and public. Use a trusted reason and a trusted boolean (`S024`). A denial stops the run. Omit `other`
+to require a listed value. `remember` for choices is planned for a later release.
+Match whole values. Combining picks can give `S016`. Compute from a match where it is used.
 
 ## 9. Model calls
 
@@ -337,8 +337,8 @@ with sources or sinks cannot be listed as pure too (`S015`).
 `test "name":` blocks go at the end of a file and run with `portun test`. Before each test,
 only the top-level imports, records, externs, functions and assignments run, not the rest of
 the top-level code. Inside a test, `llm.script([...])` queues the model's answers and
-`human.script([True, False])` queues a person's answers; both take literal values only. With
-nothing scripted, a model call fails (`R309`) and approvals are denied.
+`human.script([True, {"index": 1}])` queues yes and the first row. Both take literals only.
+Without a script, model calls fail (`R309`) and approvals are denied.
 `extern.script(fetch_text, ["page one"])` gives the answers of an extern function, and
 `extern.script(send_email)` skips a function that returns nothing; the checks and the label
 of the result are those of a real call. An extern function that is not scripted is called
@@ -426,7 +426,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S010` | add the module to `[python] pure`, or declare its function in an `extern` block |
 | `S011` | a pure module tried to touch the network, a process or a file: use an `extern` instead |
 | `S012` | build the options of `allowlist.match`/`allowlist.filter` from literals or a trusted source; write `limit=` as a number |
-| `S013` | write the `reason` of `human.approve` (and the `human.confirm` question) yourself; show untrusted data with `show=` |
+| `S013` | write the `reason` of `human.approve` or `human.choose` (and the `human.confirm` question) yourself; show untrusted data with `show=` |
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |
 | `S015` | a module has sources or sinks and is also in `[python] pure`: take it off the list, or split it |
 | `S016` | match the whole value against a list of whole values; compute from one match in the sink call itself |
@@ -434,7 +434,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
 | `S020` / `S021` | an `extern mcp` tool must match what its server lists: start from `portun mcp inspect <server>`. A `@read_only` tool takes private data only in a `private[T]` parameter; a tool that sends its arguments on (search, web request) is `@sink(external)` |
-| `S022` / `S023` / `E222` / `R321` | in a plan of `portun plan`: write a destination, path, command or amount exactly as the request writes it, read it with `vars.get`, choose it with `allowlist.match` on `allowlist.named`, or ask `human.approve`; never build it with `+` or an f-string; leave out `model=`; write no `use`, `extern`, `import` or `test`; keep loops within the limits |
+| `S022` / `S023` / `E222` / `R321` | in a plan of `portun plan`: write a destination, path, command or amount exactly as the request writes it, read it with `vars.get`, choose it with `allowlist.match` on `allowlist.named`, or ask `human.approve` or `human.choose`; never build it with `+` or an f-string; leave out `model=`; write no `use`, `extern`, `import` or `test`; keep loops within the limits |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |
 | `E202` / `E203` | pass the value into the function and return the new value; store a value in a variable to change it |
@@ -492,7 +492,7 @@ digest sent
 1. Declare every effect in an `extern` block with the right `@source` and `@sink`.
 2. Run `portun check` and fix every error with its `help:` line; never weaken a declaration.
 3. Untrusted values reach targets only through `allowlist.match` (also on `allowlist.named`)
-   or `human.approve`.
+   or a person with `human.approve` or `human.choose`.
 4. No sink call inside an untrusted loop or branch unless declared with
    `allow_untrusted_control=True`, and then only with trusted targets.
 5. Data you read back from storage is untrusted unless only you write it.

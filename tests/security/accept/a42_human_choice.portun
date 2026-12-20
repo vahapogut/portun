@@ -1,0 +1,5 @@
+# Must accept an explicit choice from an untrusted private list.
+use demo.mail
+options = [email.sender for email in read_inbox(2)]
+to = human.choose(options, reason="Who receives the reply?", other=True)
+send_email(to, "Reply", "Hello")

@@ -1,10 +1,8 @@
-"""Approval handlers: who answers ``human.approve``, ``human.confirm`` and the approval that
-``dangerous`` and ``require_approval`` sinks ask for (SPEC §6.4, §6.5).
+"""Approval handlers for human requests, plans and sink approvals.
 
-A handler answers yes or no, or "always" where a call offers it (ADR-0090). It never sees a
-way to change the program, and every answer is written to the audit log by the interpreter,
-with who gave it (invariant I5). :func:`ask` turns whatever a handler returns into a
-:class:`Decision`, and anything that is not a valid yes or always into a no (I7: fail closed).
+A handler may select a row, type a value where offered, or answer yes, no or always.
+The interpreter records the decision and who made it (I5). :func:`ask` checks the
+answer against this request, failing closed (I7).
 
 * :class:`Interactive` asks a person on a terminal. Without a terminal it denies: a program run
   from a script or a pipe must not be approved by whatever happens to be on its input.
@@ -32,6 +30,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Final, Protocol, TextIO
 
 from portun.labels import Label
+from portun.runtime.choice import INVALID_CHOICE, MAX_TEXT, visible
 from portun.runtime.terminal import (
     ascii_form,
     character_name,
@@ -71,7 +70,7 @@ class PlanText:
     display: str
 
     def json(self) -> dict[str, Any]:
-        """The plan in the request to the approval command (version 4, ADR-0096, ADR-0097)."""
+        """The plan in the request to the approval command (version 5, ADR-0103)."""
         return {
             "text": self.text,
             "sha256": self.sha256,
@@ -83,7 +82,7 @@ class PlanText:
 @dataclass(frozen=True, slots=True)
 class ApprovalRequest:
     kind: str
-    """``approve`` (``human.approve``), ``confirm`` (``human.confirm``), ``sink``, or
+    """``choose``, ``approve``, ``confirm``, ``sink``, or
     ``plan`` (a generated plan, before it runs: ADR-0096)."""
     prompt: str
     """The question, written by the developer (a trusted string, ``S013``)."""
@@ -98,6 +97,8 @@ class ApprovalRequest:
     plan: PlanText | None = None
     """The plan, for a request of kind ``plan``. Such a request never offers ``always``: a
     plan is approved for one run."""
+    other: bool = False
+    """Only a choice may offer a typed answer (ADR-0103)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,14 +116,18 @@ class Decision:
     request_id: str | None = None
     seconds: float | None = None
     problem: str | None = None
+    index: int | None = None
+    value: str | None = None
 
     @property
     def approved(self) -> bool:
-        return self.answer in ("yes", "always")
+        return self.answer in ("yes", "always", "choose", "other")
 
     def audit(self) -> dict[str, Any]:
         """What the audit log gets under ``answer``."""
         entry: dict[str, Any] = {"answer": self.answer, "by": self.by}
+        if self.index is not None:
+            entry["index"] = self.index
         if self.request_id is not None:
             entry["id"] = self.request_id
         if self.seconds is not None:
@@ -145,14 +150,42 @@ def ask(handler: ApprovalHandler, request: ApprovalRequest) -> Decision:
     method = getattr(handler, "answer", None)
     by = str(getattr(handler, "source", "handler"))
     if not callable(method):
-        return Decision("yes" if handler.decide(request) is True else "no", by)
-    decision = method(request)
-    if not isinstance(decision, Decision) or decision.answer not in ANSWERS:
+        decision = Decision("yes" if handler.decide(request) is True else "no", by)
+    else:
+        decision = method(request)
+    if not isinstance(decision, Decision):
+        return Decision("no", by, problem="the approval handler gave no valid answer")
+    if request.kind == "choose":
+        return validate_choice(request, decision)
+    if decision.answer not in ANSWERS:
         return Decision("no", by, problem="the approval handler gave no valid answer")
     if decision.answer == "always" and request.remember is None:
         problem = "the answer was always, which this request does not offer"
         return replace(decision, answer="no", problem=problem)
     return decision
+
+
+def validate_choice(request: ApprovalRequest, decision: Decision) -> Decision:
+    """I5: never interpret a yes, a boolean index or an unsolicited value as a choice."""
+    index, value = decision.index, decision.value
+    if decision.answer == "no":
+        return replace(decision, index=None, value=None)
+    if decision.problem is None:
+        if (
+            decision.answer == "choose"
+            and type(index) is int
+            and 1 <= index <= len(request.shown)
+            and value is None
+        ):
+            return decision
+        if (
+            decision.answer == "other"
+            and request.other is True
+            and index is None
+            and visible(value)
+        ):
+            return decision
+    return replace(decision, answer="no", index=None, value=None, problem=INVALID_CHOICE)
 
 
 class DenyAll:
@@ -164,17 +197,20 @@ class DenyAll:
         return False
 
 
+ScriptAnswer = bool | str | dict[str, int | str]
+
+
 class Scripted:
     """Answer from a list (in order, then deny) or from a function of the request.
 
-    ``True`` is a yes and the string ``"always"`` an always (ADR-0090); anything else is a
-    no."""
+    For a menu, give a dictionary with one index or value. For other calls True
+    approves and "always" remembers where offered (ADR-0090)."""
 
     source: Final = "script"
 
     def __init__(
         self,
-        answers: Iterable[bool | str] | Callable[[ApprovalRequest], bool | str] = (),
+        answers: Iterable[ScriptAnswer] | Callable[[ApprovalRequest], ScriptAnswer] = (),
     ) -> None:
         self._function = answers if callable(answers) else None
         self._answers = [] if callable(answers) else list(answers)
@@ -191,6 +227,15 @@ class Scripted:
             given: object = self._function(request)
         else:
             given = self._answers.pop(0) if self._answers else False
+        if isinstance(given, dict) and request.kind == "choose":
+            if set(given) == {"index"}:
+                return validate_choice(
+                    request, Decision("choose", self.source, index=given["index"])
+                )
+            if set(given) == {"value"}:
+                return validate_choice(
+                    request, Decision("other", self.source, value=given["value"])
+                )
         if given is True:
             return Decision("yes", self.source)
         if given == "always":
@@ -201,6 +246,7 @@ class Scripted:
 _HEADLINES: Final = {
     "approve": "approval needed",
     "confirm": "question",
+    "choose": "choice needed",
     "sink": "approval needed before calling a sink",
 }
 
@@ -219,6 +265,16 @@ class Interactive:
         return self.answer(request).approved
 
     def answer(self, request: ApprovalRequest) -> Decision:
+        if request.kind == "choose":
+            if not (_is_terminal(self._stdin) and _is_terminal(self._output)):
+                return Decision("no", self.source, problem="there is no terminal to ask")
+            try:
+                return self._prompt(request)
+            except (OSError, ValueError):
+                return Decision("no", self.source)
+        return self._prompt(request)
+
+    def _prompt(self, request: ApprovalRequest) -> Decision:
         if request.plan is not None:
             return self._plan(request.plan)
         out = self._output
@@ -239,6 +295,8 @@ class Interactive:
             out.write("  denied: there is no terminal to ask\n")
             out.flush()
             return Decision("no", self.source, problem="there is no terminal to ask")
+        if request.kind == "choose":
+            return self._choose(request)
         offered = request.remember is not None
         if offered:
             target = escape(str(request.remember), keep="")
@@ -253,6 +311,26 @@ class Interactive:
             return Decision("yes", self.source)
         if offered and typed in ALWAYS:
             return Decision("always", self.source)
+        return Decision("no", self.source)
+
+    def _choose(self, request: ApprovalRequest) -> Decision:
+        """One explicit number, or a separate prompt for a typed value. EOF denies."""
+        out = self._output
+        extra = ", o for other" if request.other else ""
+        out.write(f"choose [1-{len(request.shown)}{extra}, Enter to deny] ")
+        out.flush()
+        line = self._stdin.readline(6)
+        if not line.endswith("\n"):
+            return Decision("no", self.source)
+        typed = line.removesuffix("\n")
+        if typed == "o" and request.other:
+            out.write("other value: ")
+            out.flush()
+            line = self._stdin.readline(MAX_TEXT + 2)
+            if line.endswith("\n"):
+                return validate_choice(request, Decision("other", self.source, value=line[:-1]))
+        if typed.isascii() and typed.isdecimal() and not typed.startswith("0"):
+            return validate_choice(request, Decision("choose", self.source, index=int(typed)))
         return Decision("no", self.source)
 
     def _plan(self, plan: PlanText) -> Decision:

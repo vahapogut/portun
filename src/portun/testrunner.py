@@ -66,7 +66,7 @@ class TestApprovals(Scripted):
     def __init__(self) -> None:
         super().__init__([])
 
-    def script(self, answers: Iterable[bool]) -> None:
+    def script(self, answers: Iterable[bool | dict[str, int | str]]) -> None:
         self._answers.extend(answers)
 
 

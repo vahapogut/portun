@@ -12,8 +12,8 @@ One :class:`PlanGuard` belongs to one run of one plan (it is part of the runtime
 * before every sink call, model call and step, whether a limit of ``[plan]`` is reached
   (rule 9, ``R321``): the call or step that would go past it does not happen.
 
-``human.approve`` tells it every value a person approved: that value, and every part of
-it, is a value the person named from then on.
+A human approval or choice registers the value the person authorized. Every part of
+it is a value the person named from then on.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ class PlanGuard:
         return any(N.same(value, approved) for approved in self._approved)
 
     def approved(self, value: Any) -> None:
-        """A person approved ``value`` with ``human.approve``. A copy is kept, so a later
+        """A person approved or chose ``value``. A copy is kept, so a later
         change to the variable it came from changes nothing here."""
         kept = copy_value(value)
         self._approved.extend(_with_parts(kept))

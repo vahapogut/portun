@@ -139,7 +139,7 @@ test "answers must be literals":
     llm.script([Reply(to=email.sender)])
 """
     llm_message = "the answers to llm.script() must be a list of literal values"
-    human_message = "human.script() takes a list of True and False"
+    human_message = "human.script() takes a list of booleans or literal index or value answers"
     assert found(text) == [
         ("E208", 3, llm_message),
         ("E208", 6, llm_message),

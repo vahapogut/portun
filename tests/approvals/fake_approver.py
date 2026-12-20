@@ -36,6 +36,9 @@ def main() -> int:
     out = sys.stdout
     if mode in ("yes", "no", "always"):
         out.write(answer(request, mode) + "\n")
+    elif mode in ("choose", "other"):
+        fields = {"index": 2} if mode == "choose" else {"value": "third"}
+        out.write(json.dumps({"id": request["id"], "answer": mode, **fields}))
     elif mode == "pretty":
         out.write(json.dumps({"answer": "yes", "id": request["id"]}, indent=2) + "\n\n")
     elif mode == "bad-json":

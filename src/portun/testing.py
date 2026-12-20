@@ -258,7 +258,7 @@ def run_program(
     check: bool = True,
     world: FakeWorld | None = None,
     llm: LLMProvider | None = None,
-    approvals: Iterable[bool] | ApprovalHandler = (),
+    approvals: Iterable[bool | dict[str, int | str]] | ApprovalHandler = (),
     path: str = "main.portun",
     audit_content: bool = False,
     pure: tuple[str, ...] = (),

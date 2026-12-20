@@ -26,7 +26,7 @@ protects two things:
 | `portun.toml` and the pure modules it declares | what an MCP server says: its results, tool descriptions, hints and schemas |
 | the MCP servers that `portun.toml` starts (their code) | |
 | the Portun checker and runtime | |
-| the person who answers `human.approve` and `human.confirm` | |
+| the person who answers `human.approve`, `human.choose` and `human.confirm` | |
 | the approval command of `[approvals]` (its code and its answers) | |
 | the list files of `[allowlists]`, and every value added to them by an answer of always | |
 | the request and the tools file of `portun plan` (experimental) | the plan a model writes, until the checker, the rules of a plan and a person have passed it |
@@ -60,7 +60,7 @@ time stops the program; Portun code cannot catch it.
 | I2 | A `public` sink never receives a private value. | `S002` |
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
-| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `allowlist.match`, `allowlist.filter`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016` |
+| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `human.choose`, `allowlist.match`, `allowlist.filter`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016`, `S024` |
 | I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. Portun's own modules are reached only through the definitions that ship with it, which a program may not weaken, and every extern declaration has the parameters of its Python function. A standard library function whose effect is known is declared with at least that effect. | `S010`, `S011`, `S015`, `S017`, `S018`, `S019` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
@@ -126,6 +126,11 @@ affected.
   options, never the untrusted text; the options themselves must be trusted (`S012`).
   `human.approve` shows the value and a reason the developer wrote; an untrusted reason is
   refused (`S013`), so the attacker cannot write the question a person answers.
+  With `human.choose`, even an untrusted list may supply alternatives. Only the string
+  the person selects or types becomes trusted and public. The trusted `other` flag controls
+  free entry (`S024`). Every row has the collection label, provenance and look-alike warnings.
+  A convincing false option can still mislead the person. The audit log holds every displayed
+  option and the selected string in full, including private data.
 - **Dangerous calls need a person.** Every call to a `dangerous` sink (commands, code), and to
   a sink declared with `require_approval=True`, shows its arguments to a person first; without
   a person (no terminal, `--approvals deny`), the answer is no and the program stops.
@@ -278,10 +283,10 @@ written in `portun.toml`, which usually stands for a person somewhere else:
   approves, and so can approve anything. Keep them writable only by the people who may
   approve. Portun starts only the command written there, found in an absolute folder of
   `PATH` or relative to `portun.toml`, never in the current folder, with a clean environment.
-- **The answer is believed only in its exact form.** Anything but `{"id": ..., "answer":
-  "yes"}` (or `always` where offered) with the request's own 128-bit id, within the time
-  limit, from a command that exits with code 0, is a no. A command that cannot be started, a
-  crash, a timeout or more than 64 KiB of output never approves.
+- **Answers must match their request.** Protocol 5 requires the request's 128-bit id.
+  A menu requires an in-range integer row or an explicitly allowed typed value. A yes
+  cannot select a row. A choice cannot approve a sink. A command that fails, times out
+  or writes more than 64 KiB never approves.
 - **The request carries attacker text.** The values a person decides about come from untrusted
   sources, and the person can be fooled by them like a model: an account number with a letter
   from another script, a name that looks like a known payee, a value that carries text meant
@@ -292,7 +297,7 @@ written in `portun.toml`, which usually stands for a person somewhere else:
   cannot check that it does. The example's `review.py` marks untrusted values, escapes
   control characters, shows the warnings, and answers no to a request of a version it does
   not know.
-- **What the command writes stays its own.** Its output and stderr are never shown or logged;
+- **Raw command output is discarded.** The log records the decision and any chosen string, and
   the reason for a no is one of Portun's own sentences. So a command that relays text from
   elsewhere cannot use Portun's terminal or audit log to fool a person or a reviewer.
 - **The request leaves the program.** The values in it are often private, and a command that

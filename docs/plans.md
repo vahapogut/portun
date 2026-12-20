@@ -69,6 +69,7 @@ Values the person named (rule 5):
     allowlist.match(email.sender, contacts) (line 4): chosen by allowlist.match among values the person named
 human.approve calls in the plan: 0
 human.confirm calls in the plan: 0
+human.choose calls in the plan: 0
 Limits: 10 sink calls, 25 model calls, 10000 steps ([plan] in portun.toml)
 Run this plan? [y/N]
 ```
@@ -128,7 +129,16 @@ Every value that reaches a `dest[...]` or `trusted[...]` parameter, or any param
 2. a value of `[vars]`, or an element of a list there, read with `vars.get`;
 3. an element of a named list, read with `allowlist.named`;
 4. a value that `allowlist.match` or `allowlist.filter` chose among such values;
-5. a value that a person approved with `human.approve` while the plan ran, or a part of one.
+5. a value a person approved with `human.approve` or a part of that value, or the single
+   string they selected or typed with `human.choose`.
+
+If the request names a role without an address, the planner is told to ask for a recipient
+with `human.choose(contacts, reason="Who should receive this?", other=True)`.
+The remaining contacts gain no permission. Rule 5 also checks the actual value at the
+sink. Editing the chosen string can require another approval. The summary counts each
+`human.choose` call site once, even inside a loop. Approval protocol 5 carries this count
+as `plan.summary.human_choose` and sends each [choice](approvals.md#choosing-a-value)
+as its own request.
 
 A text is in the request only as the same characters, at word boundaries: `Bob@example.com`
 is not `bob@example.com`, an address with a Cyrillic letter that looks the same is another
@@ -183,7 +193,7 @@ checker cannot read meaning, and the planner, which can, is the part that may be
 - **Two attempts.** If the checker refuses the first plan, its messages go back to the
   planner once: positions, codes and labels of the plan's own text, since no data exists yet.
   If the second plan is refused too, the command stops and nothing runs.
-- **Approvals while it runs.** A plan may call `human.approve` and `human.confirm`, and a
+- **Approvals while it runs.** A plan may call `human.approve`, `human.choose` and `human.confirm`, and a
   `dangerous` sink asks before each call. Each goes to you as in any program; the command
   never answers them.
 

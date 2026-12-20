@@ -1,0 +1,3 @@
+# Untrusted data cannot turn on free entry.
+use demo.mail
+human.choose(["Alice"], reason="Recipient?", other=bool(read_inbox(1)))  # expect: S024

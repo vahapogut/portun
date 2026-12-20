@@ -29,7 +29,7 @@ from enum import StrEnum
 
 from portun import ast as A
 from portun.allowlists import NamedList
-from portun.diagnostics import Diagnostic
+from portun.diagnostics import ERROR_CODES, Diagnostic
 from portun.labels import TOP, Label
 from portun.names import (
     BUILTIN_FUNCTIONS,
@@ -925,6 +925,12 @@ class _DeclarationChecker:
             name_expr = self._arguments(call, name, functions[attr]).get("name")
             self._list_name(name_expr, "allowlist.named() takes the name of a list")
             return
+        if name == "human.choose":
+            args = self._arguments(call, name, functions[attr])
+            for key, arg in args.items():
+                if _wrong_choice_literal(key, arg):
+                    self._report("E223", ERROR_CODES["E223"], arg.span)
+            return
         if name == "human.approve":
             remember = self._arguments(call, name, functions[attr]).get("remember")
             self._list_name(remember, "human.approve() takes the name of a list in remember")
@@ -1025,8 +1031,14 @@ class _DeclarationChecker:
         if answers is None:
             return
         if name == "human.script":
-            if not _bool_list(answers):
-                self._report("E208", "human.script() takes a list of True and False", answers.span)
+            if not isinstance(answers, A.ListExpr) or not all(
+                _human_answer(elt) for elt in answers.elts
+            ):
+                self._report(
+                    "E208",
+                    "human.script() takes a list of booleans or literal index or value answers",
+                    answers.span,
+                )
         elif not (
             isinstance(answers, A.ListExpr)
             and all(_literal(elt, self.decls.records) for elt in answers.elts)
@@ -1127,10 +1139,29 @@ def _literal(expr: A.Expr, records: dict[str, RecordInfo]) -> bool:
     return False
 
 
-def _bool_list(expr: A.Expr) -> bool:
-    return isinstance(expr, A.ListExpr) and all(
-        isinstance(elt, A.Constant) and type(elt.value) is bool for elt in expr.elts
+def _wrong_choice_literal(key: str, arg: A.Expr) -> bool:
+    """Diagnose literal type errors without evaluating expressions (ADR-0102)."""
+    if isinstance(arg, A.Constant):
+        return type(arg.value) is not {"options": list, "reason": str, "other": bool}[key]
+    if isinstance(arg, A.ListExpr):
+        return key != "options" or any(_wrong_choice_literal("reason", item) for item in arg.elts)
+    if isinstance(arg, A.FString):
+        return key != "reason"
+    return isinstance(arg, (A.DictExpr, A.TupleExpr, A.DictComp)) or (
+        isinstance(arg, A.ListComp) and key != "options"
     )
+
+
+def _human_answer(expr: A.Expr) -> bool:
+    """Only literal answers can stand in for a person in a test (ADR-0103)."""
+    match expr:
+        case A.Constant(value=value):
+            return type(value) is bool
+        case A.DictExpr(keys=[A.Constant(value=key)], values=[A.Constant(value=value)]):
+            return (key == "index" and type(value) is int) or (
+                key == "value" and type(value) is str
+            )
+    return False
 
 
 def _all_bindings(body: list[A.Stmt]) -> set[str]:

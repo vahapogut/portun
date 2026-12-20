@@ -1,0 +1,3 @@
+# An attacker may supply options, never the reason.
+use demo.mail
+human.choose(["Alice"], reason=read_inbox(1)[0].body)  # expect: S013

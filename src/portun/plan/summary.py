@@ -33,9 +33,10 @@ class Summary:
     approvals: int
     confirmations: int
     limits: PlanLimits
+    choices: int = 0
 
     def to_json(self) -> dict[str, Any]:
-        """The summary in an approval request (``plan.summary``, protocol version 4)."""
+        """The summary in an approval request (``plan.summary``, protocol version 5)."""
         return {
             "sinks": [
                 {"function": s.function, "kind": s.kind, "asks": s.asks, "lines": list(s.lines)}
@@ -56,6 +57,7 @@ class Summary:
             ],
             "human_approve": self.approvals,
             "human_confirm": self.confirmations,
+            "human_choose": self.choices,
             "limits": self.limits.json(),
         }
 
@@ -65,7 +67,12 @@ def summarize(result: CheckResult, limits: PlanLimits) -> Summary:
     if analysis is None:
         return Summary((), (), 0, 0, limits)
     return Summary(
-        analysis.sinks, analysis.values, analysis.approvals, analysis.confirmations, limits
+        analysis.sinks,
+        analysis.values,
+        analysis.approvals,
+        analysis.confirmations,
+        limits,
+        analysis.choices,
     )
 
 
@@ -130,5 +137,6 @@ def render_plan(text: str, shown: str, request: Request, summary: Summary) -> st
         out.append("Values the person named (rule 5): none")
     out.append(f"human.approve calls in the plan: {summary.approvals}")
     out.append(f"human.confirm calls in the plan: {summary.confirmations}")
+    out.append(f"human.choose calls in the plan: {summary.choices}")
     out.append(f"Limits: {limits_text(summary.limits)} ([plan] in portun.toml)")
     return "\n".join(out) + "\n"

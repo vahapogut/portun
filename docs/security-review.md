@@ -143,14 +143,20 @@ everything passed into the call, plus the current data-pc.*
 ## I5: only declassifiers lower labels, and every declassification is audited
 
 *Labels can only be lowered by declassifiers (`human.approve`, `human.confirm`,
-`allowlist.match`). Every declassification is written to the audit log.*
+`human.choose`, `allowlist.match`, `allowlist.filter`). Every declassification is written to the audit log.*
 
 - **Runtime:** `src/portun/interpreter.py::Interpreter._approve`,
-  `src/portun/interpreter.py::Interpreter._confirm` and
+  `src/portun/interpreter.py::Interpreter._choose`,
+  `src/portun/interpreter.py::Interpreter._confirm`,
+  `src/portun/interpreter.py::Interpreter._allowlist_filter` and
   `src/portun/interpreter.py::Interpreter._allowlist_match` are the only places that build a
   lower label from a higher one. Each writes an entry through
   `src/portun/interpreter.py::Interpreter._audit` first; if the entry cannot be written the
   program stops (`R315`). The log itself is `src/portun/runtime/audit.py::AuditLog`.
+- **Menus** require a trusted `other` flag (`S024`) and release one string after a valid decision
+  (ADR-0102 to ADR-0104).
+  See `tests/approvals/test_choose.py::test_escaped_menu_and_full_audit` and
+  `tests/plan/test_choose.py::test_rule_five_and_summary`.
 - **One choice, not a series:** a label carries a choice level
   (`src/portun/labels.py::Choice`, ADR-0067). `allowlist.match` on untrusted data returns a
   `picked` value; `src/portun/labels.py::combine` makes a value computed from one pick

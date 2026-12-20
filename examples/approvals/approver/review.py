@@ -20,7 +20,7 @@ Rule 5 only checks that a value is in the request, not what the request says abo
 write to eve@evil.example" names that address too), so every value of the request is shown
 with the sentences it is in, the value marked: read them.
 
-It reads version 4 of the request, the first whose plan has those sentences. A request of
+It reads version 5, which adds numbered choices and counts them in a plan. A request of
 another version is answered no without being shown.
 """
 
@@ -35,11 +35,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-VERSION = 4
+VERSION = 5
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 HEADLINES = {
     "approve": "approval needed",
     "confirm": "question",
+    "choose": "choice needed",
     "sink": "approval needed before calling a sink",
     "plan": "plan to approve",
 }
@@ -121,6 +122,7 @@ def describe_plan(plan: dict[str, Any]) -> list[str]:
                 lines.append(head)
     lines.append(f"  human.approve calls in the plan: {int(summary['human_approve'])}")
     lines.append(f"  human.confirm calls in the plan: {int(summary['human_confirm'])}")
+    lines.append(f"  human.choose calls in the plan: {int(summary['human_choose'])}")
     limits = summary["limits"]
     lines.append(
         f"  limits: {int(limits['max_sink_calls'])} sink calls, "
@@ -152,12 +154,34 @@ def choose(typed: str, offered_always: bool) -> str:
     return "no"
 
 
-def write_answer(queue: Path, request_id: str, answer: str) -> None:
+def pick(request: dict[str, Any]) -> dict[str, Any]:
+    """Numbers start at one. Only a second prompt can supply a typed value."""
+    no = {"answer": "no"}
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        return no
+    size = len(request["shown"])
+    offered = request.get("other") is True
+    extra = ", o for other" if offered else ""
+    try:
+        typed = input(f"choose [1-{size}{extra}, Enter to deny] ")
+        if typed == "o" and offered:
+            value = input("other value: ")
+            if value.strip() and value.isprintable():
+                return {"answer": "other", "value": value}
+        if typed in {str(i) for i in range(1, size + 1)}:
+            return {"answer": "choose", "index": int(typed)}
+    except (EOFError, ValueError, OSError):
+        return no
+    return no
+
+
+def write_answer(queue: Path, request_id: str, answer: str | dict[str, Any]) -> None:
     answers = queue / "answers"
     answers.mkdir(parents=True, exist_ok=True)
     path = answers / f"{request_id}.json"
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps({"answer": answer}) + "\n", encoding="utf-8", newline="\n")
+    payload = {"answer": answer} if isinstance(answer, str) else answer
+    temporary.write_text(json.dumps(payload) + "\n", encoding="utf-8", newline="\n")
     os.replace(temporary, path)
 
 
@@ -214,6 +238,12 @@ def main(argv: list[str]) -> int:
                     continue
                 offered = request.get("always") is True
                 print("\n" + "\n".join(describe(request)))
+                if request.get("kind") == "choose":
+                    choice = pick(request)
+                    write_answer(queue, request_id, choice)
+                    answered.add(request_id)
+                    print(f"answered {choice['answer']}")
+                    continue
                 question = "allow? [y/N/a] " if offered else "allow? [y/N] "
                 if request.get("kind") == "plan":
                     question = "run this plan? [y/N] "

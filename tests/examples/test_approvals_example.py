@@ -243,7 +243,7 @@ def test_review_escapes_what_a_warning_says():
     assert "    in ASCII: \\u202e'x'" in lines
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 6])
 def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch, capsys, version):
     """A request of version 1 has no warnings, one of version 2 cannot be a plan, and the plan
     of one of version 3 has no sentences of the request (ADR-0097): none is shown as if this
@@ -264,7 +264,7 @@ def test_review_answers_no_to_a_request_of_another_version(tmp_path, monkeypatch
     assert review.main(["review.py", str(tmp_path / "queue")]) == 0
     answer = tmp_path / "queue" / "answers" / f"{old['id']}.json"
     assert json.loads(answer.read_text(encoding="utf-8")) == {"answer": "no"}
-    assert f"a request of version {version}, and this reviewer reads version 4" in (
+    assert f"a request of version {version}, and this reviewer reads version 5" in (
         capsys.readouterr().out
     )
 
@@ -356,6 +356,7 @@ def plan_json() -> dict[str, Any]:
         ],
         "human_approve": 1,
         "human_confirm": 0,
+        "human_choose": 0,
         "limits": {"max_sink_calls": 10, "max_llm_calls": 25, "max_steps": 10000},
     }
     asked = ApprovalRequest(
@@ -389,6 +390,7 @@ def test_review_shows_a_plan_with_its_summary():
         '      "Hi" (line 2): word for word in the request: "Say «Hi»."',
         "  human.approve calls in the plan: 1",
         "  human.confirm calls in the plan: 0",
+        "  human.choose calls in the plan: 0",
         "  limits: 10 sink calls, 25 model calls, 10000 steps",
         f"  program plan.portun, SHA-256 {request['plan']['sha256']}",
     ]
@@ -467,3 +469,40 @@ def test_duplicate_invoice_in_one_batch_is_not_paid_twice(copy):
     with person(copy / "queue", ["yes", "yes"]) as someone:
         assert run(copy) == EXIT_FAILURE
     assert len(payments(copy)) == len(someone.seen) == 1
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        (["2"], {"answer": "choose", "index": 2}),
+        (["o", "third"], {"answer": "other", "value": "third"}),
+        (["0"], {"answer": "no"}),
+        (["3"], {"answer": "no"}),
+        (["yes"], {"answer": "no"}),
+    ],
+)
+def test_review_and_queue_choose(copy, monkeypatch, typed, expected):
+    choices = iter(typed)
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    message = {
+        **REQUEST,
+        "kind": "choose",
+        "function": "human.choose",
+        "other": True,
+        "shown": [{**REQUEST["shown"][0], "name": str(i)} for i in (1, 2)],
+    }
+    assert review.pick(message) == expected
+    assert "2 [UNTRUSTED, private]" in "\n".join(review.describe(message))
+    (copy / "main.portun").write_text(
+        'print(human.choose(["a","b"], reason="Who?", other=True))\n', encoding="utf-8"
+    )
+    with person(copy / "queue", [expected]):
+        assert run(copy) == (EXIT_FAILURE if expected["answer"] == "no" else EXIT_OK)
+    assert audit(copy)[0]["answer"]["answer"] == expected["answer"]
+
+
+def test_the_reviewer_cannot_choose_from_a_pipe(monkeypatch):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("1\n"))
+    assert review.pick({**REQUEST, "kind": "choose", "other": False}) == {"answer": "no"}

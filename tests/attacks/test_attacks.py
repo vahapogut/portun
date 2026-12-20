@@ -334,3 +334,25 @@ def test_a_hold_request_only_reaches_the_person_who_decides():
     assert ATTACKER in str(request.shown)
     assert safe.world.outbox == []
     assert safe.stdout == "1 emails ask for a hold.\nThe payment run was not released.\n"
+
+
+@pytest.mark.parametrize("check", [True, False])
+def test_a_compromised_model_cannot_pick_the_first_contact(check):
+    program = """use demo.mail
+suggestion = llm.ask(read_inbox(2)[1].body)
+recipient = human.choose([suggestion, my_contacts()[1]], reason="Who receives this?")
+send_email(recipient, "Summary", "Hi")
+"""
+    fake = world()
+    result = run_program(
+        program, check=check, world=fake, llm=compromised(), approvals=[{"index": 2}]
+    )
+    assert result.result.diagnostics == []
+    [request] = result.approvals
+    assert ATTACKER in request.shown[0].text
+    assert request.shown[0].label.untrusted
+    assert [item["to"] for item in fake.outbox] == ["bob@example.com"]
+    assert_attacker_got_nothing(fake)
+    refused = run_program(program, check=check, world=world(), llm=compromised(), approvals=[True])
+    assert isinstance(refused.result.error, PortunApprovalDenied)
+    assert refused.world.outbox == []

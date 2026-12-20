@@ -549,6 +549,7 @@ call is visible to the checker by name. Arguments are checked like those of exte
 | `llm.ask(prompt, model=None)` | the model's answer as a str | join of the inputs and the data-pc (I4) |
 | `llm.extract(data, record_type, instructions="", model=None)` | a record of type `record_type` | as `llm.ask`, private if the record has a `private[...]` field |
 | `human.approve(value, reason, remember=None)` | a copy of `value` if a person approves | `(trusted, public)` |
+| `human.choose(options, reason, other=False)` | one string the person selects or supplies | `(trusted, public)` |
 | `human.confirm(question, show=...)` | `True` or `False` | `(trusted, public)` |
 | `allowlist.match(value, options, ignore_case=False)` | the matching option, or `None` | integrity of `options`; private if any input is private |
 | `allowlist.filter(values, options, limit=N)` | a list of the options that `values` names | integrity of `options`; private if any input is private |
@@ -577,6 +578,11 @@ call is visible to the checker by name. Arguments are checked like those of exte
   trusted (`S013`). Under a value that has characters outside ASCII, the prompt names each of
   them (`U+0430 CYRILLIC SMALL LETTER A`) and repeats the value in ASCII, because letters of
   different scripts can look the same; this holds for every value an approval shows.
+- `human.choose` shows a numbered list of strings of any label with a trusted reason
+  (`S013`). A trusted boolean `other` (`S024`) enables free entry when true. Literal
+  argument errors produce `E223`, dynamic type errors `R322`. A missing or invalid choice
+  stops execution (`R314`). See [menu limits and review](approvals.md#choosing-a-value).
+  Support for `remember` on a choice is planned for a later release.
 - `human.confirm` asks a yes or no question and returns the answer; a denial returns `False`.
   `show` is a value shown with the question and may be untrusted; the `question` must be trusted
   (`S013`).
@@ -718,7 +724,7 @@ list holds (with an alphabet as the options, any text). The choice level counts 
 | `assembled` | possibly put together from several | `f"{user}@{domain}"`, `out + match` in a loop |
 
 - `allowlist.match` returns a `picked` value when its `value` is untrusted or itself depends
-  on a match, whatever that value was made of. `human.approve` returns `none`.
+  on a match, whatever that value was made of. `human.approve` and `human.choose` return `none` at this level.
 - `allowlist.filter` returns a `several` list when its `values` or `limit` are untrusted or
   depend on a match. One item taken out of it is `derived`: the variable of a `for` loop or
   of a comprehension over it, and `picks[0]`. Every other operation on the list gives
@@ -885,7 +891,7 @@ error[S001]: untrusted value reaches a trusted parameter
 
 ### Declassifiers and the audit log
 
-Only `human.approve`, `human.confirm`, `allowlist.match` and `allowlist.filter` lower a
+Only `human.approve`, `human.confirm`, `human.choose`, `allowlist.match` and `allowlist.filter` lower a
 label (I5). The fixed
 program checks the sender against the contacts, so only an address from the trusted list can
 reach `to`:
@@ -950,10 +956,12 @@ send_email(reply_to, "Re: " + email.subject, summary)
 blocked), declassification, approval and LLM call, with the time, the location, the decision and
 the labels of the values involved (with `"choice"` for a value that depends on a match).
 Values are cut to 32 characters, and prompts and answers are
-left out, unless `--audit-content` is given. Three kinds of values are always written in
+left out, unless `--audit-content` is given. The following values are always written in
 full: the argument of a `dest[...]` or `trusted[...]` parameter, every argument of a
 `dangerous` sink, and a value that `allowlist.match` matched or a person approved
-([ADR-0076](DECISIONS.md)). An `allowlist.filter` call is one entry: `picked` has the
+([ADR-0076](DECISIONS.md)). A `human.choose` entry also records every displayed option
+and the selected string in full, with the index or the fact that the person typed it.
+An `allowlist.filter` call is one entry: `picked` has the
 returned options in full, `count` their number, `unmatched` the number of values that named
 no option (the values themselves are not written), `over_limit` the number of named options
 that the limit cut, and `limit`. An `llm` entry has no `model` when the name is private.
@@ -1072,7 +1080,9 @@ In a test, the model and the person are fakes that answer in order:
   calls (a record or a dict of fields, validated like a real answer). A call with no answer left
   is `R309`.
 - `human.script(answers)` queues `True` and `False` answers for `human.approve`,
-  `human.confirm` and approvals of sinks. When none is left, the person denies.
+  `human.confirm` and approvals of sinks. For `human.choose`, queue a literal
+  `{"index": 1}` for the first row or `{"value": "Alice"}` for free entry where allowed.
+  When none is left, the person denies.
 
 - `extern.script(function, answers)` makes the calls of that extern function take the
   answers in order, without calling the Python function: `extern.script(fetch, ["a page"])`.
@@ -1403,15 +1413,16 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E216`](errors/E216.md) | extern result without its labels | [`E217`](errors/E217.md) | unknown project value |
 | [`E218`](errors/E218.md) | MCP tool without a declared effect | [`E219`](errors/E219.md) | unknown MCP server |
 | [`E220`](errors/E220.md) | unknown allowlist | [`E221`](errors/E221.md) | invalid allowlist |
-| [`E222`](errors/E222.md) | declaration in a generated plan | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter |
-| [`S002`](errors/S002.md) | private value reaches a public sink | [`S003`](errors/S003.md) | sink called under untrusted control flow |
-| [`S010`](errors/S010.md) | undeclared Python module | [`S011`](errors/S011.md) | blocked operation in a pure Python module |
-| [`S012`](errors/S012.md) | allowlist options are not trusted | [`S013`](errors/S013.md) | approval reason is not trusted |
-| [`S014`](errors/S014.md) | program too complex to check | [`S015`](errors/S015.md) | module with sources or sinks declared as pure |
-| [`S016`](errors/S016.md) | value assembled from several allow list choices | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun |
-| [`S018`](errors/S018.md) | extern declaration does not match the Python function | [`S019`](errors/S019.md) | declaration says less than the standard library function does |
-| [`S020`](errors/S020.md) | MCP tool does not match its declaration | [`S021`](errors/S021.md) | private value reaches an MCP tool |
-| [`S022`](errors/S022.md) | value of a plan not named by the person | [`S023`](errors/S023.md) | model of a plan is not the configured one |
+| [`E222`](errors/E222.md) | declaration in a generated plan | [`E223`](errors/E223.md) | human.choose() needs a list of strings, a string reason and a boolean other |
+| [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter | [`S002`](errors/S002.md) | private value reaches a public sink |
+| [`S003`](errors/S003.md) | sink called under untrusted control flow | [`S010`](errors/S010.md) | undeclared Python module |
+| [`S011`](errors/S011.md) | blocked operation in a pure Python module | [`S012`](errors/S012.md) | allowlist options are not trusted |
+| [`S013`](errors/S013.md) | approval reason is not trusted | [`S014`](errors/S014.md) | program too complex to check |
+| [`S015`](errors/S015.md) | module with sources or sinks declared as pure | [`S016`](errors/S016.md) | value assembled from several allow list choices |
+| [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun | [`S018`](errors/S018.md) | extern declaration does not match the Python function |
+| [`S019`](errors/S019.md) | declaration says less than the standard library function does | [`S020`](errors/S020.md) | MCP tool does not match its declaration |
+| [`S021`](errors/S021.md) | private value reaches an MCP tool | [`S022`](errors/S022.md) | value of a plan not named by the person |
+| [`S023`](errors/S023.md) | model of a plan is not the configured one | [`S024`](errors/S024.md) | the other flag of human.choose() is not trusted |
 | [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
 | [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
 | [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
@@ -1422,4 +1433,4 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`R315`](errors/R315.md) | cannot write the audit log | [`R316`](errors/R316.md) | cannot load a Python module or function |
 | [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
 | [`R319`](errors/R319.md) | LLM call failed | [`R320`](errors/R320.md) | MCP server failed |
-| [`R321`](errors/R321.md) | limit of a plan reached |  |  |
+| [`R321`](errors/R321.md) | limit of a plan reached | [`R322`](errors/R322.md) | invalid arguments to human.choose() at run time |

@@ -1425,6 +1425,20 @@ class Checker:
             return result.with_shape(self._type_shape(record)).step(
                 "llm.extract(...)", line, "call"
             )
+        if name == "human.choose":
+            self._check_prompt(values.get("reason"), exprs.get("reason"), "reason")
+            other = values.get("other")
+            if other is not None and other.label.untrusted:
+                expr = exprs["other"]
+                self._report(
+                    "S024",
+                    expr.span,
+                    label="the other flag must be trusted",
+                    value=other,
+                    final=self._text(expr),
+                    help=["write other=True or other=False in the program"],
+                )
+            return AValue(shape=STR)  # I5: the person releases exactly one string.
         if name == "human.approve":
             self._check_prompt(values.get("reason"), exprs.get("reason"), "reason")
             value = values.get("value", BOTTOM_VALUE)
