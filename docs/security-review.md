@@ -16,6 +16,8 @@ These checks extend the historical record. They do not constitute an independent
 |---|---|---|
 | MCP | Tool declarations, server replies and private arguments | `tests/mcp/test_runtime.py`, `tests/mcp/test_private_arguments.py` |
 | Approval command | Responses and plan requests | `tests/approvals/test_command.py`, `tests/approvals/test_plan_requests.py` |
+| Choices | Menu integrity, denial and rule 5 | `tests/approvals/test_choose.py`, `tests/plan/test_choose.py` |
+| Terminal | Outside text, source marks and escaping | `tests/runtime/test_mark_untrusted.py` |
 | Named lists | Refused values, concurrent additions and failed writes | `tests/allowlists/test_remember.py` |
 | Experimental planner | Request constraints, approval and execution limits | `tests/plan/test_command.py`, `tests/plan/test_limits.py` |
 | Audit log | Result correlation and unknown outcomes | `tests/runtime/test_audit.py` |

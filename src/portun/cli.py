@@ -417,6 +417,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     base = config.root if config.root is not None else path.parent
     services = Services(
         progress=progress,
+        mark_untrusted=args.mark_untrusted,
         externs=PythonExterns(paths),
         mcp=MCPServers(config.mcp, base),
         approvals=approvals,
@@ -526,6 +527,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     )
     services = Services(
         progress=progress,
+        mark_untrusted=args.mark_untrusted,
         externs=PythonExterns(paths),
         mcp=MCPServers(config.mcp, base),
         approvals=DenyAll(),
@@ -1034,6 +1036,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME=VALUE",
         help="replace a value of [vars] in portun.toml for this plan",
     )
+    for command in (run_cmd, plan_cmd):
+        command.add_argument(
+            "--mark-untrusted",
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help="mark untrusted print output with its sources (default: on for a terminal). "
+            "Terminal control characters are always escaped in untrusted text",
+        )
     plan_cmd.set_defaults(handler=_cmd_plan)
 
     init_cmd = commands.add_parser(

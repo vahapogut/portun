@@ -853,8 +853,15 @@ the call:
 
 For I2 and I3 the control-pc of a call includes the label of every `assert` before it.
 
-`print` is a built-in local sink: it accepts any value, and non-printable characters in
-untrusted text (escape sequences, carriage returns) are escaped before they reach the terminal.
+`print` is a local sink and accepts any value. On a terminal, every line of an untrusted
+value starts with `│` (`|` if the encoding needs ASCII). The first line names the sources,
+for example `│ [from read_inbox()] Hello`. The mark follows the value's integrity, so it
+covers a whole mixed f-string, including any literal prefix. A trusted private value is
+unmarked. The same rules apply to untrusted `sep` and `end`.
+
+The terminal always escapes controls and bidi formatting in untrusted text. Newlines
+separate lines. Pipes and files keep their previous layout, including tabs, and have no
+marks by default. Either command can override marking (ADR-0106).
 
 A security error found at run time stops the program; Portun code cannot catch it (I7). A
 program that `portun check` accepts never raises an I1 to I3 violation at run time on the
@@ -1287,6 +1294,7 @@ Options of `portun run`:
 | `--audit-log PATH` | where to append the audit log (default: `[audit] log`, else `audit.jsonl` next to the program) |
 | `--audit-content` | write full values, prompts and answers to the audit log |
 | `--approvals interactive\|deny\|command` | ask a person on the terminal (default; denied when stdin is not a terminal; `y` or `yes` approves, and `a` or `always` too where `remember` offers it), deny every approval, or ask the command of `[approvals]` ([Approvals](approvals.md#asking-a-command); a usage error without that section) |
+| `--mark-untrusted`, `--no-mark-untrusted` | force source marks on or off for untrusted print output. Escaping on the terminal stays on |
 | `--llm-fixture PATH` | answer every LLM call with the fake provider described by a JSON file; no real model is called, whatever `[llm] provider` says |
 | `--set NAME=VALUE` | replace a value of `[vars]` for this run. Only a name that the table has, and a value of the type written there (a string, a whole number, a number, `true` or `false`; not a list); anything else is a usage error and nothing runs. The value is trusted, like the table: the person who starts the program decides it. Each replacement is written to the audit log |
 | `--verbose` | print a line on stderr for every sink call and model call as it happens (function, place, decision; for a model call its model, duration and reported tokens), and the totals at the end; never a value, a prompt or an answer. Control characters are escaped, and a private model name is shown as `private model` |
@@ -1299,6 +1307,7 @@ as the request gets your trust, so never pass text that someone else wrote.
 | Option | Meaning |
 |---|---|
 | `--request-file PATH` | read the request from a file instead of the command line |
+| `--mark-untrusted`, `--no-mark-untrusted` | as for `portun run`, applied to the running program |
 | `--print-only` | show the plan and its summary on stdout, and run nothing |
 | `--approvals interactive\|deny\|command` | who approves the plan and every approval it asks for: the terminal (default; `Run this plan? [y/N]`, and the plan does not run without a terminal), nobody, or the command of `[approvals]`, which gets a request of kind `plan` |
 | `--audit-log PATH` | where to append the audit log (default: `[audit] log`, else `audit.jsonl` next to the tools file); the request and every attempt of the planner are always written in full |

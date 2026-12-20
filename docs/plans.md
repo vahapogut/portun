@@ -228,6 +228,10 @@ request and the summary ([approvals](approvals.md#plans)), and
 `examples/approvals/approver/review.py` shows it. A plan is approved for one run: it is never
 offered **always**.
 
+While the plan runs, untrusted `print` output on a terminal carries a source mark.
+Use `--mark-untrusted` to include it in redirected output or `--no-mark-untrusted`
+to suppress it. Terminal escaping stays on. These flags leave the plan preview unchanged.
+
 No option skips the approval. `--print-only` shows the plan and its summary and runs nothing.
 
 ## The audit log

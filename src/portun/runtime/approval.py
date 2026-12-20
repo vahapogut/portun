@@ -37,6 +37,7 @@ from portun.runtime.terminal import (
     code_point,
     describe_character,
     escape,
+    is_terminal,
     outside_ascii,
 )
 
@@ -266,7 +267,7 @@ class Interactive:
 
     def answer(self, request: ApprovalRequest) -> Decision:
         if request.kind == "choose":
-            if not (_is_terminal(self._stdin) and _is_terminal(self._output)):
+            if not (is_terminal(self._stdin) and is_terminal(self._output)):
                 return Decision("no", self.source, problem="there is no terminal to ask")
             try:
                 return self._prompt(request)
@@ -291,7 +292,7 @@ class Interactive:
             for ref in sorted(shown.label.provenance):
                 origin = escape(f"{ref.name} ({ref.file}:{ref.line})", keep="")
                 out.write(f"    from {origin}\n")
-        if not _is_terminal(self._stdin):
+        if not is_terminal(self._stdin):
             out.write("  denied: there is no terminal to ask\n")
             out.flush()
             return Decision("no", self.source, problem="there is no terminal to ask")
@@ -338,7 +339,7 @@ class Interactive:
         it, anything else does not. Without a terminal it is not run."""
         out = self._output
         out.write("\n" + plan.display)
-        if not _is_terminal(self._stdin):
+        if not is_terminal(self._stdin):
             out.write("  denied: there is no terminal to ask\n")
             out.flush()
             return Decision("no", self.source, problem="there is no terminal to ask")
@@ -391,10 +392,3 @@ def look_alike_warnings(text: str) -> tuple[LookAlikes, ...]:
     if not strange:
         return ()
     return (LookAlikes(tuple(strange), ascii_form(text)),)
-
-
-def _is_terminal(stream: TextIO) -> bool:
-    try:
-        return stream.isatty()
-    except (AttributeError, ValueError, OSError):
-        return False

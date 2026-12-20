@@ -443,3 +443,23 @@ def test_model_failure_records_attempt_duration_without_inventing_usage(tmp_path
     assert failed["duration_ms"] >= 0
     assert "input_tokens" not in failed
     assert "output_tokens" not in failed
+
+
+def test_approved_plan_still_needs_a_choice_and_marks_external_output(
+    tmp_path, monkeypatch, mailbox
+):
+    asking = (
+        'to = human.choose(my_contacts(), reason="Recipient?", other=True)\n'
+        'send_email(to, "Summary", "text")\n'
+        "print(read_inbox(1)[0].sender)\n"
+    )
+    tools, fixture = project(tmp_path, [block(asking)])
+    screen, log = Terminal(), io.StringIO()
+    monkeypatch.setattr("sys.stdin", Terminal("y\no\nnew@example.org\n"))
+    monkeypatch.setattr("sys.stderr", screen)
+    monkeypatch.setattr("sys.stdout", log)
+    assert plan(tools, fixture, "--mark-untrusted") == EXIT_OK
+    assert "human.choose calls in the plan: 1\n" in screen.getvalue()
+    assert log.getvalue().startswith("│ [from read_inbox()] ")
+    assert [item["to"] for item in mailbox.outbox] == ["new@example.org"]
+    assert steps(tmp_path) == ["request", "attempt", "approval", "declassify", "sink", "result"]

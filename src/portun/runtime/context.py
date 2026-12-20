@@ -59,6 +59,8 @@ class Services:
     """``portun run --verbose``: told about every audit entry after it is written."""
     allowlists: Mapping[str, NamedList] = field(default_factory=dict)
     """``[allowlists]``, read once when the run starts (ADR-0090)."""
+    mark_untrusted: bool | None = None
+    """Mark outside text on stdout. None follows the stream's terminal status (ADR-0106)."""
     plan: PlanGuard | None = None
     """The rules and limits of a generated plan (ADR-0084), for a run of one; ``None`` for
     any other program."""

@@ -2984,3 +2984,17 @@ a comparison between the frozen table and a later working tree. As for experimen
 verify every registered digest from a Git archive of the original run commit. Also compare
 the source and guide against the release tag and require the original preregistration to
 remain intact. The live runner still refuses changed inputs. No new measurement is implied.
+
+## ADR-0106: Quote untrusted output at the point of display
+
+**Accepted.** Escaping a cursor movement cannot distinguish an ordinary line of outside
+text from a status message. Mark each untrusted string passed to `print`, including `sep`
+and `end`, with a vertical bar on every line and the source names on the first. Use `│`
+for a continuous margin, or `|` in encodings that lack it. No color or terminal escape
+sequence is needed. An f-string has one label, so the whole string is marked. A trusted
+private value gets no mark. A mark indicates provenance, never a verdict about the text.
+
+Enable marks on a terminal by default. Leave machine output unchanged unless the caller
+opts in. Both `run` and `plan` accept either override. Terminal output always escapes
+nonprinting characters except line feeds, even with marks off. A plain pipe retains
+the existing tab and newline layout. This preserves existing redirected output and tests.

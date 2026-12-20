@@ -17,7 +17,9 @@ prompt, the helpers below say which characters are outside ASCII and show the va
 from __future__ import annotations
 
 import unicodedata
-from typing import Final
+from typing import Final, TextIO
+
+from portun.labels import Label
 
 KEEP_LAYOUT: Final = "\n\t"
 """Characters ``print`` keeps: line breaks and tabs only change layout."""
@@ -59,3 +61,38 @@ def ascii_form(text: str) -> str:
     """``text`` in printable ASCII only: every other character as a backslash escape, so
     that two texts that look the same and are not the same are written differently."""
     return escape(text, keep="").encode("ascii", "backslashreplace").decode("ascii")
+
+
+def is_terminal(stream: TextIO) -> bool:
+    try:
+        return stream.isatty()
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def untrusted_text(text: str, label: Label, stream: TextIO, mark: bool | None) -> str:
+    """Quote each line independently of escaping (ADR-0106).
+
+    An injected newline must not create an unmarked status line. An explicit opt-out
+    changes only the margin. Preserve the layout of a plain pipe, including tabs.
+    """
+    tty = is_terminal(stream)
+    marked = tty if mark is None else mark
+    shown = escape(text, keep="\n" if tty or marked else KEEP_LAYOUT)
+    if not tty and not marked:
+        return shown
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    if marked:
+        bar = "│"
+        try:
+            bar.encode(encoding)
+        except UnicodeEncodeError:
+            bar = "|"
+        names = ", ".join(sorted({escape(ref.name, keep="") for ref in label.provenance}))
+        source = f"from {names}" if names else "untrusted"
+        shown = f"{bar} [{source}] " + shown.replace("\n", f"\n{bar} ")
+    try:
+        shown.encode(encoding)
+    except UnicodeEncodeError:
+        return shown.encode(encoding, "backslashreplace").decode(encoding)
+    return shown

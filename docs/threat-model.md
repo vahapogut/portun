@@ -136,13 +136,15 @@ affected.
   a person (no terminal, `--approvals deny`), the answer is no and the program stops.
 - **Everything is audited.** Every sink call, blocked call and declassification is written to
   an append-only JSON Lines log with the labels and their provenance.
-- **Terminals are protected.** Untrusted text is escaped before it is printed, so an email
-  cannot clear the screen, move the cursor or forge an approval prompt.
+- **Terminal output shows where outside text came from.** Portun escapes control and
+  bidi formatting characters in untrusted print arguments even with `--no-mark-untrusted`.
+  By default each line on a terminal carries a bar and the first names the sources.
+  Redirected output has no marks unless you pass `--mark-untrusted`. A viewer that
+  redisplays such output must make its own trust boundary clear.
 - **Look-alike letters are named.** An address that starts with the Cyrillic letter U+0430
   reads `alice@example.com` on the screen. When an approval shows a value with characters
   outside ASCII, it lists them by code point and Unicode name and repeats the value in
-  ASCII (`'\u0430lice@example.com'`). `print` is not changed: text in any script prints as
-  it is.
+  ASCII (`'\u0430lice@example.com'`). Printable letters remain readable in their original script.
 - **Python is contained.** A program only holds Python objects of the modules its project
   declared: a module that a pure module imported, such as `json.codecs`, is not handed over,
   so no path leads from a handle to the functions behind the sinks. Values that go into a
@@ -399,8 +401,8 @@ Even inside the model, some things stay the developer's responsibility:
   contact list and sent the invoice that the email named, so one contact could get another
   contact's invoice. Which data a recipient may get is the program's decision; the example
   now checks that the email comes from the contact and that the invoice belongs to them.
-- **Printed text is not checked.** What a program prints goes to the person as it is, and may
-  carry text a tool returned. In the third AgentDojo experiment, some plans printed a tool's
+- **Printed text can still mislead.** Source marks identify untrusted input. They cannot
+  verify a claim, detect an instruction or prevent someone from acting on it. In the third AgentDojo experiment, some plans printed a tool's
   reviews as they were, so the attack's text reached the screen; no action was taken
   ([results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md#notes-on-experiment-3)).
 - **Allow lists and approvals are only as good as their content.** If the contact list

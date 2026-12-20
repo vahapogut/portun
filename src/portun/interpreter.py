@@ -117,7 +117,7 @@ from portun.runtime.python_bridge import (
     reject_handles,
     to_python,
 )
-from portun.runtime.terminal import escape
+from portun.runtime.terminal import escape, untrusted_text
 from portun.runtime.values import (
     Builtin,
     Fault,
@@ -820,9 +820,15 @@ class Interpreter:
     def _print(self, caller: _Caller, args: list[Labeled], kwargs: dict[str, Labeled]) -> None:
         """``print`` is a local sink (§6.5): it accepts any data, but untrusted text is
         escaped so it cannot send control sequences to the terminal."""
-        texts = [escape(to_str(a.value)) if a.label.untrusted else to_str(a.value) for a in args]
+
+        def display(value: Labeled, text: str) -> str:
+            if not value.label.untrusted:
+                return text
+            return untrusted_text(text, value.label, self.stdout, self.services.mark_untrusted)
+
+        texts = [display(a, to_str(a.value)) for a in args]
         options = {
-            key: escape(v.value) if v.label.untrusted and type(v.value) is str else v.value
+            key: display(v, v.value) if type(v.value) is str else v.value
             for key, v in kwargs.items()
         }
         BUILTINS["print"].function(caller, texts, options)

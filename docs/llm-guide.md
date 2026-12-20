@@ -481,11 +481,10 @@ digest sent
 - **Fetch pages**: only URLs written in the program or matched against a list.
 - **Write files and run commands**: paths and commands are literals or matched; file contents
   may be untrusted.
-- **The program writes the facts, not the model.** When a message to a person states what the
-  program did (an amount, an address, an order), build that part from the values the program
-  used, and let the model write only the words around it. The label marks the model's answer
-  as untrusted, but the reader never sees the label: in a trial, a model fooled by a ticket
-  wrote 450.00 in the reply while the program paid the order total, 45.00.
+- Build factual replies (amounts, addresses, orders) from program values. A model once wrote
+  450.00 in a reply about a payment of 45.00. Recipients cannot see the model's label.
+- On a terminal, `print` marks each untrusted line and names its sources. Pipes omit marks.
+  `--mark-untrusted` and `--no-mark-untrusted` override marking. Terminal escaping stays on.
 
 ## 15. Checklist
 
