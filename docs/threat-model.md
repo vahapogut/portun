@@ -159,7 +159,7 @@ a command used as a destination. For each one, the safe program runs and the out
 log and the file system show the attacker got nothing; the naive program is refused by the
 checker and, run without the checker, stopped by the runtime.
 
-## Out of scope for v0.1
+## Out of scope
 
 These are not defended against:
 

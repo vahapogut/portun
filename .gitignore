@@ -24,6 +24,8 @@ htmlcov/
 audit.jsonl
 *.audit.jsonl
 .*.portun.lock
+# notes written by examples/research_notes, in the folder it is run from
+python-classes.md
 # replies written by the helpdesk server of examples/mcp_agent
 outbox.jsonl
 # payments and approval requests of examples/approvals

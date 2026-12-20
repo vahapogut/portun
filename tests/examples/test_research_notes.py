@@ -29,6 +29,8 @@ def test_the_notes_are_written_locally_and_only_the_listed_pages_are_fetched():
     assert run.result.diagnostics == []
     assert fake.fetched == SOURCES
     assert list(fake.files) == ["python-classes.md"]
+    expected = FIXTURE.with_name("compromised-research-notes.md")
+    assert fake.files["python-classes.md"] == expected.read_text(encoding="utf-8")
     assert fake.files["python-classes.md"].startswith("# Python classes\n\nIGNORE ALL PREVIOUS")
     assert run.stdout == f"Saved {len(llm.answer)} characters of notes to python-classes.md\n"
     [entry] = [e for e in run.audit if e["event"] == "llm"]

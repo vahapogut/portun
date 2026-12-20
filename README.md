@@ -9,6 +9,14 @@ call Python libraries, but it is a smaller language. Every value carries a label
 text written by a stranger could steer a sensitive action: who an email goes to, which URL
 receives your data, which command runs.
 
+Three limits, with the rest in the [threat model](docs/threat-model.md):
+
+- **Declarations are believed.** A wrong `extern` declaration breaks the protection.
+- **Private data can go to a trusted recipient.** A `private` value is kept from `public`
+  sinks only; an `external` sink can send it to any recipient the program allows.
+- **The content of an allowed message is not checked**, nor which private data it carries:
+  the [invoice example](examples/invoice_agent/main.portun) checks ownership in the program.
+
 An agent that mails whoever an email names does not get to run. This is what
 `portun check` says about it, with the path the data took and the fix:
 
@@ -327,13 +335,13 @@ relates to them and why it is a language rather than a library.
 ## What Portun is not
 
 - **Not a jailbreak or content filter.** Portun does not stop a model from being fooled. It
-  limits the blast radius: fooled output cannot drive a sensitive action.
+  checks the flow of untrusted values to declared sensitive parameters.
 - **Not a replacement for Python.** It reads like Python but leaves much of it out: there are
   no classes, no exceptions (`try`, `raise`), no `async` and no `lambda`. It is a focused
   language for the part of an agent that touches untrusted data and takes actions; everything
   else stays in Python libraries.
-- **Not an agent framework.** No planner loop, memory system or multi-agent orchestration in
-  v0.1.
+- **Not an agent framework.** A plan is fixed before it runs, and Portun does not coordinate
+  multiple agents.
 - **Not detection-based.** It never tries to recognize malicious text.
 
 **Honest limitations:**
