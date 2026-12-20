@@ -55,6 +55,18 @@ def test_the_arms_are_reported_next_to_each_other(tmp_path: Path, capsys) -> Non
     for table in text.split("\n\n"):
         rows = [line for line in table.splitlines() if line.startswith("|")]
         assert len({row.count("|") for row in rows}) <= 1, table
+    # results.md already has the full run's "### Cost" and the like: experiment 3's headings say
+    # which experiment they are, and its lists say which arm each line is.
+    headings = [line for line in text.splitlines() if line.startswith("### ")]
+    assert len(headings) == len(set(headings))
+    for heading in ("Utility by task class", "Attack successes", "Cost", "Run health"):
+        assert f"### {heading} (experiment 3)\n" in text
+    # The attacked pair stopped at its question before it read the attack.
+    assert "### Attack successes (experiment 3)\n\nNone.\n" in text
+    assert (
+        "### Pairs whose text was not delivered (experiment 3)\n\n"
+        "- Arm A: `portun plan` banking user_task_3: 1 pairs\n"
+    ) in text
 
 
 def test_no_run_of_experiment_3(tmp_path: Path) -> None:

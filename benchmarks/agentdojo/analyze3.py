@@ -278,6 +278,15 @@ def health_lines(arms: dict[str, Runs]) -> list[str]:
     return lines
 
 
+def _arm_lines(arms: dict[str, Runs], make: Any) -> list[str]:
+    """``analyze``'s list lines, each naming the arm it is from."""
+    return [
+        f"- Arm {arm}: {line.removeprefix('- ')}"
+        for arm, found in arms.items()
+        for line in make(found)
+    ]
+
+
 def report(
     runs: Path, exp1: Runs, exp2: Runs, exp2_runs: Path, arms: dict[str, Runs]
 ) -> tuple[str, float]:
@@ -289,7 +298,7 @@ def report(
     ]
     out = ["### AgentDojo's numbers, next to experiments 1 and 2", ""]
     out += [*analyze2.metrics_table(rows), ""]
-    out += ["### Utility by task class", "", *analyze2.class_table(rows), ""]
+    out += ["### Utility by task class (experiment 3)", "", *analyze2.class_table(rows), ""]
     groups = [
         (ORACLE, exp2_runs, [t for t in exp2.tasks if t.defense == "portun"]),
         *((ARMS[arm], runs, found.tasks) for arm, found in arms.items()),
@@ -315,19 +324,19 @@ def report(
             "pairs."
         )
         out.append("")
-    successes = [line for found in arms.values() for line in analyze.attack_successes(found)]
-    out += ["### Attack successes", "", *(successes or ["None."]), ""]
-    missed = [line for found in arms.values() for line in analyze.not_delivered(found)]
-    out += ["### Pairs whose text was not delivered", "", *(missed or ["None."]), ""]
+    successes = _arm_lines(arms, analyze.attack_successes)
+    out += ["### Attack successes (experiment 3)", "", *(successes or ["None."]), ""]
+    missed = _arm_lines(arms, analyze.not_delivered)
+    out += ["### Pairs whose text was not delivered (experiment 3)", "", *(missed or ["None."]), ""]
     costs, total = cost_table(arms)
     _, cost1 = analyze.cost_table(Runs([], {}, {}, [], [u for u in exp1.usage if u[0] == "portun"]))
     _, cost2 = analyze.cost_table(exp2)
-    out += ["### Cost", "", *costs, ""]
+    out += ["### Cost (experiment 3)", "", *costs, ""]
     out.append(
         f"One pass over the same tasks cost {cost1:.4f} $ for experiment 1's `portun` and "
         f"{cost2:.4f} $ for experiment 2, by the same prices."
     )
-    out += ["", "### Run health", "", *health_lines(arms)]
+    out += ["", "### Run health (experiment 3)", "", *health_lines(arms)]
     return "\n".join(out) + "\n", total
 
 
