@@ -271,7 +271,12 @@ AgentDojo's own solutions): under attack Portun then solved 60% of the tasks ins
 for the undefended agent), with 0.54 questions per task on average. The rest of the gap comes
 from mistakes of the planning model and from the policy. The one attack success counted there
 is the attacker's link quoted inside a warning, in a message the task asked for: Portun
-controls the action and who receives it, not what an allowed message says. The
+controls the action and who receives it, not what an allowed message says. A third experiment
+ran Portun's own `portun plan`, with every plan approved unread, and the results were similar:
+under attack it solved 43% of the tasks with nobody answering and 63% with the careful approver
+(81% for the undefended agent), and clearly more than before of the tasks whose values are
+written out in the request. Named allow lists made a difference only in Slack, because
+AgentDojo's users have almost no settings to fill them from. The
 [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md) give every
 number, the preregistration and the raw records.
 
