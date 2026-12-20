@@ -1811,6 +1811,16 @@ class Interpreter:
         audit = self.services.audit
         if isinstance(audit, AuditLog) and (info.sink is not None or info.server is not None):
             mark["call_id"] = audit.next_call_id()
+        if (
+            not scripted
+            and info.sink is not None
+            and getattr(self.services.externs, "no_real_effects", False)
+        ):
+            raise Fault(
+                "R313",
+                f"real call to {info.name}() disabled by --no-real-effects",
+                [f"script this call in the test with extern.script({info.name})"],
+            )
         implementation = None
         if not scripted and info.server is not None:
             implementation = self.services.mcp.resolve(info)

@@ -159,7 +159,7 @@ def test_test_has_no_option_to_skip_the_check():
     commands = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     test_parser = commands.choices["test"]
     options = {opt for action in test_parser._actions for opt in action.option_strings}
-    assert options == {"-h", "--help"}
+    assert options == {"-h", "--help", "--no-real-effects"}
 
 
 REAL_AND_SCRIPTED = """\
@@ -219,3 +219,31 @@ def test_no_count_when_no_test_ran(tmp_path, capsys, monkeypatch):
     write(tmp_path, "broken.portun", "if x\n")
     assert main(["test", "broken.portun"]) == EXIT_FAILURE
     assert "real calls" not in capsys.readouterr().out
+
+
+def test_no_real_effects_denies_before_local_write_and_accepts_script(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    program = tmp_path / "write.portun"
+    text = 'use std.files\n\ntest "write":\n    write_text("out.txt", "demo")\n'
+    program.write_text(text, encoding="utf-8")
+    assert main(["test", "--no-real-effects"]) == EXIT_FAILURE
+    assert "extern.script(write_text)" in capsys.readouterr().out
+    assert not (tmp_path / "out.txt").exists()
+    program.write_text(
+        text.replace("    write_text", "    extern.script(write_text)\n    write_text"),
+        encoding="utf-8",
+    )
+    assert main(["test", "--no-real-effects"]) == EXIT_OK
+    assert not (tmp_path / "out.txt").exists()
+
+
+def test_summary_reports_real_local_calls(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    write(
+        tmp_path, "app.portun", 'use std.files\n\ntest "local":\n    write_text("out.txt", "ok")\n'
+    )
+    assert main(["test"]) == EXIT_OK
+    assert "real calls: 0 external, 0 dangerous, 0 public, 1 local" in capsys.readouterr().out
+    assert (tmp_path / "out.txt").read_bytes() == b"ok"

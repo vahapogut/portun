@@ -659,7 +659,14 @@ def _cmd_test(args: argparse.Namespace) -> int:
         for path in files:
             config = _validate_config(path, warned)
             source = _read(path)
-            runs.append((source, run_tests(source, make_services=_test_services(path, config))))
+            runs.append(
+                (
+                    source,
+                    run_tests(
+                        source, make_services=_test_services(path, config, args.no_real_effects)
+                    ),
+                )
+            )
     except _UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -669,7 +676,7 @@ def _cmd_test(args: argparse.Namespace) -> int:
         print("no tests found")
         return EXIT_OK
     passed = failed = broken = 0
-    real = {"external": 0, "dangerous": 0}
+    real = {"external": 0, "dangerous": 0, "public": 0, "local": 0}
     for source, run in shown:
         name = display_path(source.path)
         print(name)
@@ -702,9 +709,11 @@ def _cmd_test(args: argparse.Namespace) -> int:
         parts.append(_plural(broken, "file") + " with errors")
     files_text = _plural(len(shown), "file")
     if total:
-        # ADR-0080: a test calls every function that no `extern.script` names for real.
-        # The summary says how many of those calls could reach the outside world.
-        print(f"real calls: {real['external']} external, {real['dangerous']} dangerous")
+        # Keep the existing summary for tests that use only the original two categories.
+        counts = f"real calls: {real['external']} external, {real['dangerous']} dangerous"
+        if args.no_real_effects or real["public"] or real["local"]:
+            counts += f", {real['public']} public, {real['local']} local"
+        print(counts)
     print(f"ran {_plural(total, 'test')} in {files_text}: {', '.join(parts)}")
     return EXIT_FAILURE if failed or broken else EXIT_OK
 
@@ -752,13 +761,16 @@ def _cmd_fmt(args: argparse.Namespace) -> int:
     return EXIT_FAILURE if broken or (args.check and changed) else EXIT_OK
 
 
-def _test_services(path: Path, config: Config) -> Callable[[], Services]:
+def _test_services(
+    path: Path, config: Config, no_real_effects: bool = False
+) -> Callable[[], Services]:
     paths = _python_paths(path, config)
     pure = _pure_modules(config, paths)
     lists = allowlists.load(config)  # once for all the tests of the program, as for a run
 
     def make() -> Services:
         return services_for_tests(
+            no_real_effects=no_real_effects,
             externs=PythonExterns(paths),
             pure=pure(),
             llm_max_retries=config.llm.max_retries,
@@ -1036,6 +1048,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     test_cmd.add_argument("paths", nargs="*", help="files or directories with tests")
+    test_cmd.add_argument(
+        "--no-real-effects",
+        action="store_true",
+        help="require extern.script for every sink call in a test",
+    )
     test_cmd.set_defaults(handler=_cmd_test)
 
     fmt_cmd = commands.add_parser(

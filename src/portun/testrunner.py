@@ -77,12 +77,13 @@ class TestExterns:
     A scripted function is never resolved or called: its calls take the answers in order,
     and a call after the last answer stops the test instead of reaching the real function.
     Calls of the other functions are counted, so the summary of ``portun test`` can say
-    how many real ``external`` and ``dangerous`` calls the tests made. A new object is
+    how many real sink calls the tests made. A new object is
     made for every test, so a script ends with its test."""
 
     __test__ = False
 
-    def __init__(self, inner: ExternResolver) -> None:
+    def __init__(self, inner: ExternResolver, *, no_real_effects: bool = False) -> None:
+        self.no_real_effects = no_real_effects
         self.inner = inner
         self.calls: Counter[tuple[str, str]] = Counter()
         """How often each function was called for real."""
@@ -134,8 +135,8 @@ class TestExterns:
 
 
 def real_calls(services: Services, declarations: Declarations | None) -> dict[str, int]:
-    """How many calls reached a real ``external`` or ``dangerous`` sink in one test."""
-    counts = {SinkKind.EXTERNAL.value: 0, SinkKind.DANGEROUS.value: 0}
+    """How many calls reached a real sink in one test."""
+    counts = {kind.value: 0 for kind in SinkKind}
     calls = getattr(services.externs, "calls", None)
     if calls is None or declarations is None:
         return counts
@@ -156,6 +157,7 @@ def services_for_tests(
     project: ProjectValues | None = None,
     mcp_servers: Collection[str] | None = None,
     allowlists: Mapping[str, NamedList] | None = None,
+    no_real_effects: bool = False,
 ) -> Services:
     """Fresh services for one test: the fake model and person, and an in-memory audit log.
 
@@ -163,7 +165,9 @@ def services_for_tests(
     started, so an MCP tool answers only what ``extern.script`` gave it (ADR-0085)."""
     return Services(
         project=project if project is not None else ProjectValues(),
-        externs=TestExterns(externs if externs is not None else NoExterns()),
+        externs=TestExterns(
+            externs if externs is not None else NoExterns(), no_real_effects=no_real_effects
+        ),
         mcp=NoMCP(mcp_servers, test=True),
         pure=pure if pure is not None else PureModules(),
         llm=TestLLM(),
@@ -185,7 +189,7 @@ class TestOutcome:
     error: PortunError | None = None
     audit: list[dict[str, Any]] = field(default_factory=list)
     real_calls: dict[str, int] = field(default_factory=dict)
-    """Calls that reached a real ``external`` or ``dangerous`` sink (not scripted)."""
+    """Calls that reached a real sink (not scripted)."""
 
 
 @dataclass(slots=True)

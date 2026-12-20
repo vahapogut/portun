@@ -379,7 +379,7 @@ test "scripted":
     send_email("alice@example.com", "Hi", "b")
     fetch("https://a.example/")
     run_shell("ls")
-    post_comment(1, "public sinks and plain functions are not counted")
+    post_comment(1, "count this public sink too")
     add(1, 2)
 
 test "real":
@@ -392,8 +392,8 @@ test "real":
     )
     passed(result)
     scripted, real = result.outcomes
-    assert scripted.real_calls == {"external": 0, "dangerous": 0}
-    assert real.real_calls == {"external": 3, "dangerous": 1}
+    assert scripted.real_calls == {"external": 0, "dangerous": 0, "public": 1, "local": 0}
+    assert real.real_calls == {"external": 3, "dangerous": 1, "public": 0, "local": 0}
 
 
 def test_a_refused_call_is_not_counted():
@@ -406,7 +406,7 @@ test "denied":
     )
     (outcome,) = result.outcomes
     assert not outcome.passed
-    assert outcome.real_calls == {"external": 1, "dangerous": 0}
+    assert outcome.real_calls == {"external": 1, "dangerous": 0, "public": 0, "local": 0}
 
 
 # --------------------------------------------------------------------------- how it is written

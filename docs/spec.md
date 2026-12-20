@@ -1097,9 +1097,11 @@ function, which its answers carry. A trusted source that is read once outside an
 untrusted branch stays trusted; read inside a loop over untrusted data, it is untrusted in
 that test. A script ends with its test.
 
-An extern function that no `extern.script` names is called for real, also in a test. The
-summary of `portun test` says how many calls reached a real `external` or `dangerous`
-sink: `real calls: 0 external, 0 dangerous`.
+By default an unscripted Python function runs for real. The summary counts real
+`external` and `dangerous` calls, adding `public` and `local` when used.
+`portun test --no-real-effects` shows all four counts and refuses each unscripted
+declared sink before dispatch. It still loads trusted Python modules for verification
+and permits source calls. Use trusted code and fixtures for offline tests.
 
 ```portun
 use std.http
@@ -1259,7 +1261,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 | `portun init [dir]` | creates `portun.toml` and `main.portun` in `dir` (default: the current directory); nothing is overwritten, and no definitions are copied: the program loads them with `use` |
 | `portun check [paths ...] [--format text\|json]` | checks files, or every `.portun` file under a directory (hidden directories skipped), without running them; with no path, the `[project] entry` of the nearest `portun.toml` |
 | `portun run file [options]` | checks the program and runs it only if the check found no errors (there is no option to skip the check) |
-| `portun test [paths ...]` | checks programs, then runs their `test` blocks; with no path, the current directory is searched |
+| `portun test [--no-real-effects] [paths ...]` | checks programs, then runs their `test` blocks. The flag requires scripts for sink calls |
 | `portun plan --tools TOOLS "request" [options]` | experimental: a model writes a program from the request, once, with only what the tools file declares; it is checked with the rules of a plan, shown with a summary, and run only if a person approves it ([Plans](plans.md)) |
 | `portun fmt [paths ...] [--check]` | formats programs in place (with `--check`, writes nothing and reports the files it would change); with no path, the current directory is searched (§12.1) |
 | `portun explain CODE` | prints the page for a diagnostic code (any case), such as `S001` |

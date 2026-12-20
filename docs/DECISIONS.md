@@ -2903,3 +2903,19 @@ never made here: they go to the maintainers first.
 - **Consequences:** Readers that count calls in a file must select `sink` and `read`
   entries, not `result` entries. A `succeeded` result says what the function returned, not
   that a message was delivered.
+
+## ADR-0100: `portun test --no-real-effects`
+
+- **Status:** accepted. Adds to ADR-0080.
+- **Context:** In a test, a function that no `extern.script` names is called for real; the
+  summary counts such calls only afterwards, so a test could send mail or write a file.
+- **Decision:** With `--no-real-effects`, a call of a sink that the test did not script stops
+  the test with `R313` (not available) before the function is resolved or called. Sources
+  are still called, and the modules of the program are still loaded. The summary then shows
+  all four kinds of real calls: `external`, `dangerous`, `public` and `local`. Without the
+  option nothing changes, except that the summary adds `public` and `local` when a test
+  made such a call.
+- **Invariants:** unchanged. The option refuses more calls and skips no check (I9).
+- **Alternatives:** Making it the default: existing tests that call local functions on
+  purpose would fail. A new code: `R313` already means "this run does not provide it".
+- **Consequences:** `check_dist.sh` runs the tests of a new project with the option.
