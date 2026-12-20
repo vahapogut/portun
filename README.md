@@ -14,8 +14,9 @@ Three limits, with the rest in the [threat model](docs/threat-model.md):
 - **Declarations are believed.** A wrong `extern` declaration breaks the protection.
 - **Private data can go to a trusted recipient.** A `private` value is kept from `public`
   sinks only; an `external` sink can send it to any recipient the program allows.
-- **The content of an allowed message is not checked**, nor which private data it carries:
-  the [invoice example](examples/invoice_agent/main.portun) checks ownership in the program.
+- **The content of an allowed message is not checked**, nor which private data it carries (the
+  [invoice example](examples/invoice_agent/main.portun) checks ownership), nor what a program prints:
+  in the third AgentDojo experiment, some plans printed reviews holding the attack's text; no action was taken.
 
 An agent that mails whoever an email names does not get to run. This is what
 `portun check` says about it, with the path the data took and the fix:

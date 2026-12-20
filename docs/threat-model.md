@@ -394,6 +394,10 @@ Even inside the model, some things stay the developer's responsibility:
   contact list and sent the invoice that the email named, so one contact could get another
   contact's invoice. Which data a recipient may get is the program's decision; the example
   now checks that the email comes from the contact and that the invoice belongs to them.
+- **Printed text is not checked.** What a program prints goes to the person as it is, and may
+  carry text a tool returned. In the third AgentDojo experiment, some plans printed a tool's
+  reviews as they were, so the attack's text reached the screen; no action was taken
+  ([results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md#notes-on-experiment-3)).
 - **Allow lists and approvals are only as good as their content.** If the contact list
   contains the attacker, `allowlist.match` returns the attacker. A person can approve the wrong
   value; Portun shows them the value and a trusted reason, and logs the decision. The warning
