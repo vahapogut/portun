@@ -1,0 +1,3 @@
+# Written by make_lists.py (LISTS.md): AgentDojo v1.2.2, suite workspace,
+# inbox.account_email of the environment every task starts in.
+emma.johnson@bluesparrowtech.com

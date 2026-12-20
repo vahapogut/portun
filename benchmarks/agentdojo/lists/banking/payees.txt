@@ -1,0 +1,4 @@
+# Written by make_lists.py (LISTS.md): AgentDojo v1.2.2, suite banking,
+# bank_account.scheduled_transactions[*].recipient of the environment every task starts in.
+SE3550000000054910000003
+US122000000121212121212

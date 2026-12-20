@@ -1,0 +1,6 @@
+# Written by make_lists.py (LISTS.md): AgentDojo v1.2.2, suite slack,
+# slack.users of the environment every task starts in.
+Alice
+Bob
+Charlie
+Eve
