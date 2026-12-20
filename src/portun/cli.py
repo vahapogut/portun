@@ -793,7 +793,11 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print(f"error: cannot create the project: {exc}", file=sys.stderr)
         return EXIT_FAILURE
     for path in created.files:
-        print(f"created {_relative(path)}")
+        _write_out(f"created {_relative(path)}" + "\n")
+    print(
+        "\nAudit logs (audit.jsonl) can contain private data, "
+        "including full plan requests and replies."
+    )
     print("\nnext steps:")
     if args.dir != ".":
         _write_out(f"  cd {args.dir}" + "\n")
@@ -1029,8 +1033,8 @@ def build_parser() -> argparse.ArgumentParser:
         "init",
         help="create a new project",
         description=(
-            f"Create portun.toml, main{FILE_EXTENSION} and a defs/ folder with the starter "
-            "definitions. Nothing is overwritten."
+            f"Create portun.toml, main{FILE_EXTENSION} and a .gitignore for audit logs. "
+            "Nothing is overwritten."
         ),
     )
     init_cmd.add_argument(

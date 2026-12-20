@@ -1258,7 +1258,7 @@ Portun never reads an API key: the provider's SDK finds its own credentials. See
 
 | Command | What it does |
 |---|---|
-| `portun init [dir]` | creates `portun.toml` and `main.portun` in `dir` (default: the current directory); nothing is overwritten, and no definitions are copied: the program loads them with `use` |
+| `portun init [dir]` | creates `portun.toml`, `main.portun` and a `.gitignore` for logs in `dir` (default current directory). Existing files are preserved. The program loads definitions with `use` |
 | `portun check [paths ...] [--format text\|json]` | checks files, or every `.portun` file under a directory (hidden directories skipped), without running them; with no path, the `[project] entry` of the nearest `portun.toml` |
 | `portun run file [options]` | checks the program and runs it only if the check found no errors (there is no option to skip the check) |
 | `portun test [--no-real-effects] [paths ...]` | checks programs, then runs their `test` blocks. The flag requires scripts for sink calls |

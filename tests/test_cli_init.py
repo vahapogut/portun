@@ -14,7 +14,7 @@ def test_init_creates_a_project(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["init", "my-agent"]) == EXIT_OK
     project = tmp_path / "my-agent"
-    assert sorted(p.name for p in project.iterdir()) == ["main.portun", "portun.toml"]
+    assert sorted(p.name for p in project.iterdir()) == [".gitignore", "main.portun", "portun.toml"]
     text = (project / "main.portun").read_text(encoding="utf-8")
     assert "\nuse demo.mail\n" in text
     assert "extern python" not in text, "nothing is copied: the definitions are loaded"
@@ -27,6 +27,8 @@ def test_init_creates_a_project(tmp_path, capsys, monkeypatch):
     assert out == (
         "created my-agent/portun.toml\n"
         "created my-agent/main.portun\n"
+        "created my-agent/.gitignore\n"
+        "\nAudit logs (audit.jsonl) can contain private data, including full plan requests and replies.\n"
         "\n"
         "next steps:\n"
         "  cd my-agent\n"
@@ -42,6 +44,7 @@ def test_the_new_project_checks_runs_and_tests(tmp_path, capsys, monkeypatch):
     assert main(["init", "agent"]) == EXIT_OK
     monkeypatch.chdir(tmp_path / "agent")
     capsys.readouterr()
+    assert main(["fmt", "--check"]) == EXIT_OK
     assert main(["check"]) == EXIT_OK
     assert capsys.readouterr().out.endswith(": no errors\n")
     assert main(["run", "main.portun"]) == EXIT_OK
@@ -61,7 +64,7 @@ def test_init_without_a_directory_uses_the_current_one(tmp_path, capsys, monkeyp
     assert main(["init"]) == EXIT_OK
     assert load_config(project / "portun.toml").project.name == "here"
     out = capsys.readouterr().out
-    assert out.startswith("created portun.toml\ncreated main.portun\n\nnext steps:\n")
+    assert out.startswith("created portun.toml\ncreated main.portun\ncreated .gitignore\n")
     assert "  cd " not in out
 
 
@@ -119,3 +122,10 @@ def test_the_tests_of_a_new_project_make_no_real_call(tmp_path, capsys, monkeypa
     )
     program = (tmp_path / "my-agent" / "main.portun").read_text(encoding="utf-8")
     assert "\n    extern.script(send_email)" in program
+
+
+def test_init_preserves_existing_ignore_rules(tmp_path):
+    rules = tmp_path / ".gitignore"
+    rules.write_bytes(b"mine\r\n")
+    assert main(["init", str(tmp_path)]) == EXIT_OK
+    assert rules.read_bytes() == b"mine\r\n"

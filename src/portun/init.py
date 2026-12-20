@@ -1,6 +1,7 @@
 """``portun init [dir]``: a new project with ``portun.toml`` and ``main.portun``.
 
-Nothing is overwritten: if either already exists, nothing is created. No definitions are
+A new .gitignore protects default logs when absent. An existing one stays intact.
+If either project file already exists, nothing is created. No definitions are
 copied (ADR-0077): a copy goes stale when the package is upgraded, so the starter program
 loads them with ``use``, and ``portun explain demo.mail`` prints what it loads. The starter
 program passes the checker, runs without a model and has tests, so ``portun check``,
@@ -50,7 +51,7 @@ def reply_to_contacts() -> int:
 reply_to_contacts()
 
 test "replies only to contacts":
-    extern.script(send_email)   # no mail is sent: the checks and the audit entry stay
+    extern.script(send_email)  # no mail is sent: the checks and the audit entry stay
     assert reply_to_contacts() == 2
 
 test "a model's answer can be scripted":
@@ -100,7 +101,15 @@ def init_project(directory: Path) -> Created:
     directory.mkdir(parents=True, exist_ok=True)
     config.write_text(config_text(name), encoding="utf-8", newline="\n")
     entry.write_text(MAIN, encoding="utf-8", newline="\n")
-    return Created(files=[config, entry])
+    files = [config, entry]
+    ignore = directory / ".gitignore"
+    try:
+        with ignore.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write("audit.jsonl\n*.audit.jsonl\n.*.portun.lock\n")
+        files.append(ignore)
+    except FileExistsError:
+        pass
+    return Created(files=files)
 
 
 def _shown(path: Path) -> str:
