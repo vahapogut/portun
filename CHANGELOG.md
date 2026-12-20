@@ -22,8 +22,9 @@ All notable changes to Portun are listed here. The format follows
 
 ### Changed
 
-- **Approval command protocol 5.** Update reviewers before upgrading. A `choose` request
-  takes a one-based integer `index` or an explicitly allowed `other` value. A yes cannot
+- **Approval requests now use version 5.** If you wrote a custom approval command,
+  update it to handle version 5 before upgrading Portun. A `choose` request takes
+  a one-based integer `index` or an explicitly allowed `other` value. A yes cannot
   select a row. See the [complete request](docs/approvals.md#a-complete-choice-request).
 - On terminals, `print` marks every untrusted line and names its sources on the first.
   Pipes and files keep their previous format. Both `run` and `plan` accept
