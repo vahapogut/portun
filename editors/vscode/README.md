@@ -51,7 +51,10 @@ npx @vscode/vsce package
 code --install-extension portun-*.vsix
 ```
 
-### Diagnostics in 0.7.1
+### Diagnostics in 0.8.0
+
+The grammar highlights `human.choose`. Use the 0.8.0 language server for menu diagnostics
+and the runtime for the final argument check.
 
 The editor rechecks after a short pause in typing and watches changes to
 `portun.toml`, `.portun`, `.txt` and `.list` files. For another allowlist file

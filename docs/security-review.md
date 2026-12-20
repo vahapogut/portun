@@ -8,7 +8,7 @@ and what it does not, is in the [threat model](threat-model.md).
 Every path below exists in the repository, and `tests/docs/test_security_review.py` checks
 that every file, function and test named here still exists.
 
-## Current regression coverage (0.7.1)
+## Current regression coverage (0.8.0)
 
 These checks extend the historical record. They do not constitute an independent review.
 

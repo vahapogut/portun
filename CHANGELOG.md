@@ -6,6 +6,30 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
+### Added
+
+- [`human.choose`](docs/approvals.md#choosing-a-value) lets a person select one string
+  from a numbered list of any label or enter one when `other=True`. Only that string
+  becomes trusted and public. A missing or invalid choice stops the program with `R314`.
+  Menus show labels, sources and look-alike warnings. The audit log stores all displayed
+  choices and the selected value in full. Protect it as private data.
+- New diagnostics cover invalid menu arguments (`E223` and `R322`) and an untrusted
+  free-entry flag (`S024`). The VS Code extension 0.8.0 highlights `human.choose`.
+- Generated plans can use the selected value under rule 5. The summary counts choice
+  calls. The planner is prompted to ask when the request leaves the recipient unnamed.
+
+### Changed
+
+- **Approval command protocol 5.** Update reviewers before upgrading. A `choose` request
+  takes a one-based integer `index` or an explicitly allowed `other` value. A yes cannot
+  select a row. See the [complete request](docs/approvals.md#a-complete-choice-request).
+- On terminals, `print` marks every untrusted line and names its sources on the first.
+  Pipes and files keep their previous format. Both `run` and `plan` accept
+  `--mark-untrusted` and `--no-mark-untrusted`. Terminal escaping stays on, including
+  for tabs, carriage returns and bidi controls.
+
 ## [0.7.1] - 2026-12-20
 
 Outcomes in the audit log, a strict mode for tests, and fixes. Nothing was removed or renamed;
@@ -838,7 +862,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/vahapogut/portun/releases/tag/v0.8.0
 [0.7.1]: https://github.com/vahapogut/portun/releases/tag/v0.7.1
 [0.7.0]: https://github.com/vahapogut/portun/releases/tag/v0.7.0
 [0.6.0]: https://github.com/vahapogut/portun/releases/tag/v0.6.0
