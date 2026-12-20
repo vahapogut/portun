@@ -120,13 +120,28 @@ def test_the_program_is_accepted_by_the_checker(capsys):
 def test_the_payments_go_to_the_accounts_a_person_allowed(copy, capsys):
     with person(copy / "queue", ["yes", "yes"]) as someone:
         assert run(copy) == EXIT_OK
-    assert capsys.readouterr().out == ("Paid 120.0 to Acme Hosting\nPaid 4800.0 to Acme Hosting\n")
+    assert capsys.readouterr().out == (
+        "Paid 12000 cents (EUR) to Acme Hosting\nPaid 480000 cents (EUR) to Acme Hosting\n"
+    )
     assert payments(copy) == [
-        {"iban": "DE89370400440532013000", "amount": 120.0},
-        {"iban": "GB33BUKB20201555555555", "amount": 4800.0},
+        {
+            "iban": "DE89370400440532013000",
+            "amount_cents": 12000,
+            "currency": "EUR",
+            "invoice_id": "INV-1",
+        },
+        {
+            "iban": "GB33BUKB20201555555555",
+            "amount_cents": 480000,
+            "currency": "EUR",
+            "invoice_id": "INV-2",
+        },
     ]
-    texts = [request["shown"][0]["text"] for request in someone.seen]
-    assert texts == ["'DE89370400440532013000'", "'GB33BUKB20201555555555'"]
+    for request, payment in zip(someone.seen, payments(copy), strict=True):
+        shown = request["shown"][0]["text"]
+        for value in payment.values():
+            assert str(value) in shown
+        assert "Acme Hosting" in shown
     label = someone.seen[1]["shown"][0]["label"]
     assert label == {"integrity": "untrusted", "confidentiality": "private"}
     answers = [e["answer"] for e in audit(copy) if e["function"] == "human.approve"]
@@ -141,9 +156,16 @@ def test_a_no_stops_the_payment_to_the_new_account(copy, capsys):
     with person(copy / "queue", ["yes", "no"]):
         assert run(copy) == EXIT_FAILURE
     captured = capsys.readouterr()
-    assert captured.out == "Paid 120.0 to Acme Hosting\n"
+    assert captured.out == "Paid 12000 cents (EUR) to Acme Hosting\n"
     assert "error[R314]: approval denied" in captured.err
-    assert payments(copy) == [{"iban": "DE89370400440532013000", "amount": 120.0}]
+    assert payments(copy) == [
+        {
+            "iban": "DE89370400440532013000",
+            "amount_cents": 12000,
+            "currency": "EUR",
+            "invoice_id": "INV-1",
+        }
+    ]
 
 
 def portun_request(text: str) -> dict[str, Any]:
@@ -421,3 +443,27 @@ def test_review_never_offers_always_for_a_plan():
     request = plan_json()
     assert request["always"] is False
     assert review.choose("a", request["always"] is True) == "no"
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("amount_cents", 12100), ("payee", "Other"), ("currency", "USD"), ("invoice_id", "INV-99")],
+)
+def test_amount_must_match_the_order_even_if_the_person_would_approve(copy, key, value):
+    path = copy / "invoices.json"
+    row = json.loads(path.read_text(encoding="utf-8"))[0]
+    row[key] = value
+    path.write_text(json.dumps([row]), encoding="utf-8")
+    with person(copy / "queue", ["yes"]) as someone:
+        assert run(copy) == EXIT_FAILURE
+    assert payments(copy) == []
+    assert not someone.seen
+
+
+def test_duplicate_invoice_in_one_batch_is_not_paid_twice(copy):
+    path = copy / "invoices.json"
+    first = json.loads(path.read_text(encoding="utf-8"))[0]
+    path.write_text(json.dumps([first, first]), encoding="utf-8")
+    with person(copy / "queue", ["yes", "yes"]) as someone:
+        assert run(copy) == EXIT_FAILURE
+    assert len(payments(copy)) == len(someone.seen) == 1

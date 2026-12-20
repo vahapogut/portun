@@ -1,24 +1,29 @@
-# Pays the invoices that arrived by mail. Whoever sent an invoice wrote the account on it, so
-# the account is untrusted: a person approves each one before a payment goes out. The second
-# invoice says the payee has a new bank account, the way invoice fraud usually starts.
-#
-#   portun run main.portun --approvals command
-#
-# sends each approval to the command in portun.toml (see approver/), not to this terminal.
+# Demo orders belong to the person paying. Only the account comes from the
+# invoice without a matching field in the order. Review the whole invoice.
 
 record Invoice:
     payee: str
     iban: str
-    amount: float
+    invoice_id: str
+    currency: str
+    amount_cents: int
 
 extern python "payments":
     @source(untrusted, private)
     def read_invoices() -> list[Invoice]
 
     @sink(external, allow_untrusted_control=True)
-    def pay(iban: dest[str], amount: float) -> None
+    def pay(iban: dest[str], invoice_id: trusted[str], currency: trusted[str], amount_cents: trusted[int]) -> None
+
+# In a real application these records come from a trusted order ledger.
+orders = {"INV-1": 12000, "INV-2": 480000}
+paid = []
 
 for invoice in read_invoices():
-    account = human.approve(invoice.iban, reason="Pay this account?")
-    pay(account, invoice.amount)
-    print(f"Paid {invoice.amount} to {invoice.payee}")
+    assert invoice.payee == "Acme Hosting" and invoice.currency == "EUR"
+    assert invoice.invoice_id in orders and invoice.invoice_id not in paid
+    assert invoice.amount_cents == orders[invoice.invoice_id]
+    approved = human.approve(invoice, reason="Check the account, order and amount in cents. Pay this invoice?")
+    pay(approved.iban, approved.invoice_id, approved.currency, approved.amount_cents)
+    paid.append(approved.invoice_id)
+    print(f"Paid {approved.amount_cents} cents ({approved.currency}) to {approved.payee}")

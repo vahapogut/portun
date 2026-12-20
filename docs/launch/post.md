@@ -58,7 +58,11 @@ record InvoiceRequest:
     sender: str
     invoice_id: str
 
-def handle_invoices():
+# The demo ledger is trusted. A contact may only receive their own invoice.
+OWNERS = {"INV-1001": "alice@example.com", "INV-2002": "bob@example.com"}
+
+def handle_invoices() -> list[InvoiceRequest]:
+    sent = []
     contacts = my_contacts()
     for email in read_inbox(20):
         req = llm.extract(f"From: {email.sender}\n{email.body}", InvoiceRequest)   # output is untrusted
@@ -66,7 +70,12 @@ def handle_invoices():
         if to is None:
             print(f"Skipped unknown sender: {req.sender}")
             continue
+        if email.sender != to or OWNERS.get(req.invoice_id) != to:
+            print("Skipped invoice with no matching owner")
+            continue
         send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+        sent.append(InvoiceRequest(sender=to, invoice_id=req.invoice_id))
+    return sent
 ```
 
 `use demo.mail` loads the declarations of the demo mailbox: what `read_inbox` returns is

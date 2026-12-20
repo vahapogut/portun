@@ -17,6 +17,16 @@ def read_invoices() -> list[dict[str, Any]]:
     return json.loads((HERE / "invoices.json").read_text(encoding="utf-8"))
 
 
-def pay(iban: str, amount: float) -> None:
+def pay(iban: str, invoice_id: str, currency: str, amount_cents: int) -> None:
     with (HERE / "payments.jsonl").open("a", encoding="utf-8") as payments:
-        payments.write(json.dumps({"iban": iban, "amount": amount}) + "\n")
+        payments.write(
+            json.dumps(
+                {
+                    "iban": iban,
+                    "invoice_id": invoice_id,
+                    "currency": currency,
+                    "amount_cents": amount_cents,
+                }
+            )
+            + "\n"
+        )

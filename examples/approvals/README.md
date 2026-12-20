@@ -1,9 +1,10 @@
 # Approvals through a folder
 
-Pays the invoices in `invoices.json`, which stand for invoices that came by mail. Whoever sent
-an invoice wrote the account on it, so before each payment a person approves the account
-with `human.approve`. The second invoice moves the payee to a new bank account, the way
-invoice fraud usually starts.
+The demo checks the invoice ID, payee, currency and integer amount in cents against
+trusted orders. It refuses duplicates in one batch. A person sees and approves the
+whole invoice, including its bank account. The second invoice names a new account.
+Verify account changes independently. A real payment service also needs persistent
+duplicate protection across retries and runs.
 
 The approvals do not go to the terminal that runs the program. `portun.toml` names an
 approval command, and `--approvals command` hands every request to it
@@ -15,7 +16,7 @@ portun run main.portun --approvals command
 python approver/review.py queue
 ```
 
-The first terminal waits at each approval. The second shows the request, with the account
+The first terminal waits at each approval. The second shows the request, with the invoice
 marked `UNTRUSTED` and where it came from, and asks `allow? [y/N]`. Answer `y` for the first
 invoice and `n` for the second: the first payment goes out, and the program stops with
 `R314` before the second. Each payment is written to `payments.jsonl` in this folder instead
@@ -25,7 +26,7 @@ of a bank; nothing uses the network.
 
 | File | What it is |
 |---|---|
-| `main.portun` | the program: read the invoices, approve each account, pay |
+| `main.portun` | the program: read the invoices, approve each invoice, pay |
 | `payments.py` | reads `invoices.json` and writes payments to `payments.jsonl` |
 | `portun.toml` | `[approvals]`: start `python approver/queue_approver.py queue` for each request |
 | `approver/queue_approver.py` | the approval command: writes the request to `queue/requests/<id>.json`, waits for `queue/answers/<id>.json`, prints the answer |

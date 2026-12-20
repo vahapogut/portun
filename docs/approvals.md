@@ -60,27 +60,27 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 ```json
 {
   "version": 4,
-  "id": "a8d36ee24f2d847be79113967e3f24c8",
+  "id": "bb9d35cc93d4998191958a283d2443fb",
   "kind": "approve",
   "function": "human.approve",
-  "location": "main.portun:22",
-  "prompt": "Pay this account?",
+  "location": "main.portun:26",
+  "prompt": "Check the account, order and amount in cents. Pay this invoice?",
   "program": {
     "path": "main.portun",
-    "sha256": "424de2d7d50e87338bbe25a5554931b1e89e30b8a63ac7e04cf8dbad5c9573a3"
+    "sha256": "e524489cf31711694e4de1f2f23cc3a2e20676cc0a4bb68ba1097708cae39a98"
   },
   "shown": [
     {
       "name": "value",
-      "text": "'GB33\u0412UKB20201555555555'",
+      "text": "Invoice(payee='Acme Hosting', iban='GB33\u0412UKB20201555555555', invoice_id='INV-2', currency='EUR', amount_cents=480000)",
       "label": {"integrity": "untrusted", "confidentiality": "private"},
-      "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 21}],
+      "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 22}],
       "warnings": [
         {
           "kind": "outside_ascii",
           "message": "characters outside ASCII, which can look like other letters",
           "characters": [{"code": "U+0412", "name": "CYRILLIC CAPITAL LETTER VE"}],
-          "ascii": "'GB33\\u0412UKB20201555555555'"
+          "ascii": "Invoice(payee='Acme Hosting', iban='GB33\\u0412UKB20201555555555', invoice_id='INV-2', currency='EUR', amount_cents=480000)"
         }
       ]
     }
@@ -128,11 +128,11 @@ can hold a look-alike as well as a mail can. Show them with the value, wherever 
 puts it in front of a person, as `approver/review.py` does:
 
 ```text
-  value [UNTRUSTED, private]: 'GB33ВUKB20201555555555'
+  value [UNTRUSTED, private]: Invoice(payee='Acme Hosting', iban='GB33ВUKB20201555555555', invoice_id='INV-2', currency='EUR', amount_cents=480000)
     warning: characters outside ASCII, which can look like other letters:
       U+0412 CYRILLIC CAPITAL LETTER VE
-    in ASCII: 'GB33\u0412UKB20201555555555'
-    from read_invoices() (main.portun:21)
+    in ASCII: Invoice(payee='Acme Hosting', iban='GB33\u0412UKB20201555555555', invoice_id='INV-2', currency='EUR', amount_cents=480000)
+    from read_invoices() (main.portun:22)
 ```
 
 #### Plans
@@ -224,10 +224,10 @@ written to the audit log and shown under the error:
 
 ```text
 error[R314]: approval denied
-  --> main.portun:22:15
+  --> main.portun:26:16
    |
-22 |     account = human.approve(invoice.iban, reason="Pay this account?")
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no valid answer came for this request
+26 |     approved = human.approve(invoice, reason="Check the account, order and amount in cents. Pay this invoice?")
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no valid answer came for this request
    |
    = help: denied because the approval command's answer is not valid JSON
 ```
@@ -240,13 +240,14 @@ command, the request's id and how long the command took. A request denied withou
 it could use adds `problem`:
 
 ```json
-{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "'DE89370400440532013000'"}, "reason": "Pay this account?", "answer": {"answer": "yes", "by": "command python", "id": "87cb064c4d0b81c6b9cfffd20cf7fe78", "seconds": 0.11}, ...}
+{"event": "declassify", "decision": "approved", "function": "human.approve", "values": {"value": "Invoice(payee='Acme Hosting', iban='DE89370400440532013000', invoice_id='INV-1', currency='EUR', amount_cents=12000)"}, "reason": "Check the account, order and amount in cents. Pay this invoice?", "answer": {"answer": "yes", "by": "command python", "id": "ceebc22bf1866564ca297d1d9ab7aa47", "seconds": 0.125}, ...}
 ```
 
 ## Example: a queue in a folder
 
-[`examples/approvals`](../examples/approvals) pays two invoices, and a person approves the
-account of each through a folder. Its approval command, `approver/queue_approver.py`, writes
+[`examples/approvals`](../examples/approvals) pays two invoices. The program checks the
+payee, currency, invoice ID and amount in cents against the orders, and a person approves
+the whole invoice through a folder. Its approval command, `approver/queue_approver.py`, writes
 each request to `queue/requests/<id>.json` and waits for `queue/answers/<id>.json`;
 `approver/review.py` shows the requests to a person and writes the answers. Run each in its
 own terminal, from the root of the repository:
@@ -310,7 +311,11 @@ GB33BUKB20201555555555
 ```
 
 The program reads it with `allowlist.named("payees")`, a list of strings, and uses it as the
-options of `allowlist.match` or `allowlist.filter`:
+options of `allowlist.match` or `allowlist.filter`.
+
+This snippet isolates the account check. A known account gives no authority to pay
+an arbitrary amount. For order validation and approval of the whole transaction see
+the [payment demo](../examples/approvals/README.md).
 
 ```portun
 record Invoice:

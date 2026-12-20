@@ -1,4 +1,4 @@
 [
-  {"payee": "Acme Hosting", "iban": "DE89370400440532013000", "amount": 120.0},
-  {"payee": "Acme Hosting", "iban": "GB33BUKB20201555555555", "amount": 4800.0}
+  {"payee": "Acme Hosting", "iban": "DE89370400440532013000", "invoice_id": "INV-1", "currency": "EUR", "amount_cents": 12000},
+  {"payee": "Acme Hosting", "iban": "GB33BUKB20201555555555", "invoice_id": "INV-2", "currency": "EUR", "amount_cents": 480000}
 ]

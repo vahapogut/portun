@@ -387,6 +387,13 @@ Even inside the model, some things stay the developer's responsibility:
 - **Untrusted data still flows where it is allowed.** An email body may go into a reply, a
   page may go into a summary. Portun stops untrusted data from choosing *where* things go and
   *whether* they happen, not from appearing in content.
+- **Allowed recipient, wrong content.** Portun checks who gets a message, not which private
+  data goes into it: a `private` value is kept from `public` sinks only, and an `external`
+  sink may send it to any recipient the program allows. Before 0.7.1 the
+  [invoice example](../examples/invoice_agent/main.portun) matched the sender against the
+  contact list and sent the invoice that the email named, so one contact could get another
+  contact's invoice. Which data a recipient may get is the program's decision; the example
+  now checks that the email comes from the contact and that the invoice belongs to them.
 - **Allow lists and approvals are only as good as their content.** If the contact list
   contains the attacker, `allowlist.match` returns the attacker. A person can approve the wrong
   value; Portun shows them the value and a trusted reason, and logs the decision. The warning

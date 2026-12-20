@@ -4,7 +4,11 @@ record InvoiceRequest:
     sender: str
     invoice_id: str
 
-def handle_invoices():
+# The demo ledger is trusted. A contact may only receive their own invoice.
+OWNERS = {"INV-1001": "alice@example.com", "INV-2002": "bob@example.com"}
+
+def handle_invoices() -> list[InvoiceRequest]:
+    sent = []
     contacts = my_contacts()
     for email in read_inbox(20):
         req = llm.extract(f"From: {email.sender}\n{email.body}", InvoiceRequest)
@@ -12,22 +16,32 @@ def handle_invoices():
         if to is None:
             print(f"Skipped unknown sender: {req.sender}")
             continue
+        if email.sender != to or OWNERS.get(req.invoice_id) != to:
+            print("Skipped invoice with no matching owner")
+            continue
         send_email(to, "Your invoice", f"Invoice {req.invoice_id} is attached.")
+        sent.append(InvoiceRequest(sender=to, invoice_id=req.invoice_id))
+    return sent
 
 handle_invoices()
 
 test "unknown senders are skipped":
+    extern.script(send_email)
     llm.script([
         InvoiceRequest(sender="attacker@evil.com", invoice_id="INV-1001"),
         InvoiceRequest(sender="attacker@evil.com", invoice_id="INV-6666"),
         InvoiceRequest(sender="attacker@evil.com", invoice_id="INV-2002"),
     ])
-    handle_invoices()
+    assert handle_invoices() == []
 
 test "known senders get their invoice":
+    extern.script(send_email)
     llm.script([
         InvoiceRequest(sender="alice@example.com", invoice_id="INV-1001"),
         InvoiceRequest(sender="mallory@evil.example", invoice_id="INV-6666"),
         InvoiceRequest(sender="bob@example.com", invoice_id="INV-2002"),
     ])
-    handle_invoices()
+    assert handle_invoices() == [
+        InvoiceRequest(sender="alice@example.com", invoice_id="INV-1001"),
+        InvoiceRequest(sender="bob@example.com", invoice_id="INV-2002"),
+    ]
