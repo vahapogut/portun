@@ -10,20 +10,24 @@ import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-lan
 let client: LanguageClient | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const dependencies = vscode.workspace.createFileSystemWatcher(
+    "**/{portun.toml,*.portun,*.txt,*.list}",
+  );
   context.subscriptions.push(
+    dependencies,
     vscode.commands.registerCommand("portun.restartServer", async () => {
       await stopServer();
-      await startServer();
+      await startServer(dependencies);
     }),
   );
-  await startServer();
+  await startServer(dependencies);
 }
 
 export async function deactivate(): Promise<void> {
   await stopServer();
 }
 
-async function startServer(): Promise<void> {
+async function startServer(dependencies: vscode.FileSystemWatcher): Promise<void> {
   const settings = vscode.workspace.getConfiguration("portun");
   const command = settings.get<string>("server.command", "portun");
   const args = settings.get<string[]>("server.args", ["lsp"]);
@@ -31,6 +35,7 @@ async function startServer(): Promise<void> {
   // append `--stdio` to the arguments.
   const serverOptions: ServerOptions = { command, args };
   const clientOptions: LanguageClientOptions = {
+    synchronize: { fileEvents: dependencies },
     documentSelector: [{ scheme: "file", language: "portun" }],
   };
   client = new LanguageClient("portun", "Portun", serverOptions, clientOptions);

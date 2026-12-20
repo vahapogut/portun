@@ -815,8 +815,15 @@ def _relative(path: Path) -> str:
 def _cmd_lsp(args: argparse.Namespace) -> int:
     try:
         from portun.lsp.server import main as serve
-    except ImportError:
+    except ImportError as exc:
         package = LANGUAGE_NAME.lower()
+        if exc.name and exc.name.startswith("pygls."):
+            print(
+                f"error: incompatible pygls for `{package} lsp`: "
+                f'pip install --upgrade "{package}[lsp]" (pygls>=2.0)',
+                file=sys.stderr,
+            )
+            return EXIT_FAILURE
         print(f'error: `{package} lsp` needs pygls: pip install "{package}[lsp]"', file=sys.stderr)
         return EXIT_FAILURE
     serve()

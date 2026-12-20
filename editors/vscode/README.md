@@ -50,3 +50,11 @@ npm run compile
 npx @vscode/vsce package
 code --install-extension portun-*.vsix
 ```
+
+### Diagnostics in 0.7.1
+
+The editor rechecks after a short pause in typing and watches changes to
+`portun.toml`, `.portun`, `.txt` and `.list` files. For another allowlist file
+extension, edit or save the open Portun document to refresh its diagnostics.
+The server caches validated list contents only for editor checks. Running a
+program always loads the lists again.

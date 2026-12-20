@@ -214,3 +214,58 @@ def test_the_server_formats_a_document(tmp_path):
     result, edits = asyncio.run(session())
     assert result.capabilities.document_formatting_provider
     assert [e.new_text for e in edits] == ["x = 1\n"]
+
+
+@pytest.mark.parametrize(
+    ("encoding", "start"), [(None, 12), ("utf-16", 12), ("utf-8", 14), ("utf-32", 11)]
+)
+def test_ranges_follow_client_encoding(tmp_path, encoding, start):
+    [d] = diagnostics_for('print("\U0001f600", missing)\n', tmp_path / "bad.portun", encoding)
+    assert d.range.start == types.Position(0, start)
+    assert d.range.end == types.Position(0, start + len("missing"))
+
+
+def test_unchanged_list_is_parsed_once_and_same_size_edits_are_seen(tmp_path):
+    from portun.lsp.server import _decode_list
+
+    path = tmp_path / "main.portun"
+    (tmp_path / "portun.toml").write_text('[allowlists]\npeople = "people.txt"\n', encoding="utf-8")
+    people = tmp_path / "people.txt"
+    people.write_bytes(b"alice\n")
+    _decode_list.cache_clear()
+    for program in ['print(allowlist.named("people"))\n', 'x = allowlist.named("people")\n']:
+        assert diagnostics_for(program, path) == []
+    assert _decode_list.cache_info().hits == 1
+    people.write_bytes(b" lice\n")
+    assert diagnostics_for(program, path)
+
+
+def test_watched_list_change_rechecks_an_open_document(tmp_path):
+    path = tmp_path / "main.portun"
+    uri = from_fs_path(str(path))
+    (tmp_path / "portun.toml").write_text('[allowlists]\npeople = "people.txt"\n', encoding="utf-8")
+    people = tmp_path / "people.txt"
+    people.write_text("alice\n", encoding="utf-8")
+    document = types.TextDocumentItem(
+        uri=uri, language_id="portun", version=1, text='print(allowlist.named("people"))\n'
+    )
+
+    def edit_list(client):
+        people.write_text(" lice\n", encoding="utf-8")
+        change = types.FileEvent(uri=from_fs_path(str(people)), type=types.FileChangeType.Changed)
+        client.workspace_did_change_watched_files(
+            types.DidChangeWatchedFilesParams(changes=[change])
+        )
+
+    first, second = asyncio.run(
+        _session(
+            path,
+            [
+                lambda c: c.text_document_did_open(types.DidOpenTextDocumentParams(document)),
+                edit_list,
+            ],
+        )
+    )
+    assert not first.diagnostics
+    assert second.uri == uri
+    assert "people.txt" in second.diagnostics[0].message

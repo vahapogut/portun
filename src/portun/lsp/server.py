@@ -13,7 +13,9 @@ edits.
 
 from __future__ import annotations
 
+import asyncio
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from lsprotocol import types
@@ -38,7 +40,20 @@ _SEVERITY = {
 }
 
 
-def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
+# Keyed by exact bytes and display name. Equal-size edits and atomic renames
+# are visible immediately. The runtime always validates its own snapshot.
+_decode_list = lru_cache(maxsize=8)(allowlists.decode_list)
+
+
+def _units(text: str, encoding: str | None) -> int:
+    if encoding == "utf-8":
+        return len(text.encode("utf-8"))
+    if encoding == "utf-32":
+        return len(text)
+    return len(text.encode("utf-16-le")) // 2
+
+
+def diagnostics_for(text: str, path: Path, encoding: str | None = None) -> list[types.Diagnostic]:
     """The checker's diagnostics for ``text``, as if it were the file at ``path``."""
     try:
         config = config_for(path)
@@ -61,12 +76,12 @@ def diagnostics_for(text: str, path: Path) -> list[types.Diagnostic]:
         pure_modules=config.python.pure,
         variables=config.vars,
         mcp_servers=tuple(config.mcp),
-        allowlists=allowlists.load(config),
+        allowlists=allowlists.load(config, decode=_decode_list),
     )
-    return [_convert(diag, source) for diag in result.diagnostics]
+    return [_convert(diag, source, encoding) for diag in result.diagnostics]
 
 
-def formatting_for(text: str) -> list[types.TextEdit]:
+def formatting_for(text: str, encoding: str | None = None) -> list[types.TextEdit]:
     """One edit that replaces the whole document with its formatted text, or none."""
     try:
         formatted = format_source(Source(text, path="untitled"))
@@ -76,12 +91,16 @@ def formatting_for(text: str) -> list[types.TextEdit]:
         return []
     lines = _LINE_BREAK.split(text)
     # LSP counts characters in UTF-16 code units by default.
-    end = types.Position(line=len(lines) - 1, character=len(lines[-1].encode("utf-16-le")) // 2)
+    end = types.Position(line=len(lines) - 1, character=_units(lines[-1], encoding))
     whole = types.Range(start=types.Position(line=0, character=0), end=end)
     return [types.TextEdit(range=whole, new_text=formatted)]
 
 
-def _convert(diag: Diagnostic, source: Source) -> types.Diagnostic:
+def _convert(diag: Diagnostic, source: Source, encoding: str | None) -> types.Diagnostic:
+    def position(line: int, column: int) -> types.Position:
+        prefix = source.line_text(line)[: max(column - 1, 0)]
+        return types.Position(line=max(line - 1, 0), character=_units(prefix, encoding))
+
     span = diag.span
     lines = [diag.message]
     if diag.file != source.path:
@@ -97,8 +116,8 @@ def _convert(diag: Diagnostic, source: Source) -> types.Diagnostic:
     return types.Diagnostic(
         # Portun spans are 1-based with an exclusive end column; LSP positions are 0-based.
         range=types.Range(
-            start=types.Position(line=max(span.line - 1, 0), character=max(span.col - 1, 0)),
-            end=types.Position(line=max(span.end_line - 1, 0), character=max(span.end_col - 1, 0)),
+            start=position(span.line, span.col),
+            end=position(span.end_line, span.end_col),
         ),
         message="\n".join(lines),
         severity=_SEVERITY[diag.severity],
@@ -112,14 +131,28 @@ def build_server() -> LanguageServer:
         f"{SOURCE}-lsp", __version__, text_document_sync_kind=types.TextDocumentSyncKind.Full
     )
 
+    pending: dict[str, asyncio.TimerHandle] = {}
+
+    def cancel(uri: str) -> None:
+        handle = pending.pop(uri, None)
+        if handle is not None:
+            handle.cancel()
+
+    def schedule(uri: str) -> None:
+        cancel(uri)
+        pending[uri] = asyncio.get_running_loop().call_later(0.08, publish, uri)
+
     def publish(uri: str) -> None:
+        cancel(uri)
         document = server.workspace.get_text_document(uri)
         path = Path(to_fs_path(uri) or document.filename or "untitled")
         server.text_document_publish_diagnostics(
             types.PublishDiagnosticsParams(
                 uri=uri,
                 version=document.version,
-                diagnostics=diagnostics_for(document.source, path),
+                diagnostics=diagnostics_for(
+                    document.source, path, server.workspace.position_encoding
+                ),
             )
         )
 
@@ -129,7 +162,14 @@ def build_server() -> LanguageServer:
 
     @server.feature(types.TEXT_DOCUMENT_DID_CHANGE)
     def did_change(params: types.DidChangeTextDocumentParams) -> None:
-        publish(params.text_document.uri)
+        schedule(params.text_document.uri)
+
+    @server.feature(types.WORKSPACE_DID_CHANGE_WATCHED_FILES)
+    def watched(params: types.DidChangeWatchedFilesParams) -> None:
+        # The client watches config, declarations and list files. A changed
+        # file can affect multiple buffers, including unsaved source text.
+        for uri in tuple(server.workspace.text_documents):
+            schedule(uri)
 
     @server.feature(types.TEXT_DOCUMENT_DID_SAVE)
     def did_save(params: types.DidSaveTextDocumentParams) -> None:
@@ -137,10 +177,14 @@ def build_server() -> LanguageServer:
 
     @server.feature(types.TEXT_DOCUMENT_FORMATTING)
     def formatting(params: types.DocumentFormattingParams) -> list[types.TextEdit]:
-        return formatting_for(server.workspace.get_text_document(params.text_document.uri).source)
+        return formatting_for(
+            server.workspace.get_text_document(params.text_document.uri).source,
+            server.workspace.position_encoding,
+        )
 
     @server.feature(types.TEXT_DOCUMENT_DID_CLOSE)
     def did_close(params: types.DidCloseTextDocumentParams) -> None:
+        cancel(params.text_document.uri)
         server.text_document_publish_diagnostics(
             types.PublishDiagnosticsParams(uri=params.text_document.uri, diagnostics=[])
         )
