@@ -84,7 +84,9 @@ def test_print_only_shows_the_plan_and_runs_nothing(tmp_path, capsys, mailbox):
     tools, fixture = project(tmp_path, [block(GOOD)])
     assert plan(tools, fixture, "--print-only") == EXIT_OK
     captured = capsys.readouterr()
-    assert captured.err == EXPERIMENTAL
+    assert captured.err.startswith(EXPERIMENTAL)
+    assert str(tmp_path / "audit.jsonl") in captured.err
+    assert "full request and model replies, including --print-only" in captured.err
     assert captured.out == (
         "The request (from the command line):\n"
         "  Email the summary to bob@example.com.\n"
@@ -190,7 +192,7 @@ def test_on_a_terminal_yes_runs_the_plan(tmp_path, capsys, monkeypatch, mailbox)
     assert captured.out == "sent\n"
     assert "Run this plan? [y/N] " in captured.err
     assert mailbox.outbox == [{"to": "bob@example.com", "subject": "Summary", "body": "text"}]
-    assert steps(tmp_path) == ["request", "attempt", "approval", "sink"]
+    assert steps(tmp_path) == ["request", "attempt", "approval", "sink", "result"]
     approval = audit(tmp_path)[2]
     assert approval["decision"] == "approved"
     assert approval["by"] == "terminal"
@@ -418,3 +420,25 @@ def test_an_invalid_plan_section_is_a_usage_error(tmp_path, capsys):
     tools, fixture = project(tmp_path, [block(GOOD)], toml="[plan]\nmax_steps = 0\n")
     assert plan(tools, fixture, "--print-only") == EXIT_USAGE
     assert "[plan] max_steps must be a whole number from 1 to 1000000" in capsys.readouterr().err
+
+
+def test_missing_log_folder_stops_cleanly(tmp_path, capsys, mailbox):
+    tools, fixture = project(tmp_path, [block(GOOD)])
+    assert (
+        plan(tools, fixture, "--print-only", "--audit-log", str(tmp_path / "missing/audit.jsonl"))
+        == EXIT_FAILURE
+    )
+    err = capsys.readouterr().err
+    assert "error[R315]: cannot write the audit log" in err
+    assert "Traceback" not in err
+    assert not mailbox.outbox
+
+
+def test_model_failure_records_attempt_duration_without_inventing_usage(tmp_path):
+    tools, fixture = project(tmp_path, [block(MADE_UP)])
+    assert plan(tools, fixture, "--print-only") == EXIT_FAILURE
+    failed = audit(tmp_path)[-1]
+    assert (failed["step"], failed["decision"]) == ("attempt", "failed")
+    assert failed["duration_ms"] >= 0
+    assert "input_tokens" not in failed
+    assert "output_tokens" not in failed

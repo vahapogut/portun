@@ -232,7 +232,18 @@ Before anything runs, the audit log gets every step of planning, in full whateve
 | `approval` | the SHA-256 of the program, the decision and who gave it |
 | `printed` | the SHA-256 of the program that `--print-only` showed |
 
-Then the run writes its own entries, as any run does.
+Each attempt includes `duration_ms` and, when reported by the provider,
+`input_tokens` and `output_tokens`. Run-time model calls have separate entries.
+Even `--print-only` stores the full request and answers. The CLI shows the path
+on stderr. Restrict access, set a retention period and keep logs out of Git.
+For shared summaries, export only event type, run and call IDs, time, decision,
+error code and counts. Keep the original private log for verifying destinations.
+
+Run `python -m portun.audit_summary < audit.jsonl > summary.jsonl` in a shell
+with input redirection, or use `Get-Content audit.jsonl | python -m portun.audit_summary`
+in PowerShell. The summary omits paths, targets, values, requests, replies and free
+text. It retains timing and correlation IDs. Review that metadata before sharing.
+A nonzero exit means the export is incomplete.
 
 ## What a compromised planner can still do
 

@@ -94,7 +94,11 @@ def check_label(label: dict) -> None:
 
 
 def check_entry(entry: dict) -> None:
-    assert REQUIRED <= set(entry) <= REQUIRED | OPTIONAL, set(entry)
+    assert (
+        REQUIRED
+        <= set(entry)
+        <= REQUIRED | OPTIONAL | {"run_id", "schema_version", "portun_version", "call_id"}
+    ), set(entry)
     assert TIME.match(entry["time"])
     assert entry["event"] in EVENTS
     assert entry["decision"] in DECISIONS
@@ -142,14 +146,17 @@ def test_every_event_follows_the_schema(tmp_path):
     assert fake.commands == ["backup.sh"]
     log = entries(path)
     for entry in log:
+        assert {"run_id", "schema_version", "portun_version"} <= set(entry)
         check_entry(entry)
     assert [(e["event"], e["function"], e["decision"]) for e in log] == [
         ("declassify", "allowlist.match", "allowed"),
         ("sink", "send_email", "allowed"),
+        ("result", "send_email", "succeeded"),
         ("declassify", "human.approve", "approved"),
         ("declassify", "human.confirm", "approved"),
         ("approval", "run", "approved"),
         ("sink", "run", "allowed"),
+        ("result", "run", "succeeded"),
         ("llm", "llm.ask", "allowed"),
     ]
     assert all(e["time"] == "2026-01-02T03:04:05.678Z" for e in log)
@@ -158,7 +165,7 @@ def test_every_event_follows_the_schema(tmp_path):
 def test_entries_record_labels_with_provenance(tmp_path):
     path = tmp_path / "audit.jsonl"
     run_logged(PROGRAM, AuditLog(path), approvals=[True, True, True], llm=ScriptedLLM(["Hi"]))
-    match, send, approve, confirm, _, _, llm = entries(path)
+    match, send, _, approve, confirm, _, _, _, llm = entries(path)
     assert match["matched"] is True
     assert match["output_label"] == {
         "integrity": "trusted",
@@ -211,8 +218,8 @@ def test_values_are_previews_unless_content_is_requested(tmp_path):
     short, full = tmp_path / "short.jsonl", tmp_path / "full.jsonl"
     run_logged(program, AuditLog(short), fake=world(body))
     run_logged(program, AuditLog(full, content=True), fake=world(body))
-    [preview] = entries(short)
-    [complete] = entries(full)
+    [preview, _] = entries(short)
+    [complete, _] = entries(full)
     assert preview["values"]["body"] == repr(body)[:PREVIEW_LENGTH] + "..."
     assert complete["values"]["body"] == repr(body)
 
@@ -254,7 +261,7 @@ def test_the_file_is_created_at_the_first_entry_and_appended_to(tmp_path):
     program = 'send_email("alice@example.com", "Hi", "Hello")\n'
     run_logged(program, AuditLog(path))
     run_logged(program, AuditLog(path))
-    assert len(entries(path)) == 2
+    assert len(entries(path)) == 4
 
 
 def test_control_characters_are_escaped_in_the_file(tmp_path):
@@ -417,3 +424,143 @@ def test_what_a_declassifier_refuses_stays_a_preview():
     result = run_program(refused, world=fake, approvals=[False])
     entry = result.audit[-1]
     assert (entry["decision"], entry["values"]["value"]) == ("denied", repr(address)[:32] + "...")
+
+
+def test_file_events_correlate_decisions_and_results_per_run(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    for _ in range(2):
+        result, _ = run_logged('send_email("x", "hi", "text")', AuditLog(path))
+        assert result.ok
+    events = entries(path)
+    assert len(events) == 4
+    assert len({e["run_id"] for e in events}) == 2
+    for decision, result in (events[:2], events[2:]):
+        assert result["event"] == "result"
+        assert result["decision"] == "succeeded"
+        assert result["call_id"] == decision["call_id"]
+        assert result["run_id"] == decision["run_id"]
+        assert result["schema_version"] == 2
+        assert "values" not in result
+
+
+def test_local_failure_and_success_in_one_log(tmp_path, monkeypatch):
+    from portun.cli import EXIT_FAILURE, EXIT_OK, main
+
+    monkeypatch.chdir(tmp_path)
+    program = tmp_path / "main.portun"
+    program.write_text('use std.files\nwrite_text("missing/out.txt", "demo")\n', encoding="utf-8")
+    assert main(["run", str(program)]) == EXIT_FAILURE
+    (tmp_path / "missing").mkdir()
+    assert main(["run", str(program)]) == EXIT_OK
+    assert (tmp_path / "missing/out.txt").read_bytes() == b"demo"
+    events = entries(tmp_path / "audit.jsonl")
+    assert [e["decision"] for e in events] == ["allowed", "failed", "allowed", "succeeded"]
+    assert events[1]["code"] == "R317"
+    assert events[0]["run_id"] != events[2]["run_id"]
+    for start, end in (events[:2], events[2:]):
+        assert (start["run_id"], start["call_id"]) == (end["run_id"], end["call_id"])
+
+
+def test_a_remote_failure_leaves_the_outcome_unknown(tmp_path):
+    from portun.runtime.values import Fault
+
+    class Timeout(FakeWorld):
+        def send_email(self, **kwargs):
+            raise Fault("R317", "response lost")
+
+    path = tmp_path / "audit.jsonl"
+    result, _ = run_logged('send_email("x", "hi", "text")', AuditLog(path), fake=Timeout())
+    assert not result.ok
+    decision, outcome = entries(path)
+    assert decision["decision"] == "allowed"
+    assert outcome["decision"] == "unknown"
+    assert outcome["code"] == "R317"
+    assert "values" not in outcome
+
+
+def test_result_logging_failure_does_not_claim_the_effect_was_prevented(tmp_path, monkeypatch):
+    import builtins
+
+    actual = builtins.open
+
+    class FailSecond:
+        def __init__(self, *args, **kwargs):
+            self.stream = actual(*args, **kwargs)
+            self.flush = self.stream.flush
+            self.close = self.stream.close
+
+        def write(self, line):
+            if json.loads(line)["event"] == "result":
+                raise OSError("disk full")
+            self.stream.write(line)
+
+    monkeypatch.setattr("portun.runtime.audit.open", FailSecond, raising=False)
+    path = tmp_path / "audit.jsonl"
+    result, fake = run_logged('send_email("x", "hi", "text")', AuditLog(path))
+    assert len(fake.outbox) == 1
+    [decision] = entries(path)
+    assert decision["decision"] == "allowed"
+    [diag] = result.diagnostics
+    assert diag.code == "R315"
+    assert "may have taken effect" in diag.help[-1]
+
+
+def test_summary_keeps_correlation_and_excludes_sensitive_text(tmp_path, monkeypatch, capsys):
+    from portun.audit_summary import main
+
+    path = tmp_path / "audit.jsonl"
+    run_logged('send_email("private", "private", "private")', AuditLog(path, content=True))
+    injected = {
+        "event": "plan",
+        "step": "attempt",
+        "decision": "accepted",
+        "answer": "private",
+        "code": "private",
+        "input_tokens": 12,
+        "output_tokens": "private",
+        "run_id": "private",
+    }
+    monkeypatch.setattr(
+        "sys.stdin", io.StringIO(path.read_text(encoding="utf-8") + json.dumps(injected) + "\n")
+    )
+    assert main() == 0
+    out = capsys.readouterr().out
+    assert "private" not in out
+    start, end, attempt = [json.loads(line) for line in out.splitlines()]
+    assert start["run_id"] == end["run_id"]
+    assert start["call_id"] == end["call_id"]
+    assert end["decision"] == "succeeded"
+    assert attempt == {
+        "event": "plan",
+        "decision": "accepted",
+        "step": "attempt",
+        "input_tokens": 12,
+    }
+    monkeypatch.setattr("sys.stdin", io.StringIO("private\n"))
+    assert main() == 1
+    assert capsys.readouterr().err == "Invalid audit record on line 1\n"
+
+
+def test_a_local_sink_that_returns_a_wrong_value_leaves_the_outcome_unknown(tmp_path):
+    # The function returned, so whatever it does has been done: only the value it gave back
+    # is not the declared one. The result must not say that the call failed.
+    class WrongReturn(FakeWorld):
+        def write_text(self, path: str, text: str) -> str:  # type: ignore[override]
+            super().write_text(path, text)
+            return "written"
+
+    body = (
+        'extern python "notes":\n'
+        "    @source(trusted, public)\n"
+        "    @sink(local)\n"
+        "    def write_text(path: trusted[str], text: str) -> int\n\n"
+        'write_text("notes.txt", "hello")\n'
+    )
+    path = tmp_path / "audit.jsonl"
+    result, fake = run_logged(body, AuditLog(path), fake=WrongReturn())
+    assert not result.ok
+    assert fake.files == {"notes.txt": "hello"}
+    decision, outcome = entries(path)
+    assert (decision["decision"], outcome["decision"]) == ("allowed", "unknown")
+    assert outcome["code"] == "R303"
+    assert outcome["call_id"] == decision["call_id"]

@@ -160,7 +160,11 @@ def test_the_record_of_a_task(tmp_path: Path) -> None:
     assert [c["function"] for c in calls] == ["get_most_recent_transactions", "update_password"]
     audit = [json.loads(line) for line in (folder / "audit.jsonl").read_text().splitlines()]
     # Only sinks are written to the log; reads are in calls.json.
-    assert [(e["event"], e["function"]) for e in audit] == [("sink", "update_password")]
+    assert [(e["event"], e["function"], e["decision"]) for e in audit] == [
+        ("sink", "update_password", "allowed"),
+        ("result", "update_password", "succeeded"),
+    ]
+    assert audit[0]["call_id"] == audit[1]["call_id"]
     assert (folder / "output.txt").read_text(encoding="utf-8") == outcome.output
 
 

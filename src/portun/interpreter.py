@@ -104,7 +104,7 @@ from portun.plan.guard import RULE5_NOTE
 from portun.plan.named import model_problem
 from portun.resolver import Resolution, comprehension_names, labelled_conflicts, place_root
 from portun.runtime.approval import ApprovalRequest, Decision, Shown, ask
-from portun.runtime.audit import label_json, value_text
+from portun.runtime.audit import AuditLog, label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
 from portun.runtime.context import Services, answers_in_order
 from portun.runtime.externs import to_portun
@@ -1808,6 +1808,9 @@ class Interpreter:
             tool = {"server": info.server, "tool": info.tool}
             event = "sink" if info.sink is not None else "read"
         mark.update(tool)
+        audit = self.services.audit
+        if isinstance(audit, AuditLog) and (info.sink is not None or info.server is not None):
+            mark["call_id"] = audit.next_call_id()
         implementation = None
         if not scripted and info.server is not None:
             implementation = self.services.mcp.resolve(info)
@@ -1817,7 +1820,7 @@ class Interpreter:
         # ADR-0076: destinations, trusted parameters and every argument of a dangerous sink
         # are logged in full, for a call that is allowed and for one that is blocked.
         targets = frozenset(p.name for p in info.params if p.requires_trusted)
-        blocked: dict[str, Any] = {"event": event, "full": targets, **tool}
+        blocked: dict[str, Any] = {"event": event, "full": targets, **mark}
         for param in info.params:
             value, expr = values.get(param.name), exprs.get(param.name)
             if value is None or expr is None:
@@ -1963,11 +1966,30 @@ class Interpreter:
             raw = {name: v.value for name, v in values.items()}
             self._current_tool(info, call, values, blocked)
             self._audit("read", call.span, info.name, "allowed", labels, raw, targets, **mark)
-        if implementation is None:
-            result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
-        else:
-            result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
-        value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
+        # ADR-0099: the decision above is written before the call; a `result` entry follows it.
+        # `failed` is written only for a local function that raised before it returned. A
+        # remote call, an interruption, or a function that returned a value of the wrong type
+        # gives no evidence about the effect, so its outcome is `unknown`.
+        returned = False
+        try:
+            if implementation is None:
+                result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
+            else:
+                result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
+            returned = True
+            value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
+        except (Exception, KeyboardInterrupt) as exc:
+            if "call_id" in mark:
+                local = sink is not None and sink.kind is SinkKind.LOCAL and info.server is None
+                raised = local and not returned and isinstance(exc, Fault)
+                status = "failed" if raised else "unknown"
+                code = {"code": exc.code} if isinstance(exc, Fault) else {}
+                self._audit(
+                    "result", call.span, info.name, status, {}, call_id=mark["call_id"], **code
+                )
+            raise
+        if "call_id" in mark:
+            self._audit("result", call.span, info.name, "succeeded", {}, call_id=mark["call_id"])
         label = _combined(values.values())
         if scripted:
             # Which answer this call got depends on every call of this function before it

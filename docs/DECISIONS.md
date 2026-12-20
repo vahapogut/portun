@@ -2869,3 +2869,37 @@ never made here: they go to the maintainers first.
   checked and shown program would differ from the answer that the audit log records.
 - **Consequences:** The names of the lists go to the model provider with the request. A list
   whose name itself says too much should be renamed.
+
+## ADR-0099: The audit file pairs each call with its outcome
+
+- **Status:** accepted. Adds to ADR-0076 and ADR-0085.
+- **Context:** The entry of a sink call is written before the call (I5, `R315` stops the
+  action if it cannot be written). It says that the call was allowed, not what happened: a
+  run that stops during a payment left no record of whether the payment went out, and two
+  runs that append to one file could not be told apart.
+- **Decision:**
+  1. Every line of a file log (schema 2) carries `schema_version`, `portun_version` and a
+     `run_id` that is new for every run. Lines already in a file keep their format.
+  2. A sink call and an MCP read get a `call_id`, counted per run, on their decision entry.
+     After the call a `result` entry with the same `call_id` follows: `succeeded` if the
+     function returned a value of the declared type; `failed` only if the Python function
+     of a `local` sink raised an error before it returned; `unknown` for anything else: an
+     `external`, `public` or `dangerous` sink or an MCP tool that failed, an interruption,
+     or a function that returned a value of the wrong type. A
+     blocked call has no result, and a missing result means that the outcome is unknown.
+     A result names no values.
+  3. If the result cannot be written, the run stops with `R315`, whose help says that the
+     call may have taken effect. An uncertain payment is not retried automatically.
+  4. A new log file is created with owner-only permissions where the system has them; the
+     permissions of an existing file stay as they are.
+  5. `python -m portun.audit_summary` copies only events, decisions, steps, times, run and
+     call identifiers, codes and counters from a log, never values, paths or text.
+  6. The in-memory log of `portun test` keeps its entries as they were, without results.
+- **Invariants:** unchanged. The decision entry is still written before the call; the
+  result adds information after it and never replaces a decision.
+- **Alternatives:** A result only for successful calls: a missing line would then mean both
+  "failed" and "stopped". `failed` for every error: a function that sends something may have
+  sent it before it raised, and a function that returned a wrong value has already acted.
+- **Consequences:** Readers that count calls in a file must select `sink` and `read`
+  entries, not `result` entries. A `succeeded` result says what the function returned, not
+  that a message was delivered.

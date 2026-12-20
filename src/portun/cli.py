@@ -519,6 +519,11 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     base = config.root if config.root is not None else tools_path.parent
     progress = Progress(sys.stderr) if args.verbose else None
     audit = AuditLog(_audit_path(args, tools_path, config), content=args.audit_content)
+    print(
+        f"Audit log: {escape(str(audit.path), keep='')} "
+        "(full request and model replies, including --print-only)",
+        file=sys.stderr,
+    )
     services = Services(
         progress=progress,
         externs=PythonExterns(paths),
@@ -948,7 +953,8 @@ def build_parser() -> argparse.ArgumentParser:
             f"once, before "
             f"anything runs. It can call only what the tools file declares. The checker and "
             f"the rules of a plan check it, you read it with a summary of what it can do, and "
-            f"it runs only if you approve it. {PLAN_TRUST}"
+            f"it runs only if you approve it. {PLAN_TRUST} The audit log stores full requests "
+            "and model replies even with --print-only."
         ),
         allow_abbrev=False,
     )
@@ -1114,4 +1120,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if handler is None:
         parser.print_help(sys.stderr)
         return EXIT_USAGE
-    return handler(args)
+    try:
+        return handler(args)
+    except Fault as exc:
+        if exc.code != "R315":
+            raise
+        print(f"error[{exc.code}]: {exc.message}", file=sys.stderr)
+        for hint in exc.help:
+            print(f"  = help: {escape(hint, keep='')}", file=sys.stderr)
+        return EXIT_FAILURE

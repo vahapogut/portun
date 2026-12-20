@@ -85,6 +85,9 @@ it. Programs cannot catch either error.
 
 ## The audit log
 
+Planning is separate. The [plan log](plans.md#the-audit-log) includes full requests and
+replies even during previews. Protect this file as private data.
+
 Every LLM call is written to the audit log: the provider, the model, the labels of the inputs,
 the label of the output and, for `llm.extract`, the number of attempts. A failed call is
 logged with `"decision": "failed"` and its error code. Prompts and answers are only written

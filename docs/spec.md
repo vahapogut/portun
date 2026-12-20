@@ -1307,6 +1307,15 @@ checks them all). With `--format json` that note goes to stderr.
 prints one line per test (`ok` or `FAILED`), then the output and error of each failed test, then
 a summary.
 
+A file audit log (schema 2) has `schema_version`, `portun_version` and `run_id` on every
+line. The entry of a sink call or an MCP read that was allowed has a `call_id`, and a
+`result` entry with the same `run_id` and `call_id` follows the call: `succeeded` if the
+function returned a value of the declared type, `failed` if the Python function of a `local`
+sink raised an error before it returned, and `unknown` otherwise (an error of any other sink
+or of an MCP tool, an interruption, or a value of the wrong type). A blocked call has no
+result, and a missing result means the outcome is unknown. Lines already in a file keep their
+format ([ADR-0099](DECISIONS.md)).
+
 ```bash
 portun init my-agent
 portun check

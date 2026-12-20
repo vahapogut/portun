@@ -306,3 +306,24 @@ def test_an_answer_without_a_program_is_logged_with_its_reason():
     attempts = [e for e in writing.audit if e["step"] == "attempt"]
     assert [(a["plan"], a["decision"]) for a in attempts] == [(None, "refused")] * 2
     assert attempts[0]["diagnostics"] == ["the answer has no ```portun code block"]
+
+
+def test_each_attempt_logs_its_own_usage_and_elapsed_time():
+    class Counting:
+        name = "test"
+        default_model = "test"
+        tokens = (0, 0)
+
+        def ask(self, prompt, model):
+            if self.tokens == (0, 0):
+                self.tokens = (100, 25)
+                return block(MADE_UP)
+            self.tokens = (230, 60)
+            return block(GOOD)
+
+    _, first, second = write_plan(REQUEST, llm=Counting()).audit
+    assert [(e["input_tokens"], e["output_tokens"]) for e in (first, second)] == [
+        (100, 25),
+        (130, 35),
+    ]
+    assert all(e["duration_ms"] >= 0 for e in (first, second))

@@ -170,7 +170,9 @@ def test_run_calls_the_tools_and_logs_them(in_project, capsys):
         json.loads(line)
         for line in (in_project / "audit.jsonl").read_text(encoding="utf-8").splitlines()
     ]
-    assert [e["event"] for e in entries] == ["mcp", "read"]
+    assert [e["event"] for e in entries] == ["mcp", "read", "result"]
+    assert entries[1]["call_id"] == entries[2]["call_id"]
+    assert entries[2]["decision"] == "succeeded"
 
 
 def test_check_reports_an_unconfigured_server(in_project, capsys):

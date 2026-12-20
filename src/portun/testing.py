@@ -410,6 +410,10 @@ class _Prompts:
         self.prompts.append(prompt)
         return self.llm.ask(prompt, model)
 
+    @property
+    def tokens(self) -> tuple[int, int] | None:
+        return getattr(self.llm, "tokens", None)
+
 
 def write_plan(
     request: str,

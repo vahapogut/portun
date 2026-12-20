@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -258,8 +259,17 @@ def write(
             "attempt": number,
             "prompt_sha256": _sha(prompt),
         }
+        started = time.monotonic()
+        before = getattr(llm, "tokens", None) or (0, 0)
         try:
-            answer = llm.ask(prompt, model)
+            try:
+                answer = llm.ask(prompt, model)
+            finally:
+                entry["duration_ms"] = round((time.monotonic() - started) * 1000)
+                after = getattr(llm, "tokens", None)
+                if after is not None and after != before:
+                    entry["input_tokens"] = after[0] - before[0]
+                    entry["output_tokens"] = after[1] - before[1]
             if type(answer) is not str:
                 raise Fault("R303", "the planner's model returned no text")
         except Fault as fault:

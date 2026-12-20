@@ -74,7 +74,13 @@ def test_run_uses_extern_and_pure_modules_from_portun_toml(tmp_path, capsys):
     assert main(argv) == EXIT_OK
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == ("42\n", "")
-    [entry] = audit_entries(tmp_path / "a.jsonl")
+    entry, result = audit_entries(tmp_path / "a.jsonl")
+    assert (result["event"], result["function"], result["decision"]) == (
+        "result",
+        "save",
+        "succeeded",
+    )
+    assert result["call_id"] == entry["call_id"]
     assert (entry["event"], entry["function"]) == ("sink", "save")
 
 

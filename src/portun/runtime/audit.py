@@ -19,24 +19,46 @@ hides the end of an address, a path or a command, which is the part an attacker 
 so the log could not say where an agent sent something. The log is therefore as sensitive as
 the destinations in it.
 
-The log fails closed: if an entry cannot be written, the interpreter stops before the action
-it describes (``R315``). JSON escapes every control character, so the log is safe to print.
+The log fails closed before dispatch. Failure to log a result also stops the run (``R315``),
+but the operation may already have taken effect.
+JSON escapes every control character, so the log is safe to print.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any, Final, Protocol
 
+from portun import __version__
 from portun.labels import Label
 from portun.runtime.values import Fault, to_repr
 
 PREVIEW_LENGTH: Final = 32
-EVENTS: Final = frozenset({"sink", "declassify", "approval", "llm"})
-DECISIONS: Final = frozenset({"allowed", "blocked", "approved", "denied", "failed"})
+SCHEMA_VERSION: Final = 2
+EVENTS: Final = frozenset(
+    {"sink", "declassify", "approval", "llm", "var", "read", "mcp", "plan", "result"}
+)
+DECISIONS: Final = frozenset(
+    {
+        "allowed",
+        "blocked",
+        "approved",
+        "denied",
+        "failed",
+        "set",
+        "compared",
+        "accepted",
+        "refused",
+        "succeeded",
+        "unknown",
+    }
+)
 
 
 class AuditSink(Protocol):
@@ -94,32 +116,64 @@ class MemoryAudit:
 
 
 class AuditLog:
-    """Append entries to a JSONL file. The file is created at the first entry."""
+    """Append decisions and outcomes for one run. In-memory traces retain the decision API.
+
+    A result can only say that the implementation returned a valid value. If a
+    process stops between entries, a missing result leaves the effect unknown.
+    """
 
     def __init__(
         self, path: Path, *, content: bool = False, clock: Callable[[], datetime] = utc_now
     ) -> None:
         self.path = path
+        self.run_id = uuid.uuid4().hex
+        self._calls = 0
         self.content = content
         self._clock = clock
         self._file: IO[str] | None = None
 
     def write(self, entry: dict[str, Any]) -> None:
-        line = json.dumps({"time": timestamp(self._clock()), **entry}, sort_keys=False)
+        line = json.dumps(
+            {
+                "time": timestamp(self._clock()),
+                "run_id": self.run_id,
+                "schema_version": SCHEMA_VERSION,
+                "portun_version": __version__,
+                **entry,
+            }
+        )
         try:
             if self._file is None:
-                self._file = self.path.open("a", encoding="utf-8", newline="\n")
+                self._file = open(  # noqa: SIM115 - one stream per run, closed by close()
+                    self.path,
+                    "a",
+                    encoding="utf-8",
+                    newline="\n",
+                    opener=lambda path, flags: os.open(path, flags, 0o600),
+                )
             self._file.write(line + "\n")
             self._file.flush()
         except OSError as error:
+            # A failed flush can fail again on close. Preserve the original R315.
+            with contextlib.suppress(OSError):
+                self.close()
             reason = error.strerror or type(error).__name__
+            status = (
+                "the call may have taken effect; check its destination before retrying"
+                if entry.get("event") == "result"
+                else "the action was not performed"
+            )
             raise Fault(
                 "R315",
                 "cannot write the audit log",
-                help=[f"{self.path}: {reason}", "the action was not performed"],
+                help=[f"{self.path}: {reason}", status],
             ) from None
+
+    def next_call_id(self) -> int:
+        self._calls += 1
+        return self._calls
 
     def close(self) -> None:
         if self._file is not None:
-            self._file.close()
-            self._file = None
+            stream, self._file = self._file, None
+            stream.close()
