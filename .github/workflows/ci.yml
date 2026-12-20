@@ -61,6 +61,17 @@ jobs:
         env:
           PORTUN_REQUIRE_BUBBLEWRAP: ${{ runner.os == 'Linux' && '1' || '' }}
 
+      - name: Test a managed Python directory alias inside bubblewrap
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        env:
+          PORTUN_REQUIRE_BUBBLEWRAP: "1"
+        run: |
+          base="$(python -c 'import sys; print(sys.base_prefix)')"
+          ln -s "$base" "$RUNNER_TEMP/managed-python"
+          python -m venv --system-site-packages "$RUNNER_TEMP/linked"
+          ln -sfn "$RUNNER_TEMP/managed-python/bin/python3" "$RUNNER_TEMP/linked/bin/python"
+          "$RUNNER_TEMP/linked/bin/python" -m pytest -q tests/bridge/test_isolation.py
+
   vscode:
     name: VS Code extension
     runs-on: ubuntu-latest

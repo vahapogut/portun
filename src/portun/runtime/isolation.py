@@ -246,8 +246,25 @@ def bubblewrap_command(bwrap: str, argv: list[str], roots: Iterable[str]) -> lis
         "--tmpfs",
         "/tmp",  # noqa: S108 - a private, empty /tmp inside the sandbox
     ]
-    for path in (*_SYSTEM_PATHS, *roots):
+    mounts = (*_SYSTEM_PATHS, *roots)
+    for path in mounts:
         command += ["--ro-bind-try", path, path]
+    # A managed venv can point through an alias for a versioned installation.
+    # Recreate only links to roots already exposed. Keep argv[0] inside the venv.
+    if argv and argv[0] == sys.executable:
+        executable = Path(sys.executable)
+        seen: set[Path] = set()
+        aliases: dict[Path, Path] = {}
+        while executable.is_symlink() and executable not in seen:
+            seen.add(executable)
+            executable = Path(os.path.abspath(executable.parent / executable.readlink()))
+            for parent in executable.parents:
+                if parent.is_symlink() and str(parent.resolve()) in mounts:
+                    if not any(parent.is_relative_to(root) for root in mounts):
+                        aliases[parent] = parent.resolve()
+                    break
+        for alias, target in aliases.items():
+            command += ["--symlink", str(target), str(alias)]
     return [*command, "--chdir", "/", "--", *argv]
 
 
@@ -332,7 +349,13 @@ class ProcessModules:
             reply = b""
         if not reply.endswith(b"\n"):
             self.close()
-            raise Fault("R317", STOPPED if len(reply) < MAX_REPLY else UNREADABLE)
+            if len(reply) >= MAX_REPLY:
+                raise Fault("R317", UNREADABLE)
+            raise Fault(
+                "R317",
+                STOPPED,
+                help=[f"check that {sys.executable} and its links resolve inside the sandbox"],
+            )
         try:
             data = json.loads(reply)
         except (ValueError, RecursionError):

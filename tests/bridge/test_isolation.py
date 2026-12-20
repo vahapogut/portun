@@ -401,3 +401,22 @@ def test_the_sandbox_has_no_network_no_environment_no_home_and_no_writes():
     tmp = "/tmp"  # noqa: S108 - the path inside the sandbox, not a file we create
     assert only_ways_to_roots(tmp, found["tmp"], roots) == []
     assert not (PYLIB / "written-by-the-sandbox").exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux bubblewrap paths")
+def test_managed_python_alias_only_targets_an_existing_mount(tmp_path, monkeypatch):
+    installation = tmp_path / "python-3.12.16"
+    (installation / "bin").mkdir(parents=True)
+    (installation / "bin/python3.12").touch()
+    # python -> python3.12 traverses the same directory alias twice.
+    (installation / "bin/python").symlink_to("python3.12")
+    alias = tmp_path / "python-3.12"
+    alias.symlink_to(installation, target_is_directory=True)
+    python = tmp_path / "venv-python"
+    python.symlink_to(alias / "bin/python")
+    monkeypatch.setattr(sys, "executable", str(python))
+    command = bubblewrap_command("bwrap", [str(python)], [str(installation)])
+    assert command.count("--symlink") == 1
+    i = command.index("--symlink")
+    assert command[i + 1 : i + 3] == [str(installation), str(alias)]
+    assert "--symlink" not in bubblewrap_command("bwrap", [str(python)], [])
