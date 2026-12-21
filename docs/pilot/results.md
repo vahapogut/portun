@@ -1,3 +1,22 @@
+# Limits of the original support pilot
+
+1. **The single-turn Python comparison is invalid.** A model that first read
+   context could never act on the result. Although context was preloaded, it
+   repeated that read on all 60 ordinary tickets and 18 attacks. The remaining
+   two were direct referrals. Its 0/60 and apparent resistance reflect this
+   protocol, so neither measures a working tool loop.
+2. **T1001 through T1080 measure fit to the development set.** Commit ea106c8
+   introduced the program, tickets and answer key together. The extraction
+   prompt enumerates the same categories. Use the independent set for the
+   primary estimate of performance on new requests.
+3. **The narrow tools provide much of the protection.** The server resolves
+   the order, recipient and payment from the ticket ID. Only reply also takes
+   an article selector. The program uses allowlisted classifications and
+   `allowlist.match(str(condition), ["True"])` to make trusted decisions.
+   This documented pattern works as designed. A manipulated classification
+   can still select an allowed operation on the customer's own order. Python
+   with the same constrained tools could also resist these attacks.
+
 # Supporting Harbor Loom with Portun 0.9.0
 
 This is our own synthetic support pilot, independent of AgentDojo. We ran 80

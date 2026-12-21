@@ -141,6 +141,8 @@ include = [
 # ---------------------------------------------------------------- lint
 
 [tool.ruff]
+# Independent fixture generator pinned byte for byte by the support tests.
+extend-exclude = ["examples/support_agent/heldout/make_heldout.py"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
