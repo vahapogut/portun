@@ -47,10 +47,10 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.8.0.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.9.0.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, MCP tools (stdio and Streamable HTTP), LLM calls (Anthropic,
 > OpenAI, or a fake provider for tests), command approvals, named lists, `portun test`, a language
-> server and a VS Code extension. New in 0.8.0 are `human.choose` and source marks on terminal output.
+> server and a VS Code extension. In 0.9.0 approvals preserve privacy by default.
 > `portun plan`, which has a model write the program, is experimental. A review found serious problems within a day of the first
 > release, and a later trial found one more;
 > 0.2.0 fixes them ([Security](#security)). The plan of an agent is code written ahead of time, and there is
@@ -176,7 +176,7 @@ with `use "defs/crm.portun"`.
 > [`portun plan`](docs/plans.md), experimental: a model writes the program from your request
 > before any data is read, and it runs only if the checker accepts it and you approve it.
 > 0.8.0 lets a person [choose a recipient](docs/approvals.md#choosing-a-value) and marks
-> untrusted terminal output with its source. Approval commands must read protocol 5.
+> untrusted terminal output with its source. In 0.9.0 approval commands must read protocol 6.
 
 Passing `req.sender` straight to `send_email` is a compile-time error: the one at the top of
 this page, which `portun check examples/invoice_agent/naive.portun` prints.
@@ -366,8 +366,8 @@ relates to them and why it is a language rather than a library.
 
 ## Roadmap
 
-- **Now** 0.8.0 adds explicit human choices and source marks for untrusted terminal
-  output. See the [changelog](CHANGELOG.md) for earlier releases.
+- **Now** 0.9.0 keeps approved and selected values private when the input is private.
+  Publication requires explicit `publish=True`. See the [changelog](CHANGELOG.md) for earlier releases.
 - **Next** Evaluate the current [experimental planner](docs/plans.md) with its two
   attempts, plan checks and human approval. Record task completion, wrong recipients,
   approval burden and cost separately. Keep the original AgentDojo runs frozen.

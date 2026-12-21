@@ -51,6 +51,11 @@ npx @vscode/vsce package
 code --install-extension portun-*.vsix
 ```
 
+### Diagnostics in 0.9.0
+
+Use the 0.9.0 language server to check private approvals and explicit publication
+(E224, S002, S025, R323).
+
 ### Diagnostics in 0.8.0
 
 The grammar highlights `human.choose`. Use the 0.8.0 language server for menu diagnostics

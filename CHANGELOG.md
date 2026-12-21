@@ -6,6 +6,23 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-21
+
+### Changed (breaking)
+
+- `human.approve` and `human.choose` preserve confidentiality. This includes typed
+  choices from private menus. Programs that pass an approved private value to a
+  public sink now fail checking with `S002`. For intentional disclosure, ask
+  `human.approve(value, reason="Post publicly?", publish=True)`. A yes makes
+  the returned copy public and records `made_public` in the audit. Confirmation
+  still returns a public boolean and remembered lists stay private.
+- Authors of custom approval commands must upgrade to request version 6.
+  Read the boolean `publish` on every `approve` request and show the warning
+  "This makes the value public" before accepting publication. The terminal and
+  example reviewer both show it. Invalid flags give `E224` or `R323`. Untrusted
+  flags or control over publication give `S025`.
+
+
 ## [0.8.0] - 2026-12-20
 
 ### Added
