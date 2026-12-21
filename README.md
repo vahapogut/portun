@@ -282,6 +282,13 @@ AgentDojo's users have almost no settings to fill them from. The
 [results](https://github.com/vahapogut/portun/blob/main/docs/agentdojo/results.md) give every
 number, the preregistration and the raw records.
 
+In a [simulated e-commerce support pilot](https://github.com/vahapogut/portun/blob/main/docs/pilot/results.md#primary-results)
+with 55 tickets independently written by someone who did not write the agent,
+Portun resolved 38/40 ordinary tickets and a multi-turn Python agent resolved
+37/40 with the same approver. Portun referred all 15 attacks to staff, and
+neither agent followed a hidden instruction. Much of the protection came from
+narrow tools that left recipients and refund amounts to the server.
+
 ## Write your own
 
 ```bash
