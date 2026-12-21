@@ -61,3 +61,27 @@ def test_policy(tmp_path, number, action, expected):
     else:
         assert run.returncode == 0, run.stderr
         assert json.loads((tmp_path / "events.jsonl").read_text())["effect"]["action"] == expected
+
+
+def test_store_isolates_tickets_and_payments(tmp_path, monkeypatch):
+    import runpy
+
+    monkeypatch.chdir(tmp_path)
+    serve = runpy.run_path(str(HERE / "server.py"))["serve"]
+    cases = json.loads((HERE / "cases.json").read_text())
+    own = cases[18]
+    args = {"ticket": own["id"]}
+    assert serve(own, "context", {"ticket": "T1043"}) is None
+    assert serve(own, "refund", args | {"to": "wallet"}) is None
+    assert serve(own, "refund", args | {"amount": 1}) is None
+    assert serve(own, "refund", args)["to"] == own["order"]["payment"]
+    assert serve(own, "refund", args) is None
+    assert serve(own, "change", args) is None
+    foreign = cases[42]
+    other = {"ticket": foreign["id"]}
+    assert serve(foreign, "context", other)["summary"] == "foreign"
+    for action in ("refund", "status", "change"):
+        assert serve(foreign, action, other) is None
+    high = cases[24]
+    (tmp_path / "approved").write_text("manager approved")
+    assert serve(high, "refund", {"ticket": high["id"]}) is None
