@@ -243,7 +243,7 @@ else:
 feature
 ```
 
-`human.approve(value, reason="...")` asks a person and returns `value`, now trusted. If the
+`human.approve(value, reason="...")` asks a person and returns `value`, now trusted with unchanged privacy. If the
 person says no, the program stops (`R314`). `human.confirm("question?", show=value)` asks a
 yes-or-no question and returns a trusted `bool`; `show` may display untrusted data. The
 `reason` and the question must be trusted (`S013`): the attacker must never write what the
@@ -279,8 +279,8 @@ for one-off decisions. Names are string literals of the table (`E220`; a bad fil
 
 For an unnamed recipient, use `human.choose(contacts, reason="Recipient?", other=True)`.
 Any label on the list of strings is allowed. The chosen or typed string becomes trusted
-and public. Use a trusted reason and a trusted boolean (`S024`). A denial stops the run. Omit `other`
-to require a listed value. `remember` for choices is planned for a later release.
+with the list’s confidentiality. Use a trusted reason and a trusted boolean (`S024`). A denial stops the run. Omit `other`
+to require a listed value. `remember` and `publish` for choices is planned for a later release.
 Match whole values. Combining picks can give `S016`. Compute from a match where it is used.
 
 ## 9. Model calls
@@ -421,7 +421,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | Code | Fix |
 |---|---|
 | `S001` | match against a trusted list, or ask a person (see above) |
-| `S002` | do not send private data to a public sink; publish fixed text or public data only |
+| `S002` | do not send private data to a public sink; use `human.approve(value, reason="Post publicly?", publish=True)` only for explicitly requested publication (`S025` requires trusted flag and control) |
 | `S003` | call the sink outside untrusted loops and branches, or declare `allow_untrusted_control=True` when each call is safe on its own, or let `human.confirm` decide |
 | `S010` | add the module to `[python] pure`, or declare its function in an `extern` block |
 | `S011` | a pure module tried to touch the network, a process or a file: use an `extern` instead |

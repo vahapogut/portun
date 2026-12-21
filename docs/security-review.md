@@ -155,7 +155,9 @@ everything passed into the call, plus the current data-pc.*
   lower label from a higher one. Each writes an entry through
   `src/portun/interpreter.py::Interpreter._audit` first; if the entry cannot be written the
   program stops (`R315`). The log itself is `src/portun/runtime/audit.py::AuditLog`.
-- **Menus** require a trusted `other` flag (`S024`) and release one string after a valid decision
+- **Approval** preserves confidentiality unless a person explicitly permits
+  publication. The publication flag and its control must be trusted (`S025`). See `tests/approvals/test_publish.py::test_policy` (ADR-0108, ADR-0109).
+- **Menus** require a trusted `other` flag (`S024`) and retain the menu’s privacy after a valid decision
   (ADR-0102 to ADR-0104).
   See `tests/approvals/test_choose.py::test_escaped_menu_and_full_audit` and
   `tests/plan/test_choose.py::test_rule_five_and_summary`.
@@ -184,7 +186,7 @@ everything passed into the call, plus the current data-pc.*
   - `tests/runtime/test_declassifiers.py::test_interactive_warns_about_a_cyrillic_letter_that_looks_latin`
   - `tests/runtime/test_declassifiers.py::test_interactive_does_not_warn_about_ascii_text`
   - `tests/runtime/test_declassifiers.py::test_a_sink_that_asks_for_approval_warns_about_its_arguments_too`
-  - `tests/runtime/test_declassifiers.py::test_an_approved_value_becomes_trusted_and_public`
+  - `tests/runtime/test_declassifiers.py::test_explicit_publication_makes_an_approved_value_trusted_and_public`
   - `tests/runtime/test_declassifiers.py::test_a_denied_approval_stops_the_program`
   - `tests/runtime/test_declassifiers.py::test_allowlist_match_returns_one_of_the_options`
   - `tests/runtime/test_enforcement.py::test_allowlist_options_must_be_trusted`

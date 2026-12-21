@@ -548,8 +548,8 @@ call is visible to the checker by name. Arguments are checked like those of exte
 |---|---|---|
 | `llm.ask(prompt, model=None)` | the model's answer as a str | join of the inputs and the data-pc (I4) |
 | `llm.extract(data, record_type, instructions="", model=None)` | a record of type `record_type` | as `llm.ask`, private if the record has a `private[...]` field |
-| `human.approve(value, reason, remember=None)` | a copy of `value` if a person approves | `(trusted, public)` |
-| `human.choose(options, reason, other=False)` | one string the person selects or supplies | `(trusted, public)` |
+| `human.approve(value, reason, remember=None, publish=False)` | a copy of `value` if a person approves | trusted, same confidentiality unless published |
+| `human.choose(options, reason, other=False)` | one string the person selects or supplies | trusted, same confidentiality as the list |
 | `human.confirm(question, show=...)` | `True` or `False` | `(trusted, public)` |
 | `allowlist.match(value, options, ignore_case=False)` | the matching option, or `None` | integrity of `options`; private if any input is private |
 | `allowlist.filter(values, options, limit=N)` | a list of the options that `values` names | integrity of `options`; private if any input is private |
@@ -573,6 +573,11 @@ call is visible to the checker by name. Arguments are checked like those of exte
   `[llm] max_retries` times with the reason; then `R318`. A provider that cannot answer is
   `R319`; no configured model is `R313`. The second argument must be a record name (`E208`).
   See [`llm.md`](llm.md).
+- `human.approve(..., publish=True)` asks to make the value public. The flag must
+  be boolean (`E224`, `R323`) and trusted. Untrusted control cannot enable publication
+  (`S025`). For a private input, use literal `True` at a public sink. A computed flag
+  may be false, so the checker conservatively retains the input confidentiality.
+  The audit records `"made_public": true` on approval with publication.
 - `human.approve` shows the value with its label and the developer's `reason`, and returns the
   value if the person approves. A denial stops the program with `R314`. The `reason` must be
   trusted (`S013`). Under a value that has characters outside ASCII, the prompt names each of
@@ -582,7 +587,7 @@ call is visible to the checker by name. Arguments are checked like those of exte
   (`S013`). A trusted boolean `other` (`S024`) enables free entry when true. Literal
   argument errors produce `E223`, dynamic type errors `R322`. A missing or invalid choice
   stops execution (`R314`). See [menu limits and review](approvals.md#choosing-a-value).
-  Support for `remember` on a choice is planned for a later release.
+  Support for `remember` and `publish` on a choice is planned for a later release.
 - `human.confirm` asks a yes or no question and returns the answer; a denial returns `False`.
   `show` is a value shown with the question and may be untrusted; the `question` must be trusted
   (`S013`).
@@ -899,7 +904,10 @@ error[S001]: untrusted value reaches a trusted parameter
 ### Declassifiers and the audit log
 
 Only `human.approve`, `human.confirm`, `human.choose`, `allowlist.match` and `allowlist.filter` lower a
-label (I5). The fixed
+label (I5). Approval and selection endorse integrity while preserving privacy, even
+for an answer typed instead of selected. Only explicit publication on approval
+lowers confidentiality. Confirmation returns the person's own public boolean.
+The fixed
 program checks the sender against the contacts, so only an address from the trusted list can
 reach `to`:
 
@@ -1423,6 +1431,7 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E218`](errors/E218.md) | MCP tool without a declared effect | [`E219`](errors/E219.md) | unknown MCP server |
 | [`E220`](errors/E220.md) | unknown allowlist | [`E221`](errors/E221.md) | invalid allowlist |
 | [`E222`](errors/E222.md) | declaration in a generated plan | [`E223`](errors/E223.md) | human.choose() needs a list of strings, a string reason and a boolean other |
+| [`E224`](errors/E224.md) | human.approve() needs a boolean publish flag | | |
 | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter | [`S002`](errors/S002.md) | private value reaches a public sink |
 | [`S003`](errors/S003.md) | sink called under untrusted control flow | [`S010`](errors/S010.md) | undeclared Python module |
 | [`S011`](errors/S011.md) | blocked operation in a pure Python module | [`S012`](errors/S012.md) | allowlist options are not trusted |
@@ -1432,6 +1441,7 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S019`](errors/S019.md) | declaration says less than the standard library function does | [`S020`](errors/S020.md) | MCP tool does not match its declaration |
 | [`S021`](errors/S021.md) | private value reaches an MCP tool | [`S022`](errors/S022.md) | value of a plan not named by the person |
 | [`S023`](errors/S023.md) | model of a plan is not the configured one | [`S024`](errors/S024.md) | the other flag of human.choose() is not trusted |
+| [`S025`](errors/S025.md) | publication requires a trusted flag and trusted control | | |
 | [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
 | [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
 | [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
@@ -1443,3 +1453,4 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
 | [`R319`](errors/R319.md) | LLM call failed | [`R320`](errors/R320.md) | MCP server failed |
 | [`R321`](errors/R321.md) | limit of a plan reached | [`R322`](errors/R322.md) | invalid arguments to human.choose() at run time |
+| [`R323`](errors/R323.md) | invalid publish flag for human.approve() at run time | | |

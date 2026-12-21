@@ -136,7 +136,7 @@ If the request names a role without an address, the planner is told to ask for a
 with `human.choose(contacts, reason="Who should receive this?", other=True)`.
 The remaining contacts gain no permission. Rule 5 also checks the actual value at the
 sink. Editing the chosen string can require another approval. The summary counts each
-`human.choose` call site once, even inside a loop. Approval protocol 5 carries this count
+`human.choose` call site once, even inside a loop. Approval protocol 6 carries this count
 as `plan.summary.human_choose` and sends each [choice](approvals.md#choosing-a-value)
 as its own request.
 

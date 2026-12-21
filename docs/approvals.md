@@ -16,6 +16,16 @@ the program with `R314` except for `human.confirm`, which returns `False`.
 A program can also ask less often: values a person has already decided about go in a
 [named list](#named-lists), and a person who answers [always](#always) adds a value to one.
 
+## Permission to publish
+
+Approving a private address for delivery keeps it private. To ask separately for
+permission to disclose a value, use `human.approve(value, reason="Post publicly?", publish=True)`.
+The terminal and the example reviewer show **This makes the value public**.
+A yes produces a trusted public copy and records `"made_public": true` in the audit.
+A no stops the program. A remembered list remains private. Use literal `True`
+when the result must reach a public sink. The checker treats a computed trusted
+boolean as potentially false. A confirmation returns a public yes or no.
+
 ## Choosing a value
 
 When several contacts could be the recipient, ask the person to pick one.
@@ -32,7 +42,7 @@ deny. Both input and the menu display must be terminals for interactive selectio
 
 The list may be untrusted or private. Each row shows its escaped string, the list's
 label and sources, and warnings for letters outside ASCII. Read those warnings before
-choosing. Only the selected or typed string becomes trusted and public. The reason must
+choosing. The selected or typed string becomes trusted and retains the list’s confidentiality. Support for `publish` on choices is planned for a later release. The reason must
 be trusted (`S013`) and so must the boolean `other` (`S024`, default `False`).
 A menu takes 1 to 100 strings, each up to 4096 characters and together up to 16384.
 An empty or oversized menu stops the program. Portun refuses blank answers, control and
@@ -89,9 +99,10 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "id": "bb9d35cc93d4998191958a283d2443fb",
   "kind": "approve",
+  "publish": false,
   "function": "human.approve",
   "location": "main.portun:26",
   "prompt": "Check the account, order and amount in cents. Pay this invoice?",
@@ -123,7 +134,8 @@ whose account has the Cyrillic letter U+0412 in place of the Latin B:
 
 | Field | Meaning |
 |---|---|
-| `version` | `5`, the version of this format |
+| `version` | `6`, the version of this format |
+| `publish` | required boolean for `approve` only. Show “This makes the value public” before accepting `true`. Reject a missing or invalid flag. |
 | `id` | 128 random bits as 32 hex digits, new for every request |
 | `kind` | `approve` (`human.approve`), `confirm` (`human.confirm`), `choose` (`human.choose`), `sink`, or `plan` (a plan that `portun plan` asks to run) |
 | `function` | `human.approve`, `human.confirm`, `human.choose`, the name of the sink, or `portun plan` |
@@ -221,7 +233,8 @@ names, as `approver/review.py` does. A plan is never offered **always**: it is a
 one run. Each human call and sink approval during execution goes to the
 command as a request of its own.
 
-Version 5 adds `choose`, its `other` flag and the plan summary count `human_choose`.
+Version 6 adds `publish`. Upgrade custom approval commands before using 0.9.0.
+Version 5 added `choose`, its `other` flag and the plan summary count `human_choose`.
 Version 4 added the `excerpts` of the origins in the summary of a plan; version 3 added the
 kind `plan` and the `plan` field and was never in a release; version 2 added `warnings`;
 version 1 had none and was never in a release. A command should answer no to a request of a version
@@ -237,7 +250,7 @@ human.choose(["Alice", "Bob"], reason="Recipient?", other=True)
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "id": "49ea7304278b459e93493128dcd2c96b",
   "kind": "choose",
   "other": true,
@@ -489,7 +502,7 @@ allow? [y/N/a]
 always is offered from the request's `always` and `remember` fields:
 
 ```json
-{"version": 5, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
+{"version": 6, "id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "kind": "approve", "publish": false, "function": "human.approve", "location": "main.portun:18", "prompt": "Pay this new account?", "program": {"path": "main.portun", "sha256": "b3d56bb9ffa814744b3cdc4eebe47ec2c18a973f48f76d240549d077a341c6bf"}, "shown": [{"name": "value", "text": "'GB33BUKB20201555555555'", "label": {"integrity": "untrusted", "confidentiality": "private"}, "provenance": [{"name": "read_invoices()", "file": "main.portun", "line": 13}], "warnings": []}], "always": true, "remember": "payees", "plan": null}
 ```
 
 and answers `{"id": "36bdafe1dc68066cb6ec8a8d4dc2e7d7", "answer": "always"}`.

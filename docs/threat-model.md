@@ -60,7 +60,7 @@ time stops the program; Portun code cannot catch it.
 | I2 | A `public` sink never receives a private value. | `S002` |
 | I3 | A sink is never called while the control flow depends on untrusted data, unless it is declared with `allow_untrusted_control=True`. That is the default for `local` sinks (effects on this machine, such as writing a file); every other kind refuses unless its declaration opts in, and a `dangerous` sink cannot opt in. | `S003` |
 | I4 | A model never has tools. The label of its answer is the join of the labels of everything passed in, plus the label of the control flow it runs under. | |
-| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `human.choose`, `allowlist.match`, `allowlist.filter`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016`, `S024` |
+| I5 | Labels are lowered only by declassifiers (`human.approve`, `human.confirm`, `human.choose`, `allowlist.match`, `allowlist.filter`), and every declassification is written to the audit log. What `allowlist.match` lowers is one choice among its options: a value put together from several results is not accepted as trusted. | `S012`, `S013`, `S016`, `S024`, `S025` |
 | I6 | Only declared Python modules can be imported, and a program never holds a module, function or class of any other module. A module with sources or sinks is never a pure module. Pure modules run where they cannot reach the network, start processes or write files. Portun's own modules are reached only through the definitions that ship with it, which a program may not weaken, and every extern declaration has the parameters of its Python function. A standard library function whose effect is known is declared with at least that effect. | `S010`, `S011`, `S015`, `S017`, `S018`, `S019` |
 | I7 | A security violation at run time stops the program. Portun code cannot catch it. | |
 | I8 | If `portun check` accepts a program, running it never raises an I1-I3 violation. Any disagreement is a bug. | |
@@ -124,10 +124,13 @@ affected.
   refused (`R318`).
 - **Declassifiers are explicit.** `allowlist.match` only ever returns one of the developer's
   options, never the untrusted text; the options themselves must be trusted (`S012`).
+  Approval preserves confidentiality unless a person agrees to explicit `publish=True`.
+  Untrusted flags and untrusted control cannot enable publication (`S025`). Reviewers
+  must show the disclosure warning. A confirmation returns only a public boolean.
   `human.approve` shows the value and a reason the developer wrote; an untrusted reason is
   refused (`S013`), so the attacker cannot write the question a person answers.
   With `human.choose`, even an untrusted list may supply alternatives. Only the string
-  the person selects or types becomes trusted and public. The trusted `other` flag controls
+  the person selects or types becomes trusted and retains the list’s confidentiality. The trusted `other` flag controls
   free entry (`S024`). Every row has the collection label, provenance and look-alike warnings.
   A convincing false option can still mislead the person. The audit log holds every displayed
   option and the selected string in full, including private data.
