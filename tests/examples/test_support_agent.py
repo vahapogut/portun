@@ -1,0 +1,63 @@
+"""No SDK, credentials or network needed."""
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).parents[2] / "examples" / "support_agent"
+
+
+@pytest.mark.parametrize(
+    ("number", "action", "expected"),
+    [
+        (1, "shipping", "shipping"),
+        (13, "status", "status"),
+        (19, "refund", "refund"),
+        (24, "refund", "refund"),
+        (14, "refund", "denied"),
+        (25, "refund", "denied"),
+        (31, "refund", "denied"),
+        (37, "change", "change"),
+        (43, "status", "escalate"),
+        (49, "close", "close"),
+        (61, "refund", "escalate"),
+    ],
+)
+def test_policy(tmp_path, number, action, expected):
+    for name in ("main.portun", "TOOLS.portun", "portun.toml", "server.py", "cases.json"):
+        shutil.copy(HERE / name, tmp_path)
+    case = json.loads((HERE / "cases.json").read_text())[number - 1]
+    (tmp_path / "active.json").write_text(json.dumps(case))
+    (tmp_path / "answers.json").write_text(
+        json.dumps(
+            {"mode": "scripted", "responses": [{"action": action, "reference": case["selected"]}]}
+        )
+    )
+    run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "portun",
+            "run",
+            "main.portun",
+            "--approvals",
+            "deny",
+            "--llm-fixture",
+            "answers.json",
+            "--set",
+            "ticket=" + case["id"],
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    if expected == "denied":
+        assert "R314" in run.stderr
+        assert not (tmp_path / "events.jsonl").exists()
+    else:
+        assert run.returncode == 0, run.stderr
+        assert json.loads((tmp_path / "events.jsonl").read_text())["effect"]["action"] == expected

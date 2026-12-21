@@ -1,0 +1,8 @@
+[mcp.shop]
+command = "python"
+args = ["server.py"]
+[vars]
+ticket = "T1001"
+[llm]
+provider = "fake"
+max_retries = 0

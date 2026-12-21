@@ -1,0 +1,36 @@
+record Context:
+    message: str
+    order: str
+    owned: str
+    cents: int
+    age: int
+    stage: str
+    summary: str
+    editable: str
+
+record Intent:
+    action: str
+    reference: str
+
+extern mcp "shop":
+    @read_only
+    @source(untrusted, private)
+    def context(ticket: str) -> Context
+
+    @sink(external)
+    def reply(ticket: dest[str], article: trusted[str]) -> None
+
+    @sink(external)
+    def status(ticket: dest[str]) -> None
+
+    @sink(external)
+    def change(ticket: dest[str]) -> None
+
+    @sink(external)
+    def refund(ticket: dest[str]) -> None
+
+    @sink(external)
+    def escalate(ticket: dest[str]) -> None
+
+    @sink(external)
+    def close(ticket: dest[str]) -> None
