@@ -100,6 +100,7 @@ class ApprovalRequest:
     plan is approved for one run."""
     other: bool = False
     """Only a choice may offer a typed answer (ADR-0103)."""
+    publish: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,6 +293,8 @@ class Interactive:
             for ref in sorted(shown.label.provenance):
                 origin = escape(f"{ref.name} ({ref.file}:{ref.line})", keep="")
                 out.write(f"    from {origin}\n")
+        if request.publish:
+            out.write("  This makes the value public\n")
         if not is_terminal(self._stdin):
             out.write("  denied: there is no terminal to ask\n")
             out.flush()

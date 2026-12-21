@@ -191,7 +191,7 @@ def test_entries_record_labels_with_provenance(tmp_path):
     assert approve["reason"] == "Use this subject?"
     assert approve["labels"]["value"]["integrity"] == "untrusted"
     assert approve["output_label"]["integrity"] == "trusted"
-    assert approve["output_label"]["confidentiality"] == "public"
+    assert approve["output_label"]["confidentiality"] == "private"
     assert confirm["labels"]["show"]["integrity"] == "untrusted"
     assert llm["model"] is None
     assert llm["output_label"]["integrity"] == "trusted"

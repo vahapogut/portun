@@ -1,7 +1,7 @@
 import pytest
 
 from portun.runtime.approval import Interactive
-from portun.testing import run_program
+from portun.testing import FakeWorld, run_program
 
 from .conftest import approver, received
 from .test_choose import Terminal
@@ -51,7 +51,7 @@ def test_policy(flag, tmp_path):
     ],
 )
 def test_invalid(program, code, message, check):
-    result = run_program(program, check=check)
+    result = run_program(program, check=check, world=FakeWorld())
     [d] = result.result.diagnostics
     assert (d.code, d.message) == (code, message)
     assert not result.approvals
@@ -61,3 +61,22 @@ def test_denial_does_not_publish():
     result = run_program("flag = True\n" + PROGRAM, approvals=[False])
     assert result.result.diagnostics[0].code == "R314"
     assert "made_public" not in result.audit[0]
+
+
+@pytest.mark.parametrize("check", [True, False])
+def test_assert_cannot_enable_publication(check):
+    program = 'use demo.mail\nassert bool(read_inbox(1))\nhuman.approve("draft", "Publish?", publish=True)\n'
+    run = run_program(
+        program, check=check, world=FakeWorld(inbox=[{"sender": "x", "body": "x", "subject": "x"}])
+    )
+    [diag] = run.result.diagnostics
+    assert (diag.code, diag.message) == (
+        "S025",
+        "publication requires a trusted flag and trusted control",
+    )
+    assert not run.approvals
+
+
+def test_confirmation_returns_only_the_personal_answer():
+    run = run_program('human.confirm("Continue?", show=vars.project_dir())\n', approvals=[True])
+    assert run.audit[0]["output_label"]["confidentiality"] == "public"

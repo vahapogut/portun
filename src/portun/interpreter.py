@@ -1889,7 +1889,7 @@ class Interpreter:
                     origin=value.label,
                     help=[
                         "publish only public data, or ask a person:  "
-                        f'human.approve({text}, reason="...")'
+                        f'human.approve({text}, reason="...", publish=True)'
                     ],
                 )
                 raise self._blocked(error, call.span, info.name, values, **blocked)
@@ -2034,7 +2034,7 @@ class Interpreter:
         if name == "human.choose":
             return self._choose(call, values, exprs)
         if name == "human.approve":
-            return self._approve(call, values, exprs)
+            return self._approve(call, values, exprs, frame.control_pc | self.abort)
         if name == "human.confirm":
             return self._confirm(call, values, exprs)
         if name == "allowlist.match":
@@ -2218,7 +2218,7 @@ class Interpreter:
         extra: dict[str, Any] = {}
         if selected is not None:
             raw["selected"] = selected
-            extra["output_label"] = label_json(BOTTOM)
+            extra["output_label"] = label_json(options.label.endorsed())
         self._audit(
             "declassify",
             call.span,
@@ -2237,12 +2237,12 @@ class Interpreter:
             raise self._denied(call.span, answer)
         if self.plan is not None:
             self.plan.approved(selected)
-        return Labeled(selected, BOTTOM)
+        return Labeled(selected, options.label.endorsed())
 
     def _approve(
-        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
+        self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr], control: Label
     ) -> Labeled:
-        """``human.approve`` (§6.4, I5): an approved value becomes ``(trusted, public)``.
+        """``human.approve`` (§6.4, I5): approval preserves privacy unless explicitly released.
 
         With ``remember="payees"`` the person may also answer "always" (ADR-0090): a yes for
         this run that adds the value to the list, for the runs after it. The entry that says
@@ -2251,6 +2251,22 @@ class Interpreter:
         cannot take it, turns "always" into a no."""
         value, reason = values["value"], values["reason"]
         self._check_prompt(reason, exprs["reason"], "reason", call, "human.approve")
+        flag = values.get("publish", Labeled(False, BOTTOM))
+        policy = flag.label | control if flag.value is True else flag.label
+        if policy.untrusted:
+            error = self._security(
+                "S025",
+                exprs["publish"].span,
+                "publication must be trusted",
+                origin=policy,
+                help=["use publish=True outside untrusted control flow"],
+            )
+            raise self._blocked(
+                error, call.span, "human.approve", {"publish": flag}, event="approval"
+            )
+        if type(flag.value) is not bool:
+            raise self._fault_at(Fault("R323", ERROR_CODES["R323"]), call.span)
+        output = BOTTOM if flag.value else value.label.endorsed()
         remember_into = values.get("remember")
         named = None
         if remember_into is not None:
@@ -2265,6 +2281,7 @@ class Interpreter:
             shown,
             "human.approve",
             named.name if named is not None else None,
+            publish=flag.value,
         )
         answer = ask(self.services.approvals, request)
         if answer.answer == "always" and named is not None:
@@ -2274,7 +2291,9 @@ class Interpreter:
         approved = answer.approved
         extra: dict[str, Any] = {"reason": prompt, "answer": answer.audit()}
         if approved:
-            extra["output_label"] = label_json(BOTTOM)
+            extra["output_label"] = label_json(output)
+            if flag.value:
+                extra["made_public"] = True
         if answer.answer == "always" and named is not None:
             extra["remembered_into"] = named.name
         labels, raw = {"value": value.label}, {"value": value.value}
@@ -2310,7 +2329,7 @@ class Interpreter:
             raise self._denied(call.span, answer)
         if self.plan is not None:  # a value a person approved is one the person named
             self.plan.approved(value.value)
-        return Labeled(copy_value(value.value), BOTTOM)
+        return Labeled(copy_value(value.value), output)
 
     def _confirm(
         self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]

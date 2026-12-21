@@ -928,11 +928,15 @@ class _DeclarationChecker:
         if name == "human.choose":
             args = self._arguments(call, name, functions[attr])
             for key, arg in args.items():
-                if _wrong_choice_literal(key, arg):
+                if _wrong_human_literal(key, arg):
                     self._report("E223", ERROR_CODES["E223"], arg.span)
             return
         if name == "human.approve":
-            remember = self._arguments(call, name, functions[attr]).get("remember")
+            args = self._arguments(call, name, functions[attr])
+            publish = args.get("publish")
+            if publish is not None and _wrong_human_literal("publish", publish):
+                self._report("E224", ERROR_CODES["E224"], publish.span)
+            remember = args.get("remember")
             self._list_name(remember, "human.approve() takes the name of a list in remember")
             return
         if name != "llm.extract":
@@ -1139,12 +1143,15 @@ def _literal(expr: A.Expr, records: dict[str, RecordInfo]) -> bool:
     return False
 
 
-def _wrong_choice_literal(key: str, arg: A.Expr) -> bool:
+def _wrong_human_literal(key: str, arg: A.Expr) -> bool:
     """Diagnose literal type errors without evaluating expressions (ADR-0102)."""
     if isinstance(arg, A.Constant):
-        return type(arg.value) is not {"options": list, "reason": str, "other": bool}[key]
+        return (
+            type(arg.value)
+            is not {"options": list, "reason": str, "other": bool, "publish": bool}[key]
+        )
     if isinstance(arg, A.ListExpr):
-        return key != "options" or any(_wrong_choice_literal("reason", item) for item in arg.elts)
+        return key != "options" or any(_wrong_human_literal("reason", item) for item in arg.elts)
     if isinstance(arg, A.FString):
         return key != "reason"
     return isinstance(arg, (A.DictExpr, A.TupleExpr, A.DictComp)) or (

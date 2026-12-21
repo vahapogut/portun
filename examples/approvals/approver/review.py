@@ -20,7 +20,7 @@ Rule 5 only checks that a value is in the request, not what the request says abo
 write to eve@evil.example" names that address too), so every value of the request is shown
 with the sentences it is in, the value marked: read them.
 
-It reads version 5, which adds numbered choices and counts them in a plan. A request of
+It reads version 6, which makes permission to publish explicit. A request of
 another version is answered no without being shown.
 """
 
@@ -35,7 +35,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-VERSION = 5
+VERSION = 6
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 HEADLINES = {
     "approve": "approval needed",
@@ -77,6 +77,8 @@ def describe(request: dict[str, Any]) -> list[str]:
         for ref in shown["provenance"]:
             where = f"{printable(ref['file'])}:{ref['line']}"
             lines.append(f"    from {printable(ref['name'])} ({where})")
+    if request.get("publish") is True:
+        lines.append("  This makes the value public")
     if request.get("always") is True:
         target = printable(request.get("remember"))
         lines.append(f"  a = allow, and add the value to {target} for the runs after this one")
@@ -232,7 +234,10 @@ def main(argv: list[str]) -> int:
                     write_answer(queue, request_id, "no")
                     answered.add(request_id)
                     continue
-                problem = plan_problem(request)
+                if request.get("kind") == "approve" and type(request.get("publish")) is not bool:
+                    problem = "missing or invalid publish flag"
+                else:
+                    problem = plan_problem(request)
                 if problem is not None:
                     print(f"\nanswered no: {problem}")
                     write_answer(queue, request_id, "no")

@@ -187,6 +187,10 @@ class Label:
         pick touched may meet there, so any dependence on picks counts as ``assembled``."""
         return self.with_choice(Choice.ASSEMBLED) if self.influenced else self
 
+    def endorsed(self) -> Label:
+        """A person vouches for the value without publishing it (ADR-0108)."""
+        return Label(confidentiality=self.confidentiality)
+
     def describe(self) -> str:
         """``"untrusted, private"``: the label as shown in diagnostics."""
         return f"{self.integrity.name.lower()}, {self.confidentiality.name.lower()}"

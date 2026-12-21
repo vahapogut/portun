@@ -46,11 +46,11 @@ from portun.runtime.approval import (
 )
 from portun.runtime.choice import INVALID_CHOICE
 
-PROTOCOL_VERSION: Final = 5
+PROTOCOL_VERSION: Final = 6
 """Version 2 added the ``warnings`` of every shown value (ADR-0091); version 3 the kind
 ``plan`` and the ``plan`` of a request, ``null`` for every other kind (ADR-0096); version 4
 the ``excerpts`` of every origin in the summary of a plan: the sentences of the request that
-a value comes from (ADR-0097). Version 5 adds numbered choices (ADR-0103)."""
+a value comes from (ADR-0097). Version 5 added choices. Version 6 adds publication (ADR-0109)."""
 MAX_ANSWER: Final = 64 * 1024
 """The most a command may write to stdout, in bytes."""
 _CHUNK: Final = 8192
@@ -185,6 +185,7 @@ def request_json(
         "version": PROTOCOL_VERSION,
         "id": request_id,
         "kind": request.kind,
+        **({"publish": request.publish} if request.kind == "approve" else {}),
         **({"other": request.other} if request.kind == "choose" else {}),
         "function": request.function,
         "location": request.location,

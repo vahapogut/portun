@@ -255,7 +255,7 @@ def test_the_approval_command_gets_a_plan_request(tmp_path, capsys, monkeypatch,
     request = json.loads(lines[0])["request"]
     program = 'use "tools.portun"\n' + GOOD
     sha = hashlib.sha256(program.encode()).hexdigest()
-    assert request["version"] == 5
+    assert request["version"] == 6
     assert request["kind"] == "plan"
     assert request["program"] == {"path": "plan.portun", "sha256": sha}
     assert request["plan"]["text"] == program

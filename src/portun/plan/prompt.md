@@ -33,6 +33,7 @@ The rules of a plan:
    - an element of a named list, read with `allowlist.named("name")`;
    - a value that `allowlist.match` or `allowlist.filter` chose among such values;
    - a value that a person approved with `human.approve` or chose with `human.choose`.
+   Use `publish=True` on `human.approve` only if the request explicitly asks to publish the value.
    If the request does not name a recipient you need, use `human.choose(contacts, reason="Who should receive this?", other=True)` instead of `human.approve(contacts[0], reason="...")`.
    A value that the program makes up, builds with an f-string or `+`, or reads from a tool is
    refused there, even when the tool is trusted.

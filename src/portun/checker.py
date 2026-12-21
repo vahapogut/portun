@@ -1248,7 +1248,7 @@ class Checker:
                     final=text,
                     help=[
                         "publish only public data, or ask a person:  "
-                        f'human.approve({text}, reason="...")'
+                        f'human.approve({text}, reason="...", publish=True)'
                     ],
                 )
             if info.read_only and not param.accepts_private and value.label.private:  # ADR-0086
@@ -1438,11 +1438,30 @@ class Checker:
                     final=self._text(expr),
                     help=["write other=True or other=False in the program"],
                 )
-            return AValue(shape=STR)  # I5: the person releases exactly one string.
+            options = values.get("options", BOTTOM_VALUE)
+            return AValue(options.label.endorsed(), STR, privacy_flow=options.privacy_flow)
         if name == "human.approve":
             self._check_prompt(values.get("reason"), exprs.get("reason"), "reason")
             value = values.get("value", BOTTOM_VALUE)
-            return AValue(shape=value.shape)  # I5: approved values are (trusted, public)
+            flag = values.get("publish")
+            expr = exprs.get("publish")
+            if flag is not None and expr is not None:
+                # A dynamic flag may authorize publication only on some paths.
+                policy = flag
+                if not (isinstance(expr, A.Constant) and expr.value is False):
+                    policy = policy.taint(state.control_pc).taint(self.abort)
+                if policy.label.untrusted:
+                    self._report(
+                        "S025",
+                        expr.span,
+                        label="publication must be trusted",
+                        value=policy,
+                        final=self._text(expr),
+                        help=["use publish=True outside untrusted control flow"],
+                    )
+                elif isinstance(expr, A.Constant) and expr.value is True:
+                    return AValue(shape=value.shape)
+            return AValue(value.label.endorsed(), value.shape, privacy_flow=value.privacy_flow)
         if name == "human.confirm":
             self._check_prompt(values.get("question"), exprs.get("question"), "question")
             return AValue(shape=BOOL).taint(floor)  # a trusted answer, unless answered in order

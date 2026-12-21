@@ -30,7 +30,7 @@ def warnings_of(text: str) -> list[dict[str, object]]:
 def test_the_request_format_is_version_6():
     """Version 1 had no warnings, version 2 no plans (ADR-0096), version 3 no sentences of the
     request in a plan summary (ADR-0097), and version 4 no choices (ADR-0103)."""
-    assert PROTOCOL_VERSION == 5
+    assert PROTOCOL_VERSION == 6
     assert request_json(request(), REQUEST_ID, "main.portun", SHA)["version"] == 6
 
 

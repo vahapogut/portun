@@ -59,10 +59,10 @@ def run(body: str, *, approvals=(), fake: FakeWorld | None = None, check: bool =
 # ---------------------------------------------------------------------- human.approve
 
 
-def test_an_approved_value_becomes_trusted_and_public():
+def test_explicit_publication_makes_an_approved_value_trusted_and_public():
     body = (
         "email = read_inbox(1)[0]\n"
-        'to = human.approve(email.sender, reason="Reply to this sender?")\n'
+        'to = human.approve(email.sender, reason="Reply and publish this address?", publish=True)\n'
         'send_email(to, "Re", "Thanks")\n'
         "post_comment(1, to)\n"
     )
@@ -70,7 +70,7 @@ def test_an_approved_value_becomes_trusted_and_public():
     assert result.result.diagnostics == []
     assert fake.outbox == [{"to": "Bob@Example.com", "subject": "Re", "body": "Thanks"}]
     [request] = result.approvals
-    assert (request.kind, request.prompt) == ("approve", "Reply to this sender?")
+    assert (request.kind, request.prompt) == ("approve", "Reply and publish this address?")
     [shown] = request.shown
     assert shown.name == "value"
     assert shown.text == "'Bob@Example.com'"

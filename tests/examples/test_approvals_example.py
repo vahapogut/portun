@@ -523,3 +523,22 @@ def test_a_completed_request_can_disappear_while_the_queue_is_sorted(tmp_path, m
 def test_review_warns_about_publication():
     assert "  This makes the value public" in review.describe(REQUEST | {"publish": True})
     assert "  This makes the value public" not in review.describe(REQUEST)
+
+
+@pytest.mark.parametrize("fields", [{}, {"publish": 1}, {"publish": "true"}, {"publish": None}])
+def test_review_rejects_invalid_publication(tmp_path, monkeypatch, capsys, fields):
+    request = {k: v for k, v in REQUEST.items() if k != "publish"} | fields
+    queue = tmp_path / "queue"
+    requests = queue / "requests"
+    requests.mkdir(parents=True)
+    name = request["id"] + ".json"
+    (requests / name).write_text(json.dumps(request), encoding="utf-8")
+
+    def stop(seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(review.time, "sleep", stop)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("asked about an invalid request"))
+    assert review.main(["review.py", str(queue)]) == 0
+    assert json.loads((queue / "answers" / name).read_text(encoding="utf-8")) == {"answer": "no"}
+    assert "answered no: missing or invalid publish flag" in capsys.readouterr().out
