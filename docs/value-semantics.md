@@ -121,6 +121,19 @@ Route(to='boss@example.com', subject='Weekly digest')
 True
 ```
 
+### Copying a mixed record
+
+A direct record copy carries its field labels and the decisions that selected it.
+If `b = a` and then `b.order_id = b.body`, the new ID in `b` has the body's
+label. The value and label of `a.order_id` stay unchanged. The same copy rule
+applies to function arguments and returns. A constructor never vouches for its
+arguments, even when a field has a `trusted[T]` annotation.
+
+A whole-record operation retains all contributing labels, including past mutations.
+Lists and dictionaries keep a single label. For example, `[a][0].order_id` can
+be untrusted even when `a.order_id` was trusted. A nested field update or a
+mutating method also loses field precision. See [field labels](spec.md#field-labels).
+
 ## Loops work on a snapshot
 
 A `for` loop goes over a snapshot of the sequence taken when the loop starts, and the loop

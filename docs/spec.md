@@ -266,7 +266,7 @@ extern python "portun.std.files":
 
 | Decorator | Meaning |
 |---|---|
-| `@source(<trusted or untrusted>, <public or private>)` | the result carries this label. A function that returns a value writes one word of each pair; neither has a default, and a missing word is `E216` ([ADR-0072](DECISIONS.md)). `trusted` is a claim that only the developer decides what the function returns: whatever is read back from a file, a database, a cache or a command is untrusted ([ADR-0071](DECISIONS.md)). `public` is a claim that anyone may read it; it cannot be written on a result whose type holds `private[...]` (`E212`). A function without a return type, or with `-> None`, needs no `@source` |
+| `@source(<trusted or untrusted>, <public or private>)` | the result carries this label. A function that returns a value writes one word of each pair; neither has a default, and a missing word is `E216` ([ADR-0072](DECISIONS.md)). `trusted` is a claim that only the developer decides what the function returns: whatever is read back from a file, a database, a cache or a command is untrusted ([ADR-0071](DECISIONS.md)). `public` is a claim that anyone may read it; a direct record can mark individual fields `private[T]`. A private return wrapper or a collection containing private fields conflicts with `public` (`E212`). A function without a return type, or with `-> None`, needs no `@source` |
 | `@sink(kind)` | the function has an effect; `kind` is `local`, `external`, `public` or `dangerous` |
 | `@sink(kind, allow_untrusted_control=True)` | may be called under untrusted control flow (the default for `local`; never allowed for `dangerous`) |
 | `@sink(kind, require_approval=True)` | a person must approve every call (always on for `dangerous`) |
@@ -295,8 +295,8 @@ extern mcp "notes":
 - A parameter of a `@read_only` tool receives a private value only when it is declared
   `private[T]`; otherwise the call is `S021` ([ADR-0086](DECISIONS.md)). `private[...]` on any
   other parameter is `E206`.
-- A result is `untrusted`: `@source(trusted, ...)` is `E212`, and both words are needed
-  (`E216`).
+- MCP requires `@source(untrusted, ...)` with both flags (`E212`, `E216`). Only the reviewed
+  Portun declaration may claim authority for individual fields of a direct record.
 - `@tool("<name>")` gives the tool's name when it differs from the function's (letters,
   digits, `_`, `-` and `.`, at most 128 characters; `E212`). The same tool declared twice for
   one server is `E204`. `@read_only` and `@tool` outside an `extern mcp` block are `E212`.
@@ -481,7 +481,7 @@ Route(to='team@example.com', tags=['weekly'])
 | `dict` `dict[K, V]` | dict (zero or two type arguments) |
 | `tuple` `tuple[T]` `tuple[T1, T2, ...]` | tuple |
 | a record name | a record value |
-| `trusted[T]` | the parameter only accepts trusted values (parameters of `def` and extern functions) |
+| `trusted[T]` | a parameter accepts only trusted values. A record field asserts source authority as described in [Field labels](#field-labels) |
 | `dest[T]` | the destination of an `external` sink (exactly one per `external` sink, nowhere else) |
 | `private[T]` | the value is private (record fields and extern return types); on a parameter of a `@read_only` MCP tool, the parameter accepts private data (ADR-0086) |
 
@@ -572,6 +572,7 @@ call is visible to the checker by name. Arguments are checked like those of exte
   record (every field required, no other fields), validates the answer, and retries up to
   `[llm] max_retries` times with the reason; then `R318`. A provider that cannot answer is
   `R319`; no configured model is `R313`. The second argument must be a record name (`E208`).
+  Trusted fields anywhere in its schema are rejected before extraction (`E226`, `R325`).
   See [`llm.md`](llm.md).
 - `human.approve(..., publish=True)` asks to make the value public. The flag must
   be boolean (`E224`, `R323`) and trusted. Untrusted control cannot enable publication
@@ -669,8 +670,8 @@ Every value has a label with three parts:
 Labels also record their provenance (the sources a value came from), which explains decisions
 in diagnostics and the audit log but never changes one. The **join** of two labels takes the
 higher integrity (`untrusted` wins), the higher confidentiality (`private` wins) and the
-higher choice level. Labels only go up; only a declassifier lowers them. A container has one
-label for all its items.
+higher choice level. Labels only go up; only a declassifier lowers them. Lists, tuples and dictionaries have one
+label for all their items. Direct records can also retain field labels.
 
 ### Where labels come from
 
@@ -686,6 +687,51 @@ label for all its items.
 | `llm.ask`, `llm.extract` | the join of every argument and the data-pc |
 | declassifiers | see [Built-in namespaces](#7-built-in-namespaces) |
 | anything that comes out of a Python object | the program-wide handle label (see [The Python bridge](#9-the-python-bridge)) |
+
+### Field labels
+
+```portun
+record Ticket:
+    order_id: trusted[str]
+    body: str
+
+extern python "field_shop":
+    @source(untrusted, private)
+    def current_ticket() -> Ticket
+
+    @sink(local)
+    def preview_refund(order_id: trusted[str]) -> None
+
+ticket = current_ticket()
+preview_refund(ticket.order_id)
+```
+
+The [runnable example](../examples/field_labels/main.portun) uses a local preview.
+The order ID is trusted and private. The body and the whole ticket are untrusted
+and private. Passing `ticket.body` to `preview_refund` gives `S001`.
+
+- At a direct Python or MCP extern result, `trusted[T]` replaces only the source's
+  integrity for that field. This is the developer's claim. All arguments still
+  contribute to every field. The source's `private` flag or a private return type
+  covers all fields. A `private[T]` field adds privacy even on a public record.
+  Without trusted field declarations, integrity remains record-wide.
+- A read joins the field with the selection of the record, including conditions,
+  function selection and argument labels. Field access preserves the whole
+  record's choice influence as an operation (`S016`). A field declaration never
+  satisfies rule 5 of a generated plan.
+- Construction and replacement use actual inputs. Replacing a direct field carries
+  the control label, including a `for` iterable. Branches and loops join matching
+  fields, including writes skipped on the path taken. A conditional replacement
+  of the entire record affects every field. Stores copy the metadata by value.
+- The aggregate joins all fields, their selection and prior mutation history.
+  Printing, formatting, comparing, passing the whole record to a sink, Python
+  or a model all use it. Indexing adds the index label. Collections, comprehension
+  results, nested edits and incompatible joins fall back to the aggregate.
+  A later read cannot recover a trust claim from a type alone.
+- `human.approve` endorses all fields and preserves their individual privacy.
+  Approval with `publish=True` releases all current fields. A later private write
+  is protected again. `llm.ask` and `llm.extract` keep their input and data-pc
+  labels. Extraction checks nested schemas too.
 
 ### Implicit flows and control
 
@@ -1470,6 +1516,7 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E220`](errors/E220.md) | unknown allowlist | [`E221`](errors/E221.md) | invalid allowlist |
 | [`E222`](errors/E222.md) | declaration in a generated plan | [`E223`](errors/E223.md) | human.choose() needs a list of strings, a string reason and a boolean other |
 | [`E224`](errors/E224.md) | human.approve() needs a boolean publish flag | [`E225`](errors/E225.md) | invalid tool budget |
+| [`E226`](errors/E226.md) | llm.extract() cannot fill a record with trusted fields | | |
 | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter | [`S002`](errors/S002.md) | private value reaches a public sink |
 | [`S003`](errors/S003.md) | sink called under untrusted control flow | [`S010`](errors/S010.md) | undeclared Python module |
 | [`S011`](errors/S011.md) | blocked operation in a pure Python module | [`S012`](errors/S012.md) | allowlist options are not trusted |
@@ -1492,3 +1539,4 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`R319`](errors/R319.md) | LLM call failed | [`R320`](errors/R320.md) | MCP server failed |
 | [`R321`](errors/R321.md) | limit of a plan reached | [`R322`](errors/R322.md) | invalid arguments to human.choose() at run time |
 | [`R323`](errors/R323.md) | invalid publish flag for human.approve() at run time | [`R324`](errors/R324.md) | operator limit reached |
+| [`R325`](errors/R325.md) | llm.extract() cannot fill a record with trusted fields | | |

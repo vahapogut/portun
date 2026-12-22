@@ -507,8 +507,15 @@ Even inside the model, some things stay the developer's responsibility:
   through the environment of the Python module instead.
 - **The audit log is a local file.** It records what happened; it does not protect itself
   from someone with access to the machine.
-- **Labels are per value, not per field.** A record read from an untrusted source is untrusted
-  as a whole.
+- **Field authority depends on the declaration.** On direct extern records the
+  developer may mark server-controlled fields `trusted[T]`. A wrong claim can
+  break protection by sending customer text to a trusted destination or amount.
+  Verify who writes each field and how the record is selected. MCP descriptions
+  supply no authority. Untrusted arguments and selections still propagate.
+  A trusted ID proves no ownership. The service must check authorization.
+  A private source covers the entire record. Containers and indirect updates
+  can lose precision and retain the aggregate label. Model extraction refuses
+  schemas with trusted fields, including nested records.
 
 ## Reporting a vulnerability
 

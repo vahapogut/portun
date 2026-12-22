@@ -1,0 +1,15 @@
+# The shop assigns the ID. The customer can put anything in the message.
+record Ticket:
+    order_id: trusted[str]
+    body: str
+
+extern python "field_shop":
+    @source(untrusted, private)
+    def current_ticket() -> Ticket
+
+    @sink(local)
+    def preview_refund(order_id: trusted[str]) -> None
+
+ticket = current_ticket()
+preview_refund(ticket.order_id)
+# Replacing ticket.order_id with ticket.body would fail with S001.

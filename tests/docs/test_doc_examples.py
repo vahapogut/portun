@@ -212,6 +212,14 @@ def test_docs_have_examples():
 def test_doc_example(
     where: str, program: str, kind: str, expected: str, variables: str, servers: str
 ):
+    if where.startswith("docs/errors/R325.md:") and kind == "error":
+        # The CLI always stops at E226. Test the second guard independently.
+        from portun.testing import run_unchecked
+
+        source = example_source(program, where)
+        assert [d.code for d in check_source(source).errors] == ["E226"]
+        assert render_all(run_unchecked(source).diagnostics, source) == expected
+        return
     if kind == "text":
         check = check_source(
             example_source(program, where),
