@@ -93,9 +93,10 @@ _NAMESPACE_EXAMPLES = {
 class FieldInfo:
     name: str
     annotation: A.TypeExpr
-    """The declared type without a ``private[...]`` qualifier."""
+    """The declared type without its outer field qualifier."""
     private: bool
     span: Span
+    trusted: bool = False
 
 
 @dataclass(slots=True)
@@ -169,6 +170,25 @@ class Declarations:
     each with the label of its scripted answers: which answer a call gets depends on every
     call of that function before it (ADR-0059). The label analysis fills the labels in;
     until it has run they are ``TOP``, so a program that was not analysed fails closed."""
+
+    def has_authority(self, name: str) -> bool:
+        """Do not let a model populate even a nested server assertion (ADR-0116)."""
+        pending = [name]
+        seen = set()
+        while pending:
+            current = pending.pop()
+            if current in seen or current not in self.records:
+                continue
+            seen.add(current)
+            for info in self.records[current].fields.values():
+                if info.trusted:
+                    return True
+                types = [info.annotation]
+                while types:
+                    item = types.pop()
+                    pending.append(item.name)
+                    types.extend(item.args)
+        return False
 
     def type_is_private(
         self, annotation: A.TypeExpr | None, _seen: frozenset[str] = frozenset()
@@ -294,7 +314,9 @@ class _DeclarationChecker:
                     self._collect_extern(stmt, fn)
         for record in self.decls.records.values():
             for info in record.fields.values():
-                self._check_type(info.annotation, "field", outermost=not info.private)
+                self._check_type(
+                    info.annotation, "field", outermost=not (info.private or info.trusted)
+                )
         self._rebound = _all_bindings(module.body)
         self._check_statements(module.body)
         return self.decls
@@ -322,10 +344,13 @@ class _DeclarationChecker:
                     name_span(fld.span, fld.name),
                 )
                 continue
-            annotation, private = fld.annotation, False
-            if annotation.name == "private" and len(annotation.args) == 1:
-                annotation, private = annotation.args[0], True
-            info.fields[fld.name] = FieldInfo(fld.name, annotation, private, fld.span)
+            annotation = fld.annotation
+            qualifier = annotation.name if len(annotation.args) == 1 else None
+            if qualifier in ("private", "trusted"):
+                annotation = annotation.args[0]
+            info.fields[fld.name] = FieldInfo(
+                fld.name, annotation, qualifier == "private", fld.span, qualifier == "trusted"
+            )
         self.decls.records[node.name] = info
         self._record_spans[node.name] = node.name_span
 
@@ -419,7 +444,11 @@ class _DeclarationChecker:
         if fn.returns is None or fn.returns.name == "None":
             return
         public = flags.get("public")
-        if public is not None and self.decls.type_is_private(fn.returns):
+        if (
+            public is not None
+            and fn.returns.name not in self.decls.records
+            and self.decls.type_is_private(fn.returns)
+        ):
             self._report(
                 "E212",
                 f"@source says `public`, and the return type `{type_text(fn.returns)}` is private",
@@ -717,7 +746,7 @@ class _DeclarationChecker:
         if not outermost:
             return f"`{name}[...]` must be the outermost type"
         if name == "trusted" and where not in ("param", "extern_param", "read_only_param"):
-            return "`trusted[...]` is only allowed on function parameters"
+            return "`trusted[...]` is only allowed on function parameters and record fields"
         if name == "dest" and where not in ("extern_param", "read_only_param"):
             return "`dest[...]` is only allowed on a parameter of an `external` sink"
         if name == "private" and where not in ("field", "extern_return", "read_only_param"):
@@ -951,6 +980,8 @@ class _DeclarationChecker:
             self._report(
                 "E208", "llm.extract() needs a record type as its second argument", record_arg.span
             )
+        elif isinstance(record_arg, A.Name) and self.decls.has_authority(record_arg.id):
+            self._report("E226", ERROR_CODES["E226"], record_arg.span)
 
     def _value_call(self, call: A.Call, mapping: dict[str, A.Expr]) -> None:
         """ADR-0083: which value a line reads is written in the program (``E208``), so

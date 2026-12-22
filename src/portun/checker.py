@@ -81,6 +81,7 @@ from portun.abstract import (
 )
 from portun.allowlists import named_list_text
 from portun.blocks import (
+    field_writes,
     has_assert,
     mutated_names,
     recursive_functions,
@@ -107,6 +108,7 @@ from portun.diagnostics import (
     assembled_help,
     call_decided_by_untrusted_data,
 )
+from portun.fields import labels_for, private_write, source_fields
 from portun.labels import (
     BOTTOM,
     TOP,
@@ -696,7 +698,7 @@ class Checker:
                         container = self._eval(target.value, state)
                         if self._may_be_handle(container):  # ``obj[k] = v`` runs Python code
                             self._python_op([container, keys, value], state.control_pc, target)
-                    self._mutate(root.id, value.operated(keys), state, line, value.shape)
+                    self._mutate(root.id, value.operated(keys), state, line, value.shape, target)
 
     def _place_keys(self, target: A.Expr, state: State) -> AValue:
         """The labels of the indexes along a place such as ``d[k].items[i]``."""
@@ -709,13 +711,43 @@ class Checker:
         return combined(keys) if len(keys) > 1 else labels_only(keys)
 
     def _mutate(
-        self, name: str, delta: AValue, state: State, line: int, item: Shape | None = None
+        self,
+        name: str,
+        delta: AValue,
+        state: State,
+        line: int,
+        item: Shape | None = None,
+        target: A.Expr | None = None,
+        *,
+        indirect: bool = False,
     ) -> None:
         """§6.1: mutating a collection joins it with the value, the key and ``data_pc``."""
         old = state.env.get(name, BOTTOM_VALUE)
-        new = old.operated(delta).stored(state.data_pc)
+        # A field can be used in this iteration before the loop's back edge.
+        pc = state.control_pc if isinstance(target, A.Attribute) else state.data_pc
+        new = old.operated(delta).stored(pc)
         if item is not None:
             new = new.with_shape(old.shape.join(Shape(items=item)))
+        if (
+            not indirect
+            and old.fields
+            and isinstance(target, A.Attribute)
+            and isinstance(target.value, A.Name)
+        ):
+            fields = old.fields.replace(target.attr, delta.label.stored(pc.label))
+            if target.attr in fields.private:
+                new = new.taint(
+                    self._origin(
+                        Label(confidentiality=Confidentiality.PRIVATE), EMPTY, target.attr, line
+                    )
+                )
+            new = new.with_fields(fields)
+        elif target and private_write(self.decls, target):
+            new = new.taint(
+                self._origin(
+                    Label(confidentiality=Confidentiality.PRIVATE), EMPTY, self._text(target), line
+                )
+            )
         state.env[name] = new.step(name, line, "var")
 
     def _aug_assign(self, stmt: A.AugAssign, state: State) -> None:
@@ -739,7 +771,7 @@ class Checker:
                 if any(self._may_be_handle(part) for part in parts):
                     extra = self._python_op([*parts, keys], state.control_pc, stmt)
                     current = current.taint(extra)
-            self._mutate(root.id, value.operated(current, keys), state, line, value.shape)
+            self._mutate(root.id, value.operated(current, keys), state, line, value.shape, target)
 
     def _if(self, stmt: A.If, state: State) -> Outcome:
         cond = self._truth(self._eval(stmt.test, state), state, stmt.test).step(
@@ -767,7 +799,9 @@ class Checker:
                 if name in env:
                     # What a branch wrote was stored under ``cond`` there; what the other
                     # branch left alone only shows which branch ran.
-                    env[name] = env[name].revealed(cond)
+                    env[name] = env[name].revealed(
+                        cond, field_writes(stmt, name) if env[name].fields else None
+                    )
             out.state = State(env, state.data_pc, state.control_pc, state.iter_pc)
         return out
 
@@ -786,7 +820,9 @@ class Checker:
                 state.iter_pc.taint(iteration),
             )
             for name in written & test_state.env.keys():
-                test_state.env[name] = test_state.env[name].revealed(iteration)
+                test_state.env[name] = test_state.env[name].revealed(
+                    iteration, field_writes(stmt, name) if test_state.env[name].fields else None
+                )
             cond = self._truth(self._eval(stmt.test, test_state), test_state, stmt.test)
             cond = cond.step(text, line, "cond")
             current = iteration.taint(cond)
@@ -794,7 +830,9 @@ class Checker:
             # Values that come from an earlier iteration (or from before the loop) reveal how
             # many iterations ran.
             for name in written & body_env.keys():
-                body_env[name] = body_env[name].revealed(current)
+                body_env[name] = body_env[name].revealed(
+                    current, field_writes(stmt, name) if body_env[name].fields else None
+                )
             body_state = State(
                 body_env,
                 state.data_pc.taint(current),
@@ -837,7 +875,9 @@ class Checker:
                 state.iter_pc.taint(iteration),
             )
             for name in body_written & body_state.env.keys():
-                body_state.env[name] = body_state.env[name].stored(iteration)
+                body_state.env[name] = body_state.env[name].stored(
+                    iteration, field_writes(stmt, name) if body_state.env[name].fields else None
+                )
             if python:  # each step of the iterator, under the loop's pcs
                 self._python_op([iteration], body_state.control_pc, stmt.iter)
             # An item is computed from the iterable; which item it is, the position decides.
@@ -936,7 +976,10 @@ class Checker:
         for name in written:
             if name in env:
                 value = env[name]
-                env[name] = value.stored(iteration) if selected else value.revealed(iteration)
+                names = field_writes(stmt, name) if value.fields else None
+                env[name] = (
+                    value.stored(iteration, names) if selected else value.revealed(iteration, names)
+                )
         out = Outcome(State(env, state.data_pc, state.control_pc, state.iter_pc))
         out.returns = body_out.returns
         out.return_envs = body_out.return_envs
@@ -1095,7 +1138,7 @@ class Checker:
             # Any operand can be the result, selected by the ones tested before it.
             result = result | value.stored(guard)
             guard = guard.taint(value)
-        return result
+        return result.with_fields(None) if result.fields else result
 
     def _compare(self, expr: A.Compare, state: State) -> AValue:
         # ``a < b < c`` evaluates ``c`` only when ``a < b`` holds, like ``and``.
@@ -1123,11 +1166,13 @@ class Checker:
         value = obj.element().operated()
         if self._may_be_handle(obj):
             value = value | self._python_op([obj], state.control_pc, expr)
+        if obj.fields:
+            value = value.with_label(obj.fields.project(expr.attr, obj.label))
         records = self._records_of(obj.shape)
         line = expr.span.line
         for record in records:
             info = record.fields.get(expr.attr)
-            if info is not None and info.private:
+            if info is not None and info.private and obj.fields is None:
                 label = Label(
                     confidentiality=Confidentiality.PRIVATE,
                     provenance=frozenset({self._ref(f"{record.name}.{expr.attr}", line)}),
@@ -1195,7 +1240,14 @@ class Checker:
             value = value.taint(self._origin(label, EMPTY, name, line))
         items = join_values(keywords.values()).shape if keywords else None
         shape = Shape(records=frozenset({record.name}), kinds=frozenset({"record"}), items=items)
-        return value.with_shape(shape)
+        result = value.with_shape(shape)
+        if not positional and record.fields.keys() == keywords.keys():
+            fields = labels_for(
+                self.decls, record, values={k: v.label for k, v in keywords.items()}
+            )
+            if fields:
+                result = result.with_fields(fields)
+        return result
 
     def _bind_declared(
         self, name: str, params: list[tuple[str, bool]], call: A.Call, state: State
@@ -1338,16 +1390,15 @@ class Checker:
         arguments = combined(values.values())
         shape = self._type_shape(info.returns)
         line = call.span.line
-        private = info.source_private or self.decls.type_is_private(info.returns)
-        if info.source_untrusted or private:
-            label = Label(
-                Integrity.UNTRUSTED if info.source_untrusted else Integrity.TRUSTED,
-                Confidentiality.PRIVATE if private else Confidentiality.PUBLIC,
-                frozenset({self._ref(f"{info.name}()", line)}),
-            )
-            # §6.1: a source result is its declared label joined with the arguments.
-            return self._origin(label, shape, f"{info.name}()", line).taint(arguments)
-        return arguments.with_shape(shape).step(f"{info.name}(...)", line, "call")
+        ref = self._ref(f"{info.name}()", line)
+        label, fields = source_fields(self.decls, info, ref)
+        if label.provenance:
+            return self._origin(label, shape, ref.name, line).with_fields(fields).taint(arguments)
+        return (
+            arguments.with_shape(shape)
+            .step(f"{info.name}(...)", line, "call")
+            .with_fields(fields.select(arguments.label) if fields else None)
+        )
 
     def _type_shape(
         self, annotation: A.TypeExpr | None, seen: frozenset[str] = frozenset()
@@ -1416,14 +1467,21 @@ class Checker:
             inputs = [v for k, v in values.items() if k != "record_type"]
             result = combined(inputs).stored(state.data_pc).taint(floor)
             record = A.TypeExpr(span=call.span, name=record_name, args=[])
+            fields = (
+                labels_for(self.decls, self.decls.records[record_name], selector=result.label)
+                if record_name in self.decls.records
+                else None
+            )
             if self.decls.type_is_private(record):
                 label = Label(
                     confidentiality=Confidentiality.PRIVATE,
                     provenance=frozenset({self._ref(f"{record_name}(...)", line)}),
                 )
                 result = result.taint(self._origin(label, EMPTY, f"{record_name}(...)", line))
-            return result.with_shape(self._type_shape(record)).step(
-                "llm.extract(...)", line, "call"
+            return (
+                result.with_shape(self._type_shape(record))
+                .with_fields(fields)
+                .step("llm.extract(...)", line, "call")
             )
         if name == "human.choose":
             self._check_prompt(values.get("reason"), exprs.get("reason"), "reason")
@@ -1460,8 +1518,16 @@ class Checker:
                         help=["use publish=True outside untrusted control flow"],
                     )
                 elif isinstance(expr, A.Constant) and expr.value is True:
-                    return AValue(shape=value.shape)
-            return AValue(value.label.endorsed(), value.shape, privacy_flow=value.privacy_flow)
+                    return AValue(
+                        shape=value.shape,
+                        fields=value.fields.approved(True) if value.fields else None,
+                    )
+            return AValue(
+                value.label.endorsed(),
+                value.shape,
+                privacy_flow=value.privacy_flow,
+                fields=value.fields.approved(False) if value.fields else None,
+            )
         if name == "human.confirm":
             self._check_prompt(values.get("question"), exprs.get("question"), "question")
             return AValue(shape=BOOL).taint(floor)  # a trusted answer, unless answered in order
@@ -1685,7 +1751,15 @@ class Checker:
             if root is not None:
                 keys = self._place_keys(func.value, state)
                 item = _stored_shape(attr, positional, keywords)
-                self._mutate(root.id, arguments.operated(extra, keys), state, call.span.line, item)
+                self._mutate(
+                    root.id,
+                    arguments.operated(extra, keys),
+                    state,
+                    call.span.line,
+                    item,
+                    func.value,
+                    indirect=True,
+                )
         return result
 
     def _key_results(self, key: AValue, items: AValue, call: A.Call, state: State) -> AValue:

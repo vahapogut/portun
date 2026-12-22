@@ -62,6 +62,7 @@ ERROR_CODES: dict[str, str] = {
     "E223": "human.choose() needs a list of strings, a string reason and a boolean other",
     "E224": "human.approve() needs a boolean publish flag",
     "E225": "invalid tool budget",
+    "E226": "llm.extract() cannot fill a record with trusted fields",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",
@@ -108,6 +109,7 @@ ERROR_CODES: dict[str, str] = {
     "R322": "invalid arguments to human.choose() at run time",
     "R323": "invalid publish flag for human.approve() at run time",
     "R324": "operator limit reached",
+    "R325": "llm.extract() cannot fill a record with trusted fields",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

@@ -46,7 +46,7 @@ Three operations move it, and the checker and the runtime use the same three (I8
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum
 
 
@@ -233,3 +233,57 @@ def combine(labels: Iterable[Label]) -> Label:
     several = influenced > 1 or highest >= Choice.SEVERAL
     choice = Choice.ASSEMBLED if several else max(highest, Choice.DERIVED)
     return result.with_choice(choice)
+
+
+@dataclass(frozen=True, slots=True)
+class FieldLabels:
+    """Immutable direct fields. The selector also constrains later replacements.
+
+    Whole-value operations retain the aggregate label. Only projection consults
+    this detail, never a raw Python or MCP value (ADR-0114/0115).
+    """
+
+    record: str
+    entries: tuple[tuple[str, Label], ...]
+    private: frozenset[str]
+    selector: Label = BOTTOM
+    split_integrity: bool = False
+
+    def project(self, name: str, whole: Label) -> Label:
+        for key, label in self.entries:
+            if key == name:
+                # Even when a projection is precise, it cannot separate assembled picks.
+                held = label | self.selector
+                if not self.split_integrity and whole.untrusted:
+                    held = held | Label(Integrity.UNTRUSTED, provenance=whole.provenance)
+                return combine([held.with_choice(max(held.choice, whole.choice))])
+        return combine([whole])
+
+    def select(self, pc: Label, names: frozenset[str] | None = None) -> FieldLabels:
+        if pc is BOTTOM:
+            return self
+        if names is None:
+            return replace(self, selector=self.selector | pc)
+        return replace(
+            self, entries=tuple((k, v | pc if k in names else v) for k, v in self.entries)
+        )
+
+    def replace(self, name: str, label: Label) -> FieldLabels:
+        if name in self.private:
+            label = label | Label(confidentiality=Confidentiality.PRIVATE)
+        return replace(self, entries=tuple((k, label if k == name else v) for k, v in self.entries))
+
+    def joined(self, other: FieldLabels | None) -> FieldLabels | None:
+        if other is None or other.record != self.record:
+            return None
+        entries = tuple(
+            (k, x | y) for (k, x), (_, y) in zip(self.entries, other.entries, strict=True)
+        )
+        return replace(self, entries=entries, selector=self.selector | other.selector)
+
+    def approved(self, publish: bool) -> FieldLabels:
+        return replace(
+            self,
+            entries=tuple((k, BOTTOM if publish else v.endorsed()) for k, v in self.entries),
+            selector=BOTTOM if publish else self.selector.endorsed(),
+        )

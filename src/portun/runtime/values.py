@@ -4,8 +4,8 @@ Portun values are plain Python values (``int``, ``float``, ``str``, ``bool``, ``
 ``list``, ``dict``, ``tuple``, ``range``) plus :class:`Function`, :class:`Builtin`,
 :class:`Record` and :class:`Handle` (a reference to an object of a pure Python module, §8.2).
 The operations here are pure functions on those values. The interpreter pairs every value
-with its security label in a :class:`Labeled`; containers hold raw values, because a value has
-one label as a whole (SPEC §6.1: no per-element labels in v0.1).
+with its security label in a :class:`Labeled`. Direct records may carry
+immutable field labels alongside the aggregate. Containers hold raw values only.
 
 Value semantics (ADR-0015): reading a value returns a reference, and every *store* copies with
 :func:`copy_value`, so each mutable object is reachable from exactly one variable. Temporaries
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from types import EllipsisType, NoneType
 from typing import TYPE_CHECKING, Any, Final, NamedTuple, Protocol
 
-from portun.labels import BOTTOM, Label
+from portun.labels import BOTTOM, FieldLabels, Label
 
 if TYPE_CHECKING:
     from portun import ast as A
@@ -40,6 +40,14 @@ class Labeled(NamedTuple):
 
     value: Any
     label: Label
+    fields: FieldLabels | None = None
+
+    def stored(self, pc: Label, *, copy: bool = False) -> Labeled:
+        return Labeled(
+            copy_value(self.value) if copy else self.value,
+            self.label.stored(pc),
+            self.fields.select(pc) if self.fields else None,
+        )
 
 
 class Fault(Exception):

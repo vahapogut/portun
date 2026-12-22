@@ -53,6 +53,7 @@ from portun.blocks import (
     CONTINUE,
     RETURN,
     exit_kinds,
+    field_writes,
     has_assert,
     mutated_names,
     recursive_functions,
@@ -87,12 +88,12 @@ from portun.errors import (
     PortunRuntimeError,
     PortunSecurityError,
 )
+from portun.fields import labels_for, private_write, source_fields
 from portun.labels import (
     BOTTOM,
     TOP,
     Choice,
     Confidentiality,
-    Integrity,
     Label,
     SourceRef,
     combine,
@@ -684,7 +685,7 @@ class Interpreter:
                 implicit=implicit,
             )
             # The callee's label selects the function that ran, and so its result.
-            return Labeled(result.value, result.label.stored(callee.label))
+            return result.stored(callee.label)
         if kind is Builtin:
             return self._call_builtin(
                 fn,
@@ -697,7 +698,7 @@ class Interpreter:
             )
         if kind is RecordType:
             result = self._construct(fn, args, kwargs, call)
-            return Labeled(result.value, result.label.stored(callee.label))
+            return result.stored(callee.label)
         if kind is Handle:
             inputs = [callee, *args, *kwargs.values()]
             extra = self._touch([callee], inputs, control_pc)
@@ -735,8 +736,7 @@ class Interpreter:
         given = {p.name: arg.label for p, arg in zip(params, args, strict=False)}
         given.update((key, value.label) for key, value in kwargs.items())
         variables = {
-            p.name: Labeled(copy_value(arg.value), arg.label.stored(bound))
-            for p, arg in zip(params, args, strict=False)
+            p.name: arg.stored(bound, copy=True) for p, arg in zip(params, args, strict=False)
         }
         names = {p.name for p in params}
         for key, value in kwargs.items():
@@ -744,16 +744,14 @@ class Interpreter:
                 raise Fault("R311", f"{name}() got an unexpected keyword argument '{key}'")
             if key in variables:
                 raise Fault("R311", f"{name}() got multiple values for argument '{key}'")
-            variables[key] = Labeled(copy_value(value.value), value.label.stored(bound))
+            variables[key] = value.stored(bound, copy=True)
         for param in params:
             if param.name not in variables:
                 if param.name not in function.defaults:
                     raise Fault("R311", f"{name}() missing required argument '{param.name}'")
                 default = function.defaults[param.name]
                 given[param.name] = default.label
-                variables[param.name] = Labeled(
-                    copy_value(default.value), default.label.stored(bound)
-                )
+                variables[param.name] = default.stored(bound, copy=True)
         for index, param in enumerate(params):
             # I1 for Portun functions: the body runs only under its declared contract.
             if not _is_trusted_param(param):
@@ -884,7 +882,12 @@ class Interpreter:
                 ref = f"{record.name}.{private.name}" if private else f"{record.name}(...)"
                 label = label | self._private(ref, call.span.line if call else info.node.span.line)
         fields = {key: copy_value(kwargs[key].value) for key in record.field_names}
-        return Labeled(Record(record.name, fields), label)
+        details = (
+            labels_for(self.decls, info, values={k: v.label for k, v in kwargs.items()})
+            if info
+            else None
+        )
+        return Labeled(Record(record.name, fields), label, details)
 
     def _private(self, name: str, line: int) -> Label:
         return Label(
@@ -902,7 +905,7 @@ class Interpreter:
                 # §6.2: the rest of the block did not run because the ``continue`` did; what
                 # it would have written now reveals that (the checker analyses it under the
                 # raised data-pc).
-                self._reveal(frame, self._rest_written(body, index), skip.pc)
+                self._reveal(frame, self._rest_written(body, index), skip.pc, body[index + 1 :])
                 if self._rest_has_assert(body, index):
                     # ADR-0068: an assert in the rest of the block did not get to stop the
                     # program, because the ``continue`` ran.
@@ -951,8 +954,7 @@ class Interpreter:
         it unless it is already a private copy."""
         match target:
             case A.Name(id=name):
-                stored = value.value if fresh else copy_value(value.value)
-                frame.variables[name] = Labeled(stored, value.label.stored(frame.data_pc))
+                frame.variables[name] = value.stored(frame.data_pc, copy=not fresh)
             case A.TupleExpr(elts=elts) | A.ListExpr(elts=elts):
                 extra = self._touch([value], control_pc=frame.control_pc)
                 if extra is not BOTTOM:  # unpacking a Python object iterates it
@@ -976,15 +978,30 @@ class Interpreter:
             case _:
                 raise Fault("R303", "invalid assignment target")
 
-    def _mutated(self, place: A.Expr, delta: Label, frame: Frame) -> None:
+    def _mutated(
+        self, place: A.Expr, delta: Label, frame: Frame, *, indirect: bool = False
+    ) -> None:
         """§6.1: changing a collection joins its variable with the value, the keys and the
         data-pc."""
         root = place_root(place)
         if root is None or root.id not in frame.variables:
             return
         old = frame.variables[root.id]
-        label = combine([old.label, delta]).stored(frame.data_pc)
-        frame.variables[root.id] = Labeled(old.value, label)
+        pc = frame.control_pc if isinstance(place, A.Attribute) else frame.data_pc
+        label = combine([old.label, delta]).stored(pc)
+        fields = None
+        if (
+            not indirect
+            and old.fields
+            and isinstance(place, A.Attribute)
+            and isinstance(place.value, A.Name)
+        ):
+            fields = old.fields.replace(place.attr, delta.stored(pc))
+            if place.attr in fields.private:
+                label = label | self._private(place.attr, place.span.line)
+        elif private_write(self.decls, place):
+            label = label | self._private(self._text(place), place.span.line)
+        frame.variables[root.id] = Labeled(old.value, label, fields)
 
     def _aug_assign(self, stmt: A.AugAssign, frame: Frame) -> None:
         value = self.eval(stmt.value, frame)
@@ -1063,7 +1080,9 @@ class Interpreter:
         return names
 
     @staticmethod
-    def _reveal(frame: Frame, names: frozenset[str], label: Label) -> None:
+    def _reveal(
+        frame: Frame, names: frozenset[str], label: Label, stmt: A.Stmt | list[A.Stmt] | None = None
+    ) -> None:
         """Variables that another path would have written under ``label``: they show how the
         decision went (``Label.revealed``; the checker's ``AValue.revealed``)."""
         if label is BOTTOM:
@@ -1072,10 +1091,17 @@ class Interpreter:
         for name in names:
             old = variables.get(name)
             if old is not None:
-                variables[name] = Labeled(old.value, old.label.revealed(label))
+                keys = field_writes(stmt, name) if stmt and old.fields else None
+                variables[name] = Labeled(
+                    old.value,
+                    old.label.revealed(label),
+                    old.fields.select(label, keys) if old.fields else None,
+                )
 
     @staticmethod
-    def _carry(frame: Frame, names: frozenset[str], label: Label) -> None:
+    def _carry(
+        frame: Frame, names: frozenset[str], label: Label, stmt: A.Stmt | None = None
+    ) -> None:
         """Variables a ``for`` loop carries: its body does not run under the iteration label
         (the data-pc is not raised), so what the loop writes is stored under it here
         (``Label.stored``, ADR-0067)."""
@@ -1085,7 +1111,12 @@ class Interpreter:
         for name in names:
             old = variables.get(name)
             if old is not None:
-                variables[name] = Labeled(old.value, old.label.stored(label))
+                keys = field_writes(stmt, name) if stmt and old.fields else None
+                variables[name] = Labeled(
+                    old.value,
+                    old.label.stored(label),
+                    old.fields.select(label, keys) if old.fields else None,
+                )
 
     def _skipped(self, frame: Frame, exprs: list[A.Expr], label: Label) -> None:
         """Operands that did not run because of ``label`` (short-circuit, the other branch of
@@ -1115,7 +1146,7 @@ class Interpreter:
             self.block(taken, frame)
         except (_Break, _Continue):
             # The merge below still describes what the loop sees next (as in the checker).
-            self._reveal(frame, written, cond.label)
+            self._reveal(frame, written, cond.label, stmt)
             raise
         kinds = self._exits(other)
         if kinds:
@@ -1130,7 +1161,7 @@ class Interpreter:
                 frame.ret = frame.ret | pc | frame.iter_pc
         # §6.2: at the merge point every variable assigned in either branch carries the
         # condition, whichever branch ran.
-        self._reveal(frame, written, cond.label)
+        self._reveal(frame, written, cond.label, stmt)
         frame.data_pc, frame.control_pc = data_pc, control_pc
 
     def _while(self, stmt: A.While, frame: Frame) -> None:
@@ -1145,13 +1176,13 @@ class Interpreter:
             frame.data_pc = data_pc | iteration
             frame.control_pc = control_pc | iteration
             frame.iter_pc = iter_pc | iteration
-            self._reveal(frame, written, iteration)
+            self._reveal(frame, written, iteration, stmt)
             holds, cond = self._condition(self.eval(stmt.test, frame), frame)
             current = iteration | cond.label
             if not holds:
                 iteration = current
                 break
-            self._reveal(frame, written, current)
+            self._reveal(frame, written, current, stmt)
             frame.data_pc = data_pc | current
             frame.control_pc = control_pc | current
             frame.iter_pc = iter_pc | current
@@ -1206,7 +1237,7 @@ class Interpreter:
             frame.data_pc = data_pc
             frame.control_pc = control_pc | iteration
             frame.iter_pc = iter_pc | iteration
-            self._carry(frame, body_written, iteration)
+            self._carry(frame, body_written, iteration, stmt)
             self.assign(stmt.target, Labeled(item, element.revealed(iteration)), frame, fresh=True)
             frame.brk = frame.cont = frame.ret = BOTTOM
             try:
@@ -1238,9 +1269,9 @@ class Interpreter:
         """§6.2 loop exit: every variable the loop writes carries the iteration label. A
         ``return`` in the body that did not happen is an early exit of the enclosing block."""
         if isinstance(stmt, A.For):
-            self._carry(frame, written, iteration)
+            self._carry(frame, written, iteration, stmt)
         else:  # the body of a ``while`` stored under the iteration label already
-            self._reveal(frame, written, iteration)
+            self._reveal(frame, written, iteration, stmt)
         frame.data_pc, frame.control_pc, frame.iter_pc = data_pc, control_pc, iter_pc
         if self._has_assert(stmt.body):
             # ADR-0068: how often the loop ran decides which of its asserts ran.
@@ -1262,7 +1293,7 @@ class Interpreter:
     def _return(self, stmt: A.Return, frame: Frame) -> None:
         value = _NONE if stmt.value is None else self.eval(stmt.value, frame)
         # §6.2: a return value carries the decisions that led to this return.
-        raise _Return(Labeled(value.value, value.label.stored(frame.data_pc | frame.iter_pc)))
+        raise _Return(value.stored(frame.data_pc | frame.iter_pc))
 
     def _function_def(self, stmt: A.FunctionDef, frame: Frame) -> None:
         defaults: dict[str, Labeled] = {}
@@ -1271,8 +1302,7 @@ class Interpreter:
                 # A default is stored when the function is defined, like an assignment, so it
                 # carries the data-pc of that point (ADR-0040).
                 value = self.eval(param.default, frame)
-                label = value.label.stored(frame.data_pc)
-                defaults[param.name] = Labeled(copy_value(value.value), label)
+                defaults[param.name] = value.stored(frame.data_pc, copy=True)
         function = Function(stmt, frame, defaults)
         frame.variables[stmt.name] = Labeled(function, BOTTOM.stored(frame.data_pc))
 
@@ -1664,7 +1694,7 @@ class Interpreter:
             frame.data_pc, frame.control_pc = saved
         self._skipped(frame, [other], cond.label)
         # The condition selects the branch: `"a" if picked else "b"` is a pick.
-        return Labeled(branch.value, branch.label.stored(cond.label))
+        return branch.stored(cond.label)
 
     def _arguments(self, expr: A.Call, frame: Frame) -> tuple[list[Labeled], dict[str, Labeled]]:
         args = [self.eval(arg, frame) for arg in expr.args]
@@ -1717,7 +1747,9 @@ class Interpreter:
         )
         arguments = _combined([*args, *kwargs.values()]) | extra
         if mutating:
-            self._mutated(func.value, combine([arguments, caller.results, keys]), frame)
+            self._mutated(
+                func.value, combine([arguments, caller.results, keys]), frame, indirect=True
+            )
         return Labeled(value, combine([receiver.label, arguments, caller.results]))
 
     def _python_method(self, expr: A.Call, receiver: Labeled, attr: str, frame: Frame) -> Labeled:
@@ -1746,6 +1778,8 @@ class Interpreter:
             return Labeled(value.apply(getattr, value, expr.attr), combine([obj.label]) | extra)
         if type(value) is Record:
             _check_field(value, expr.attr)
+            if obj.fields:
+                return Labeled(value.fields[expr.attr], obj.fields.project(expr.attr, obj.label))
             label = combine([obj.label])
             info = self.decls.records.get(value.type_name)
             field_info = info.fields.get(expr.attr) if info is not None else None
@@ -2060,15 +2094,9 @@ class Interpreter:
             # Which answer this call got depends on every call of this function before it
             # (ADR-0059): the checker's label of this function's answers is the floor.
             label = label | self.decls.scripted.get(info.name, TOP)
-        private = info.source_private or self.decls.type_is_private(info.returns)
-        if info.source_untrusted or private:
-            # §6.1: a source result is its declared label joined with the arguments.
-            label = label | Label(
-                Integrity.UNTRUSTED if info.source_untrusted else Integrity.TRUSTED,
-                Confidentiality.PRIVATE if private else Confidentiality.PUBLIC,
-                frozenset({SourceRef(f"{info.name}()", self.source.path, call.span.line)}),
-            )
-        return Labeled(value, label)
+        ref = SourceRef(f"{info.name}()", self.source.path, call.span.line)
+        source, fields = source_fields(self.decls, info, ref)
+        return Labeled(value, source | label, fields.select(label) if fields else None)
 
     def _namespace_call(self, call: A.Call, ns: str, attr: str, frame: Frame) -> Labeled:
         name = f"{ns}.{attr}"
@@ -2377,7 +2405,11 @@ class Interpreter:
             raise self._denied(call.span, answer)
         if self.plan is not None:  # a value a person approved is one the person named
             self.plan.approved(value.value)
-        return Labeled(copy_value(value.value), output)
+        return Labeled(
+            copy_value(value.value),
+            output,
+            value.fields.approved(flag.value) if value.fields else None,
+        )
 
     def _confirm(
         self, call: A.Call, values: dict[str, Labeled], exprs: dict[str, A.Expr]
@@ -2629,6 +2661,7 @@ class Interpreter:
                 spent["output_tokens"] = after[1] - before[1]
             return spent
 
+        fields = None
         try:
             if name == "llm.ask":
                 content["prompt"] = to_str(values["prompt"].value)
@@ -2644,7 +2677,10 @@ class Interpreter:
                 ):
                     message = f"llm.extract() needs a record type, not {type_name(record_type)}"
                     raise Fault("R303", message)
+                if self.decls.has_authority(record_type.name):
+                    raise Fault("R325", ERROR_CODES["R325"])
                 info = self.decls.records[record_type.name]
+                fields = labels_for(self.decls, info, selector=label)
                 annotation = A.TypeExpr(span=call.span, name=record_type.name, args=[])
                 if self.decls.type_is_private(annotation):
                     label = label | self._private(f"{record_type.name}(...)", call.span.line)
@@ -2690,7 +2726,7 @@ class Interpreter:
             **extra,
             **cost(),
         )
-        return Labeled(value, label)
+        return Labeled(value, label, fields)
 
 
 def execute(

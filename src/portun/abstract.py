@@ -2,15 +2,14 @@
 
 An :class:`AValue` describes every value an expression can have at run time:
 
-* its :class:`~portun.labels.Label` (one label per value: there are no per-element labels in
-  v0.1, SPEC §6.1);
+* an aggregate label and optional direct-field labels (ADR-0115);
 * its :class:`Shape`, a small static summary of what the value can be. The checker needs it
   to know which functions a call can reach (functions are values in Portun), which record
   types a field access can see (``private[...]`` fields) and what a loop iterates over;
 * three *flows*: the def-use chains that explain why the value is untrusted, why it is
   private and which ``allowlist.match`` it depends on. Flows only feed diagnostics (SPEC §9);
   they never change a decision, so they are excluded from equality and hashing and the
-  analysis converges on labels and shapes alone.
+  analysis converges on aggregate labels, field labels and shapes.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from portun import ast as A
-from portun.labels import BOTTOM, Label, combine
+from portun.labels import BOTTOM, FieldLabels, Label, combine
 
 MAX_SHAPE_DEPTH = 4
 MAX_FLOW_STEPS = 12
@@ -165,7 +164,14 @@ class AValue:
     choice_flow: Flow = field(default=(), compare=False, hash=False)
     """From an ``allowlist.match`` to this value, for ``S016`` (ADR-0067)."""
 
-    def _with(self, other: AValue, label: Label, shape: Shape) -> AValue:
+    fields: FieldLabels | None = None
+
+    def with_fields(self, fields: FieldLabels | None) -> AValue:
+        return self._with(self, self.label, self.shape, fields)
+
+    def _with(
+        self, other: AValue, label: Label, shape: Shape, fields: FieldLabels | None = None
+    ) -> AValue:
         """``label`` and ``shape`` with the flows of ``self``, or of ``other`` for the parts of
         the label that ``self`` does not explain."""
         return AValue(
@@ -174,18 +180,29 @@ class AValue:
             self.integrity_flow if self.label.untrusted else other.integrity_flow,
             self.privacy_flow if self.label.private else other.privacy_flow,
             self.choice_flow if self.label.influenced else other.choice_flow,
+            fields,
         )
 
     def join(self, other: AValue) -> AValue:
         if other is self:
             return self
-        return self._with(other, self.label | other.label, self.shape.join(other.shape))
+        if self is BOTTOM_VALUE:
+            return other
+        if other is BOTTOM_VALUE:
+            return self
+        fields = self.fields.joined(other.fields) if self.fields else None
+        return self._with(other, self.label | other.label, self.shape.join(other.shape), fields)
 
     __or__ = join
 
     def taint(self, other: AValue) -> AValue:
         """Join only the label (and flows) of ``other``, keeping this shape."""
-        return self._with(other, self.label | other.label, self.shape)
+        return self._with(
+            other,
+            self.label | other.label,
+            self.shape,
+            self.fields.select(other.label) if self.fields else None,
+        )
 
     def with_shape(self, shape: Shape) -> AValue:
         return self._with(self, self.label, shape)
@@ -193,14 +210,24 @@ class AValue:
     def with_label(self, label: Label) -> AValue:
         return AValue(label, self.shape, self.integrity_flow, self.privacy_flow, self.choice_flow)
 
-    def stored(self, pc: AValue) -> AValue:
+    def stored(self, pc: AValue, names: frozenset[str] | None = None) -> AValue:
         """:meth:`taint` for a value kept, returned or selected under ``pc``
         (:meth:`Label.stored`)."""
-        return self._with(pc, self.label.stored(pc.label), self.shape)
+        return self._with(
+            pc,
+            self.label.stored(pc.label),
+            self.shape,
+            self.fields.select(pc.label, names) if self.fields else None,
+        )
 
-    def revealed(self, pc: AValue) -> AValue:
+    def revealed(self, pc: AValue, names: frozenset[str] | None = None) -> AValue:
         """:meth:`taint` for a variable that shows how ``pc`` went (:meth:`Label.revealed`)."""
-        return self._with(pc, self.label.revealed(pc.label), self.shape)
+        return self._with(
+            pc,
+            self.label.revealed(pc.label),
+            self.shape,
+            self.fields.select(pc.label, names) if self.fields else None,
+        )
 
     def operated(self, *others: AValue) -> AValue:
         """This value as the result of one operation on itself and ``others``, keeping this
@@ -227,6 +254,7 @@ class AValue:
             extend(self.integrity_flow, step),
             extend(self.privacy_flow, step),
             extend(self.choice_flow, step),
+            self.fields,
         )
 
     def element(self) -> AValue:

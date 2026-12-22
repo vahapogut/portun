@@ -312,3 +312,41 @@ def _exits(body: list[A.Stmt], kinds: set[str], *, in_loop: bool) -> None:
                 _exits(orelse, kinds, in_loop=in_loop)
             case A.While(body=inner) | A.For(body=inner):
                 _exits(inner, kinds, in_loop=True)
+
+
+def field_writes(stmt: A.Stmt | list[A.Stmt], name: str) -> frozenset[str] | None:
+    """Limit implicit flows to direct field writes only when every write is known.
+
+    A replacement, unpacking, indirect mutation or unknown target uses the
+    whole-record selection rule. Both evaluators inspect skipped paths too.
+    """
+    fields = set()
+    pending: list[A.Node] = list(stmt) if isinstance(stmt, list) else [stmt]
+    while pending:
+        node = pending.pop()
+        targets: list[A.Expr] = []
+        if isinstance(node, A.Assign):
+            targets = node.targets
+        elif isinstance(node, A.AugAssign | A.For):
+            targets = [node.target]
+        elif isinstance(node, A.FunctionDef) and node.name == name:
+            return None
+        elif (
+            isinstance(node, A.Call)
+            and isinstance(node.func, A.Attribute)
+            and node.func.attr in MUTATING_METHODS
+        ):
+            root = place_root(node.func.value)
+            if root and root.id == name:
+                return None
+        for target in targets:
+            if isinstance(target, A.Attribute) and isinstance(target.value, A.Name):
+                if target.value.id == name:
+                    fields.add(target.attr)
+            else:
+                written: set[str] = set()
+                _written_target(target, written)
+                if name in written:
+                    return None
+        pending.extend(sub_nodes(node))
+    return frozenset(fields) if fields else None
