@@ -3067,3 +3067,39 @@ For tools that return normal failure responses, count False, a false ok or
 success field, or a truthy error field. Reset only on success of the same tool.
 Trip immediately after the Kth failure. A transport success in the audit log
 can therefore precede a circuit break on an application-level refusal.
+
+## ADR-0114: Scope field authority to an extern result
+
+The developer can attest to a trusted field of an otherwise untrusted direct
+record returned by Python or MCP. Trust comes from reviewed code and declarations.
+Ignore server descriptions. A constructor or assignment uses the expression's
+actual label. Source-wide private and private return types cover every field.
+A direct record may refine a public source with private fields. Keep the older
+contradiction check for an explicitly private return or an opaque collection.
+Ordinary unqualified record types retain aggregate behavior. Ownership is separate.
+
+## ADR-0115: Carry selection and field labels alongside direct records
+
+Use immutable metadata in both evaluators, separate from the raw values passed
+to Python. Join matching fields at control-flow merges. Carry argument labels,
+the selecting control flow and scripted-answer dependencies. Track direct writes
+and skipped writes, including loop back edges. Preserve the record's choice
+level on projection to keep S016. A whole record covers all fields and retains
+mutation history at the boundary. When a container, nested mutation, incompatible
+join or operation loses precision, use the whole label and never reconstruct
+trust from a type. This bounds metadata even on large lists.
+
+## ADR-0116: Reject model schemas that claim field authority
+
+Reject extraction into a type containing a trusted field at any depth (E226),
+before asking the provider. A model cannot attest to a server field. Check
+again in the interpreter (R325). Ordinary model calls retain I4. A trusted
+field supplies no evidence that a person named a plan argument (rule 5).
+
+## ADR-0117: Approve a record without releasing its private fields
+
+A person's approval endorses the selected value including every field and
+clears choice influence. Preserve confidentiality separately for each field.
+Only explicit approved publication clears all privacy labels. A subsequent
+write to a declared private field protects the new content again. Keep the
+existing whole-value consent and audit protocol.

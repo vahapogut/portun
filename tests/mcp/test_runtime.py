@@ -281,3 +281,12 @@ def test_operator_policy_and_budget_on_stdio(shop, tmp_path):
     assert codes(result) == ["R324"]
     assert [call["name"] for call in server.calls()] == ["get_order", "send_email"]
     assert server.audit.entries[-1]["counters"]["tools"]["send_email"]["calls"] == 1
+
+
+def test_only_reviewed_mcp_field_can_be_a_destination(shop):
+    body = 'order = get_order("A-17")\nsend_email(order.email, "receipt")\n'
+    server = shop()
+    assert codes(server.run(HEADER + body)[0]) == ["S001"]
+    reviewed = HEADER.replace("email: str", "email: trusted[str]")
+    assert not codes(server.run(reviewed + body)[0])
+    assert server.calls()[-1]["name"] == "send_email"

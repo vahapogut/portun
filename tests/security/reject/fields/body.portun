@@ -1,0 +1,23 @@
+record Ticket:
+    order_id: trusted[str]
+    body: str
+    secret: private[str]
+
+extern python "shop":
+    @source(untrusted, public)
+    def ticket(key: str = "current") -> Ticket
+
+    @source(untrusted, public)
+    def index() -> int
+
+    @sink(external)
+    def send(to: dest[str]) -> None
+
+    @sink(local)
+    def refund(order: trusted[str]) -> None
+
+    @sink(public)
+    def publish(text: str) -> None
+
+t = ticket()
+send(t.body)

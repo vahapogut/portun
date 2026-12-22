@@ -91,16 +91,9 @@ CASES = [
     # E206: types
     ("record A:\n    x: strr\n", "E206", "unknown type 'strr'", 2, 8),
     (
-        "record A:\n    x: trusted[str]\n",
-        "E206",
-        "`trusted[...]` is only allowed on function parameters",
-        2,
-        8,
-    ),
-    (
         "def f() -> trusted[str]:\n    pass\n",
         "E206",
-        "`trusted[...]` is only allowed on function parameters",
+        "`trusted[...]` is only allowed on function parameters and record fields",
         1,
         12,
     ),
