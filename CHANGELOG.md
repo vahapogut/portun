@@ -6,6 +6,26 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- [Field labels](docs/spec.md#field-labels) on direct records. A reviewed `trusted[T]`
+  field can identify a server-supplied value in a mixed Python or MCP result.
+  The field still carries selection and argument labels. Incorrect declarations
+  can break protection. A trusted ID alone gives no permission to access an order.
+- Field writes, copies, branch and loop joins, and approval preserve field information.
+  A private source protects all fields. Whole-record operations and collection
+  elements retain the aggregate. See the [local example](examples/field_labels/main.portun).
+- `llm.extract` rejects schemas containing trusted fields at any depth (`E226`,
+  runtime guard `R325`).
+
+### Changed
+
+- Direct records can mark individual fields `private[T]` under a public source.
+  Reading a public sibling can now pass a public sink. Use a private source when
+  every field must stay private.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added
@@ -900,7 +920,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/vahapogut/portun/releases/tag/v0.11.0
 [0.10.0]: https://github.com/vahapogut/portun/releases/tag/v0.10.0
 [0.9.0]: https://github.com/vahapogut/portun/releases/tag/v0.9.0
 [0.8.0]: https://github.com/vahapogut/portun/releases/tag/v0.8.0

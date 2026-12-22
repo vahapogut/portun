@@ -47,10 +47,10 @@ Then break it: in `main.portun`, change `send_email(to, ` to `send_email(email.s
 run `portun check` again. You get the error above for your own program, and `portun run`
 refuses to start it.
 
-> **Status: alpha, v0.10.0.** A static checker, a runtime that enforces the same rules again,
+> **Status: alpha, v0.11.0.** A static checker, a runtime that enforces the same rules again,
 > an audit log, a Python bridge, MCP tools (stdio and Streamable HTTP), LLM calls (Anthropic,
 > OpenAI, or a fake provider for tests), command approvals, named lists, `portun test`, a language
-> server and a VS Code extension. 0.10.0 adds [operator policies and budgets](docs/operators.md).
+> server and a VS Code extension. 0.11.0 adds [field labels](docs/spec.md#field-labels).
 > `portun plan`, which has a model write the program, is experimental. A review found serious problems within a day of the first
 > release, and a later trial found one more;
 > 0.2.0 fixes them ([Security](#security)). The plan of an agent is code written ahead of time, and there is
@@ -373,12 +373,12 @@ relates to them and why it is a language rather than a library.
 
 ## Roadmap
 
-- **Now** 0.10.0 lets operators restrict tools and cap calls, amounts and repeated failures.
+- **Now** 0.11.0 tracks a [shop order ID](examples/field_labels/main.portun) separately from customer text.
   See the [changelog](CHANGELOG.md) for earlier releases.
 - **Next** Evaluate the current [experimental planner](docs/plans.md) with its two
   attempts, plan checks and human approval. Record task completion, wrong recipients,
   approval burden and cost separately. Keep the original AgentDojo runs frozen.
-- **Research** Assess field-level labels on mixed-trust records. The planner stays
+- **Research** Assess ownership checks for customer data. The planner stays
   experimental pending independent review.
 
 ## Development

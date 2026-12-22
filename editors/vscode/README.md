@@ -51,6 +51,11 @@ npx @vscode/vsce package
 code --install-extension portun-*.vsix
 ```
 
+### Diagnostics in 0.11.0
+
+The 0.11.0 language server tracks record fields and reports `E226` for model
+extraction into records that contain trusted fields.
+
 ### Diagnostics in 0.10.0
 
 Use the 0.10.0 language server to see invalid tool budgets (`E225`) and
