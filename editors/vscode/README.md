@@ -51,6 +51,11 @@ npx @vscode/vsce package
 code --install-extension portun-*.vsix
 ```
 
+### Diagnostics in 0.10.0
+
+Use the 0.10.0 language server to see invalid tool budgets (`E225`) and
+declarations outside operator policy (`S026`) before running a program.
+
 ### Diagnostics in 0.9.0
 
 Use the 0.9.0 language server to check private approvals and explicit publication

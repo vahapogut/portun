@@ -6,6 +6,21 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
+### Added
+
+- [Operator policy and budgets](docs/operators.md) for programs and generated plans.
+  `[policy]` restricts sink kinds and tools, including Python and MCP declarations
+  (`S026`). `allowed_sinks = []` forbids all declared sinks.
+- `[limits]` caps sink calls, model attempts and execution steps. `[budgets.<tool>]`
+  caps calls and trusted numeric totals and can stop consecutive failures.
+  Invalid bindings fail the check (`E225`). A blocked operation records its reason
+  and counters (`R324`) before dispatch or sink approval. Existing plan limits
+  continue to apply. Projects without the new settings retain their behavior.
+- Text output from `portun check` shows active constraints. The VS Code language
+  server reports policy and budget declaration errors.
+
 ## [0.9.0] - 2026-12-21
 
 ### Changed (breaking)
@@ -885,7 +900,9 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/vahapogut/portun/releases/tag/v0.10.0
+[0.9.0]: https://github.com/vahapogut/portun/releases/tag/v0.9.0
 [0.8.0]: https://github.com/vahapogut/portun/releases/tag/v0.8.0
 [0.7.1]: https://github.com/vahapogut/portun/releases/tag/v0.7.1
 [0.7.0]: https://github.com/vahapogut/portun/releases/tag/v0.7.0
