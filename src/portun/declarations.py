@@ -104,6 +104,9 @@ class RecordInfo:
     name: str
     node: A.RecordDef
     fields: dict[str, FieldInfo] = field(default_factory=dict)
+    # Computed once after all record names are known, including forward references.
+    private_fields: frozenset[str] = frozenset()
+    split_integrity: bool = False
 
     @property
     def has_private_field(self) -> bool:
@@ -313,6 +316,12 @@ class _DeclarationChecker:
                 for fn in stmt.functions:
                     self._collect_extern(stmt, fn)
         for record in self.decls.records.values():
+            record.private_fields = frozenset(
+                f.name
+                for f in record.fields.values()
+                if f.private or self.decls.type_is_private(f.annotation)
+            )
+            record.split_integrity = any(f.trusted for f in record.fields.values())
             for info in record.fields.values():
                 self._check_type(
                     info.annotation, "field", outermost=not (info.private or info.trusted)

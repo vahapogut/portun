@@ -1229,9 +1229,7 @@ class Checker:
         value = combined([*positional, *keywords.values()])
         line = call.span.line
         private = next((f for f in record.fields.values() if f.private), None)
-        if private is not None or self.decls.type_is_private(
-            A.TypeExpr(span=call.span, name=record.name, args=[])
-        ):
+        if record.private_fields:
             name = f"{record.name}.{private.name}" if private is not None else f"{record.name}(...)"
             label = Label(
                 confidentiality=Confidentiality.PRIVATE,
@@ -1242,9 +1240,7 @@ class Checker:
         shape = Shape(records=frozenset({record.name}), kinds=frozenset({"record"}), items=items)
         result = value.with_shape(shape)
         if not positional and record.fields.keys() == keywords.keys():
-            fields = labels_for(
-                self.decls, record, values={k: v.label for k, v in keywords.items()}
-            )
+            fields = labels_for(record, values={k: v.label for k, v in keywords.items()})
             if fields:
                 result = result.with_fields(fields)
         return result
@@ -1468,7 +1464,7 @@ class Checker:
             result = combined(inputs).stored(state.data_pc).taint(floor)
             record = A.TypeExpr(span=call.span, name=record_name, args=[])
             fields = (
-                labels_for(self.decls, self.decls.records[record_name], selector=result.label)
+                labels_for(self.decls.records[record_name], selector=result.label)
                 if record_name in self.decls.records
                 else None
             )

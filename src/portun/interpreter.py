@@ -875,16 +875,14 @@ class Interpreter:
         reject_handles((v.value for v in kwargs.values()), "a record")
         label = _combined(kwargs.values())
         info = self.decls.records.get(record.name)
-        if info is not None:
+        if info and info.private_fields:
             private = next((f for f in info.fields.values() if f.private), None)
-            annotation = A.TypeExpr(span=info.node.span, name=record.name, args=[])
-            if private is not None or self.decls.type_is_private(annotation):
-                ref = f"{record.name}.{private.name}" if private else f"{record.name}(...)"
-                label = label | self._private(ref, call.span.line if call else info.node.span.line)
+            ref = f"{record.name}.{private.name}" if private else f"{record.name}(...)"
+            label = label | self._private(ref, call.span.line if call else info.node.span.line)
         fields = {key: copy_value(kwargs[key].value) for key in record.field_names}
         details = (
-            labels_for(self.decls, info, values={k: v.label for k, v in kwargs.items()})
-            if info
+            labels_for(info, values={k: v.label for k, v in kwargs.items()})
+            if info and (info.split_integrity or info.private_fields)
             else None
         )
         return Labeled(Record(record.name, fields), label, details)
@@ -1769,8 +1767,8 @@ class Interpreter:
         return Labeled(value, _combined(inputs) | extra)
 
     def _field(self, obj: Labeled, expr: A.Attribute, control_pc: Label = BOTTOM) -> Labeled:
-        """``obj.field``: the label of ``obj``, plus ``private`` for a ``private[...]`` field
-        (§6.1). On a Python object it is a handle operation under ``control_pc``."""
+        """Project a direct field with its selector, or use the aggregate when
+        precision was lost. Python handles still use the control label."""
         value = obj.value
         if type(value) is Handle:
             _python_attribute_name(expr.attr)
@@ -2680,7 +2678,7 @@ class Interpreter:
                 if self.decls.has_authority(record_type.name):
                     raise Fault("R325", ERROR_CODES["R325"])
                 info = self.decls.records[record_type.name]
-                fields = labels_for(self.decls, info, selector=label)
+                fields = labels_for(info, selector=label)
                 annotation = A.TypeExpr(span=call.span, name=record_type.name, args=[])
                 if self.decls.type_is_private(annotation):
                     label = label | self._private(f"{record_type.name}(...)", call.span.line)

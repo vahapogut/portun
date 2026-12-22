@@ -25,7 +25,6 @@ def direct_record(decls: Declarations, info: ExternInfo) -> RecordInfo | None:
 
 
 def labels_for(
-    decls: Declarations,
     record: RecordInfo,
     *,
     source: Label | None = None,
@@ -33,11 +32,9 @@ def labels_for(
     values: Mapping[str, Label] | None = None,
 ) -> FieldLabels | None:
     """Source authority applies only here, never on access, assignment or construction."""
-    if not any(f.trusted or f.private for f in record.fields.values()):
+    if not record.split_integrity and not record.private_fields:
         return None
-    private = frozenset(
-        f.name for f in record.fields.values() if f.private or decls.type_is_private(f.annotation)
-    )
+    private = record.private_fields
     entries = []
     for f in record.fields.values():
         if source is not None:
@@ -61,7 +58,7 @@ def labels_for(
         tuple(entries),
         private,
         selector,
-        any(f.trusted for f in record.fields.values()),
+        record.split_integrity,
     )
 
 
@@ -79,7 +76,7 @@ def source_fields(
     )
     record = direct_record(decls, info)
     if record:
-        fields = labels_for(decls, record, source=source)
+        fields = labels_for(record, source=source)
         if fields:
             return join_all(v for _, v in fields.entries), fields
     if private:
@@ -96,8 +93,7 @@ def private_write(decls: Declarations, place: A.Expr) -> bool:
     while isinstance(place, A.Attribute | A.Subscript):
         if isinstance(place, A.Attribute):
             for record in decls.records.values():
-                field = record.fields.get(place.attr)
-                if field and (field.private or decls.type_is_private(field.annotation)):
+                if place.attr in record.private_fields:
                     return True
         place = place.value
     return False
