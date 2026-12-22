@@ -286,3 +286,9 @@ def test_limit_audit_failure(tmp_path):
     s.audit.write = fail
     result = run_source(Source("pass"), services=s)
     assert result.diagnostics[-1].code == "R315"
+
+
+def test_budget_requires_calls(tmp_path):
+    with pytest.raises(ConfigError) as exc:
+        setup(tmp_path, '[budgets.pay]\nsum = "amount"\nmax = 100')
+    assert str(exc.value) == f"{tmp_path.as_posix()}/portun.toml: budgets.pay requires calls"

@@ -1198,9 +1198,11 @@ tests are skipped (use `portun check` for them).
 ## 11. Configuration
 
 `portun check`, `portun run` and `portun test` read the nearest `portun.toml` in the program's
-directory or one of its parents. Every key is optional. An unknown section or key, a value of
-the wrong type or an invalid value is a usage error (exit code 2), so a typo never changes
-behaviour silently. A budget table requires `calls`. See the operator tables below for additional settings. An example:
+directory or one of its parents. Each section is optional. Every `[budgets.<tool>]`
+table requires `calls`, even when it sets a total or failure threshold. An unknown
+section or key, a missing required key or an invalid value is a usage error (exit
+code 2), so a typo never changes behaviour silently. The example below shows a
+project configuration. The operator tables follow it.
 
 ```toml
 [project]

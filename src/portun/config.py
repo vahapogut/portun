@@ -313,7 +313,9 @@ class _Reader:
             for key in table:
                 if key not in ("calls", "sum", "max", "failures"):
                     raise self.error(f"unknown key '{key}' in [{path}]")
-            calls = table.get("calls")
+            if "calls" not in table:
+                raise self.error(f"{path} requires calls")
+            calls = table["calls"]
             if type(calls) is not int or calls < 0:
                 raise self.error(f"{path}.calls must be a nonnegative integer")
             failures = table.get("failures")
