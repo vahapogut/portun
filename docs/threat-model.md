@@ -514,3 +514,16 @@ Even inside the model, some things stay the developer's responsibility:
 
 See [SECURITY.md](../SECURITY.md). A program that `portun check` accepts but that breaks an
 invariant at run time, or reaches an attacker's goal in the attack suite, is a vulnerability.
+
+## Operator controls
+
+An operator can restrict declared tools and sink kinds, cap steps and model
+attempts, and bound repeated actions, amounts and consecutive failures within
+one execution. A permitted call can still harm the wrong customer. One tool
+may perform multiple actions internally. A restart resets all counters.
+The controls depend on operator-owned configuration, correct declarations
+and reviewed implementations. Pin the deployment and prevent configuration
+shadowing. Read-only mode forbids declared sinks. It still allows permitted
+reads, stdout, audit writes and configured model traffic. Operators own network
+segmentation, MFA, backups, recovery and service-side quotas across runs.
+See [deployment examples](operators.md).

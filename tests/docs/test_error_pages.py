@@ -73,3 +73,23 @@ def test_error_page_structure(code: str):
         )
     elif code not in NOT_RUNNABLE:
         assert fix[:2] in (["portun", "output"], ["portun", "text"]), "show a fixed program"
+
+
+@pytest.mark.parametrize("code", ["E225", "S026", "R324"])
+def test_operator_diagnostic_with_its_configuration(code, tmp_path):
+    from portun.config import load_config
+    from portun.diagnostics import render_all
+    from portun.driver import check_source, run_source
+    from portun.runtime.context import Services
+    from portun.source import Source
+
+    _, config = FENCE.findall(page(code))[0]
+    path = tmp_path / "portun.toml"
+    path.write_text(config, encoding="utf-8")
+    operator = load_config(path).operator
+    (_, program), (_, diagnostic) = FENCE.findall(section(page(code), "Example"))
+    source = Source(program, "example.portun")
+    result = run_source(source, services=Services(operator=operator))
+    assert render_all(result.diagnostics, source) == diagnostic
+    _, fixed = FENCE.findall(section(page(code), "Fix"))[0]
+    assert not check_source(Source(fixed), operator=operator).errors

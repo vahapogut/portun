@@ -114,6 +114,7 @@ include = [
   "/docs/llm-guide.md",
   "/docs/llm.md",
   "/docs/mcp.md",
+  "/docs/operators.md",
   "/docs/plans.md",
   "/docs/python-bridge.md",
   "/docs/real-trial.md",

@@ -434,6 +434,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
 | `S020` / `S021` | an `extern mcp` tool must match what its server lists: start from `portun mcp inspect <server>`. A `@read_only` tool takes private data only in a `private[T]` parameter; a tool that sends its arguments on (search, web request) is `@sink(external)` |
+| `S026` / `E225` / `R324` | Remove unavailable tool declarations. Respect operator allowlists, step and model limits, per-tool calls, trusted numeric sums and failure thresholds. Never retry a blocked run automatically. |
 | `S022` / `S023` / `E222` / `R321` | in a plan of `portun plan`: write a destination, path, command or amount exactly as the request writes it, read it with `vars.get`, choose it with `allowlist.match` on `allowlist.named`, or ask `human.approve` or `human.choose`; never build it with `+` or an f-string; leave out `model=`; write no `use`, `extern`, `import` or `test`; keep loops within the limits |
 | `E113` | rewrite the unsupported Python feature (see section 3) |
 | `E201` / `E211` | an undefined name or undeclared function: fix the typo or declare it |

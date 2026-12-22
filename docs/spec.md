@@ -1200,7 +1200,7 @@ tests are skipped (use `portun check` for them).
 `portun check`, `portun run` and `portun test` read the nearest `portun.toml` in the program's
 directory or one of its parents. Every key is optional. An unknown section or key, a value of
 the wrong type or an invalid value is a usage error (exit code 2), so a typo never changes
-behaviour silently. A file with every key:
+behaviour silently. A budget table requires `calls`. See the operator tables below for additional settings. An example:
 
 ```toml
 [project]
@@ -1278,6 +1278,42 @@ max_steps = 10000
 
 Portun never reads an API key: the provider's SDK finds its own credentials. See
 [`llm.md`](llm.md) for providers and fixtures.
+
+### Operator constraints
+
+These sections are optional. Omission leaves the corresponding resource unrestricted
+by the operator. Generated plans must also obey `[plan]`. Text-mode `portun check`
+prints active constraints before diagnostics. JSON output retains its existing schema.
+
+| `[limits]` | Nonnegative integer maximum per execution |
+|---|---|
+| `max_sink_calls` | All declared sink calls, including MCP |
+| `max_llm_calls` | Provider attempts, including planning and extraction retries |
+| `max_steps` | Executed statements except record and extern declarations, plus comprehension iterations |
+
+| `[budgets.<tool>]` | Meaning |
+|---|---|
+| `calls` | Required nonnegative integer call cap, including reads |
+| `sum` | Optional name of a parameter requiring trusted input of type `int` or `float` |
+| `max` | Finite nonnegative total, required exactly when `sum` is present |
+| `failures` | Optional positive integer threshold for consecutive failures of this tool |
+
+Use the Python function name or the remote MCP name (quote names containing dots).
+Every budget must resolve to a declaration. Missing tools or unsuitable parameters
+give `E225`. Runtime sums include defaults. Negative values, booleans and nonfinite
+amounts stop the run. Amounts are added as exact fractions of their decimal spelling.
+Each tool reserves its allowance before sink approval. `R324` logs the reason and
+counters and stops the run. The failure threshold trips immediately after the last
+failed call. See [failure responses](operators.md#failure-responses).
+
+| `[policy]` | Allowed values |
+|---|---|
+| `allowed_sinks` | List of `local`, `external`, `public`, `dangerous`. An empty list forbids all sinks. |
+| `allowed_tools` | List of tool names, including read-only externs. An empty list forbids all externs. |
+
+Both lists apply when present. Forbidden declarations, even unused ones in a tools
+file, fail the check with `S026` before execution or planning. Dispatch repeats the
+policy check. The planner receives the active constraints. No flag disables them.
 
 ## 12. Command line
 
@@ -1431,7 +1467,7 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`E218`](errors/E218.md) | MCP tool without a declared effect | [`E219`](errors/E219.md) | unknown MCP server |
 | [`E220`](errors/E220.md) | unknown allowlist | [`E221`](errors/E221.md) | invalid allowlist |
 | [`E222`](errors/E222.md) | declaration in a generated plan | [`E223`](errors/E223.md) | human.choose() needs a list of strings, a string reason and a boolean other |
-| [`E224`](errors/E224.md) | human.approve() needs a boolean publish flag | | |
+| [`E224`](errors/E224.md) | human.approve() needs a boolean publish flag | [`E225`](errors/E225.md) | invalid tool budget |
 | [`S001`](errors/S001.md) | untrusted value reaches a trusted parameter | [`S002`](errors/S002.md) | private value reaches a public sink |
 | [`S003`](errors/S003.md) | sink called under untrusted control flow | [`S010`](errors/S010.md) | undeclared Python module |
 | [`S011`](errors/S011.md) | blocked operation in a pure Python module | [`S012`](errors/S012.md) | allowlist options are not trusted |
@@ -1441,7 +1477,7 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S019`](errors/S019.md) | declaration says less than the standard library function does | [`S020`](errors/S020.md) | MCP tool does not match its declaration |
 | [`S021`](errors/S021.md) | private value reaches an MCP tool | [`S022`](errors/S022.md) | value of a plan not named by the person |
 | [`S023`](errors/S023.md) | model of a plan is not the configured one | [`S024`](errors/S024.md) | the other flag of human.choose() is not trusted |
-| [`S025`](errors/S025.md) | publication requires a trusted flag and trusted control | | |
+| [`S025`](errors/S025.md) | publication requires a trusted flag and trusted control | [`S026`](errors/S026.md) | operator policy forbids this tool |
 | [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
 | [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
 | [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |
@@ -1453,4 +1489,4 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`R317`](errors/R317.md) | error in Python code | [`R318`](errors/R318.md) | invalid answer from the model |
 | [`R319`](errors/R319.md) | LLM call failed | [`R320`](errors/R320.md) | MCP server failed |
 | [`R321`](errors/R321.md) | limit of a plan reached | [`R322`](errors/R322.md) | invalid arguments to human.choose() at run time |
-| [`R323`](errors/R323.md) | invalid publish flag for human.approve() at run time | | |
+| [`R323`](errors/R323.md) | invalid publish flag for human.approve() at run time | [`R324`](errors/R324.md) | operator limit reached |
