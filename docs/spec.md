@@ -710,6 +710,11 @@ The [runnable example](../examples/field_labels/main.portun) uses a local previe
 The order ID is trusted and private. The body and the whole ticket are untrusted
 and private. Passing `ticket.body` to `preview_refund` gives `S001`.
 
+- An extern preserves field labels only when it returns a single record directly.
+  For a `list[Record]` result, each element carries the list's aggregate label,
+  whether accessed by index or in a `for` loop. For example, if `tickets` is an
+  untrusted `list[Ticket]`, both `tickets[0].order_id` and `t.order_id` inside
+  `for t in tickets:` are untrusted even though `order_id` is declared `trusted[str]`.
 - At a direct Python or MCP extern result, `trusted[T]` replaces only the source's
   integrity for that field. This is the developer's claim. All arguments still
   contribute to every field. The source's `private` flag or a private return type

@@ -15,8 +15,11 @@ All notable changes to Portun are listed here. The format follows
   The field still carries selection and argument labels. Incorrect declarations
   can break protection. A trusted ID alone gives no permission to access an order.
 - Field writes, copies, branch and loop joins, and approval preserve field information.
-  A private source protects all fields. Whole-record operations and collection
-  elements retain the aggregate. See the [local example](examples/field_labels/main.portun).
+  A private source protects all fields. Whole-record operations use the aggregate.
+  See the [local example](examples/field_labels/main.portun).
+- In 0.11.0, extern results preserve field labels only for a single record returned
+  directly. When an extern returns `list[Record]`, each element carries the list's
+  aggregate label, including when read in a `for` loop.
 - `llm.extract` rejects schemas containing trusted fields at any depth (`E226`,
   runtime guard `R325`).
 
