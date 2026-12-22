@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from portun.allowlists import NamedList
+from portun.config import Operator
 from portun.declarations import Declarations, SinkKind
 from portun.diagnostics import Diagnostic
 from portun.driver import STOPPING_ERRORS, CheckResult, TestCase, check_source
@@ -158,12 +159,14 @@ def services_for_tests(
     mcp_servers: Collection[str] | None = None,
     allowlists: Mapping[str, NamedList] | None = None,
     no_real_effects: bool = False,
+    operator: Operator | None = None,
 ) -> Services:
     """Fresh services for one test: the fake model and person, and an in-memory audit log.
 
     ``mcp_servers`` are the servers of ``[mcp]``: the checker knows them, and none is ever
     started, so an MCP tool answers only what ``extern.script`` gave it (ADR-0085)."""
     return Services(
+        operator=operator or Operator(),
         project=project if project is not None else ProjectValues(),
         externs=TestExterns(
             externs if externs is not None else NoExterns(), no_real_effects=no_real_effects
@@ -213,6 +216,7 @@ def run_tests(source: Source, *, make_services: Callable[[], Services]) -> TestR
         variables=services.project.values,
         mcp_servers=services.mcp.servers,
         allowlists=services.allowlists,
+        operator=services.operator,
     )
     if check.errors or check.module is None:
         close_services(services)

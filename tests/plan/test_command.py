@@ -463,3 +463,36 @@ def test_approved_plan_still_needs_a_choice_and_marks_external_output(
     assert log.getvalue().startswith("│ [from read_inbox()] ")
     assert [item["to"] for item in mailbox.outbox] == ["new@example.org"]
     assert steps(tmp_path) == ["request", "attempt", "approval", "declassify", "sink", "result"]
+
+
+def test_operator_counts_planning_retries(tmp_path, capsys):
+    tools, fixture = project(tmp_path, ["invalid", block(GOOD)], toml="[limits]\nmax_llm_calls=1")
+    assert plan(tools, fixture, "--print-only") == EXIT_FAILURE
+    assert capsys.readouterr().err.endswith(
+        "error: R324: operator limit reached: limits.max_llm_calls would exceed 1\n"
+    )
+    assert steps(tmp_path) == ["request", "attempt", "operator"]
+    assert audit(tmp_path)[-1]["counters"]["llm_calls"] == 1
+
+
+def test_operator_planner_prompt_and_dispatch(tmp_path, monkeypatch, mailbox):
+    from portun.runtime.llm import ScriptedLLM
+
+    fake = ScriptedLLM([block(GOOD)])
+    monkeypatch.setattr("portun.cli._llm", lambda *args, **kwargs: fake)
+    monkeypatch.setattr("sys.stdin", Terminal("y\n"))
+    tools, fixture = project(
+        tmp_path, [], toml='[policy]\nallowed_sinks=["external"]\n[limits]\nmax_sink_calls=0'
+    )
+    assert plan(tools, fixture, "--approvals", "interactive") == EXIT_FAILURE
+    assert "allowed_sinks=[external]" in fake.prompts[0]
+    assert "unavailable" in fake.prompts[0]
+    assert audit(tmp_path)[-1]["counters"]["llm_calls"] == 1
+    assert mailbox.outbox == []
+
+
+def test_policy_preflight_precedes_planning(tmp_path, capsys):
+    tools, fixture = project(tmp_path, [block(GOOD)], toml="[policy]\nallowed_sinks=[]")
+    assert plan(tools, fixture, "--print-only") == EXIT_USAGE
+    assert "S026" in capsys.readouterr().err
+    assert not audit(tmp_path)

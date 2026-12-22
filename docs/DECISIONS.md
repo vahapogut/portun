@@ -3029,3 +3029,41 @@ warn immediately before consent, reject unsupported versions and distinguish
 a normal yes from permission to publish. Record made_public on successful
 publication only. A version bump tells custom reviewers to upgrade because
 a silent change could turn an ordinary approval into a disclosure.
+
+## ADR-0110: Check operator policy at declaration and dispatch
+
+Intersect the two optional allowlists. An empty list grants nothing in that
+dimension. Check every loaded extern, including unused declarations, so a
+later branch cannot activate a forbidden capability. Repeat the check at
+dispatch. A plan's tools file must pass before generation. Give the model the
+active constraints and mark everything outside the lists unavailable. This
+avoids silently editing the tools file that the user reviewed and hashed.
+
+Use the Python function name or the remote MCP tool name. Aliases and servers
+sharing a name share a budget. Operators must pin modules and servers separately.
+Leave JSON diagnostics unchanged and show active settings in text checks.
+
+## ADR-0111: Reserve a run's resources before asking for sink approval
+
+Use fresh counters for each execution, independent of the existing plan guard.
+Count statements and comprehension iterations like plans. Charge each model
+attempt including planning and extraction retries, since each may cost money.
+A refusal stops the run with a snapshot of prior usage. Zero disables the
+operation. A failed dispatch consumes its reservation because a remote effect
+may already have happened.
+
+## ADR-0112: Sum trusted, nonnegative amounts without rounding the running total
+
+Require a declared, trust-enforced numeric parameter. Check actual values too,
+including defaults. Reject booleans, negative credits and nonfinite numbers.
+Add integers and the shortest round-trip decimal representations of floats
+as rational numbers so repeated small payments cannot disappear into a large
+balance. Prefer integer minor units for money.
+
+## ADR-0113: Stop on consecutive explicit failures
+
+Exceptions already stop Portun. Never retry or mask them to reach a threshold.
+For tools that return normal failure responses, count False, a false ok or
+success field, or a truthy error field. Reset only on success of the same tool.
+Trip immediately after the Kth failure. A transport success in the audit log
+can therefore precede a circuit break on an application-level refusal.

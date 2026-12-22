@@ -1,0 +1,5 @@
+extern python "device":
+    @sink(local)
+    def write(data: str) -> None
+
+write("on")

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from portun.allowlists import NamedList
+from portun.config import Operator
 from portun.runtime.approval import ApprovalHandler, DenyAll
 from portun.runtime.audit import AuditSink, MemoryAudit
 from portun.runtime.externs import ExternResolver, NoExterns
@@ -61,6 +62,8 @@ class Services:
     """``[allowlists]``, read once when the run starts (ADR-0090)."""
     mark_untrusted: bool | None = None
     """Mark outside text on stdout. None follows the stream's terminal status (ADR-0106)."""
+    operator: Operator = field(default_factory=Operator)
+    planning_calls: int = 0
     plan: PlanGuard | None = None
     """The rules and limits of a generated plan (ADR-0084), for a run of one; ``None`` for
     any other program."""

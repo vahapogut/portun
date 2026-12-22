@@ -45,6 +45,40 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class Budget:
+    calls: int
+    parameter: str | None
+    maximum: int | float | None
+    failures: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class Operator:
+    limits: dict[str, int] = field(default_factory=dict)
+    budgets: dict[str, Budget] = field(default_factory=dict)
+    allowed_sinks: tuple[str, ...] | None = None
+    allowed_tools: tuple[str, ...] | None = None
+
+    def summary(self) -> str:
+        parts = []
+        for key, names in (
+            ("allowed_sinks", self.allowed_sinks),
+            ("allowed_tools", self.allowed_tools),
+        ):
+            if names is not None:
+                parts.append(f"{key}=[{','.join(names)}]")
+        parts.extend(f"{key}={value}" for key, value in self.limits.items())
+        for name, b in self.budgets.items():
+            item = f"{name}(calls={b.calls}"
+            if b.parameter:
+                item += f",sum({b.parameter})<={b.maximum}"
+            if b.failures:
+                item += f",failures={b.failures}"
+            parts.append(item + ")")
+        return " ".join(parts)
+
+
+@dataclass(frozen=True, slots=True)
 class PlanLimits:
     """``[plan]`` (ADR-0095): how much a generated plan may do before it is stopped (rule 9
     of ADR-0084). The call that would go past a limit is not made, and the run stops."""
@@ -212,6 +246,7 @@ class Config:
     allowlists: dict[str, str] = field(default_factory=dict)
     """``[allowlists]``: the files ``allowlist.named("name")`` reads, each a path relative to
     ``portun.toml`` with ``/`` (ADR-0090)."""
+    operator: Operator = field(default_factory=Operator)
     plan: PlanLimits = field(default_factory=PlanLimits)
     """``[plan]``: the limits of a plan that ``portun plan`` generated (ADR-0095)."""
     warnings: tuple[str, ...] = ()
@@ -229,8 +264,14 @@ _KEYS: dict[str, tuple[str, ...]] = {
     "llm": ("provider", "model", "max_retries"),
     "audit": ("log",),
     "approvals": ("command", "args", "env", "timeout"),
+    "limits": ("max_sink_calls", "max_llm_calls", "max_steps"),
+    "policy": ("allowed_sinks", "allowed_tools"),
     "plan": tuple(PLAN_LIMIT_RANGES),
 }
+
+
+def _tool_name(name: object) -> bool:
+    return isinstance(name, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", name))
 
 
 class _Reader:
@@ -244,6 +285,60 @@ class _Reader:
     def warn(self, message: str) -> None:
         self.warnings.append(f"{display_path(self.path)}: {message}")
 
+    def operator(self, data: dict[str, Any]) -> Operator:
+        limits = data.get("limits", {})
+        for key, count in limits.items():
+            if type(count) is not int or count < 0:
+                raise self.error(f"limits.{key} must be a nonnegative integer")
+        policy = data.get("policy", {})
+        sinks = policy.get("allowed_sinks")
+        tools = policy.get("allowed_tools")
+        if sinks is not None and (
+            not isinstance(sinks, list)
+            or any(k not in ("local", "external", "public", "dangerous") for k in sinks)
+        ):
+            raise self.error("policy.allowed_sinks must be a list of sink kinds")
+        if tools is not None and (
+            not isinstance(tools, list) or not all(_tool_name(t) for t in tools)
+        ):
+            raise self.error("policy.allowed_tools must be a list of tool names")
+        budgets = {}
+        raw = data.get("budgets", {})
+        if not isinstance(raw, dict):
+            raise self.error("[budgets] must be a table")
+        for name, table in raw.items():
+            if not _tool_name(name) or not isinstance(table, dict):
+                raise self.error("each budget must be a table with a tool name")
+            path = f"budgets.{name}"
+            for key in table:
+                if key not in ("calls", "sum", "max", "failures"):
+                    raise self.error(f"unknown key '{key}' in [{path}]")
+            calls = table.get("calls")
+            if type(calls) is not int or calls < 0:
+                raise self.error(f"{path}.calls must be a nonnegative integer")
+            failures = table.get("failures")
+            if failures is not None and (type(failures) is not int or failures < 1):
+                raise self.error(f"{path}.failures must be a positive integer")
+            parameter, maximum = table.get("sum"), table.get("max")
+            if (parameter is None) != (maximum is None):
+                raise self.error(f"{path} requires sum and max together")
+            if parameter is not None:
+                if not isinstance(parameter, str) or not _VALUE_NAME.fullmatch(parameter):
+                    raise self.error(f"{path}.sum must be a parameter name")
+                if (
+                    type(maximum) not in (int, float)
+                    or maximum < 0
+                    or (type(maximum) is float and not math.isfinite(maximum))
+                ):
+                    raise self.error(f"{path}.max must be a finite nonnegative number")
+            budgets[name] = Budget(calls, parameter, maximum, failures)
+        return Operator(
+            limits,
+            budgets,
+            None if sinks is None else tuple(sinks),
+            None if tools is None else tuple(tools),
+        )
+
     def read(self) -> Config:
         try:
             data = tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
@@ -252,7 +347,7 @@ class _Reader:
         except (OSError, UnicodeDecodeError) as exc:
             raise self.error(f"cannot read the file: {exc}") from None
         for key, value in data.items():
-            if key in ("vars", "mcp", "allowlists"):
+            if key in ("vars", "mcp", "allowlists", "budgets"):
                 continue  # their keys are names the developer chose: `values`, `servers`, ...
             if key not in _KEYS:
                 if not isinstance(value, dict):
@@ -272,6 +367,7 @@ class _Reader:
         audit = data.get("audit", {})
         return Config(
             path=self.path,
+            operator=self.operator(data),
             project=ProjectConfig(
                 name=self.string(project, "project", "name", ""),
                 entry=self.string(project, "project", "entry", "main.portun"),

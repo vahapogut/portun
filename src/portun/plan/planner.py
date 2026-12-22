@@ -31,10 +31,11 @@ from pathlib import Path
 from typing import Any, Final
 
 from portun import loading
-from portun.config import PlanLimits
+from portun.config import Operator, PlanLimits
 from portun.diagnostics import Diagnostic, render_all, render_text
 from portun.driver import CheckResult
 from portun.errors import PortunSyntaxError
+from portun.operator import Meter
 from portun.parser import parse
 from portun.plan.request import Request
 from portun.plan.rules import LoadedFile, PlanRules, ToolsFile, compose
@@ -224,6 +225,7 @@ def write(
     check: Checker,
     audit: AuditSink,
     limits: PlanLimits,
+    operator: Operator | None = None,
     lists: Iterable[str] = (),
 ) -> Planned:
     """Ask the planner for the plan of ``rules.request``, at most :data:`MAX_ATTEMPTS` times.
@@ -251,8 +253,28 @@ def write(
     prompt = build_prompt(
         rules.request, tools, variables, ((f.shown, f.text) for f in tools.loaded), names
     )
+    meter = Meter(operator or Operator())
+    if meter.settings.summary():
+        prompt += (
+            "\nOperator constraints: "
+            + meter.settings.summary()
+            + ". Tools and sink kinds outside an allowed list are unavailable.\n"
+        )
     attempts: list[Attempt] = []
     for number in range(1, MAX_ATTEMPTS + 1):
+        reason = meter.model()
+        if reason:
+            audit.write(
+                {
+                    "event": "operator",
+                    "decision": "blocked",
+                    "function": "planner",
+                    "reason": reason,
+                    "code": "R324",
+                    "counters": meter.counters(),
+                }
+            )
+            raise PlanError(f"R324: operator limit reached: {reason}")
         entry: dict[str, Any] = {
             "event": "plan",
             "step": "attempt",

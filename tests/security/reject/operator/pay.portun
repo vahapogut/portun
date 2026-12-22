@@ -1,0 +1,7 @@
+extern python "bank":
+    @source(trusted, public)
+    @sink(local, require_approval=True)
+    def pay(amount: trusted[int]) -> bool
+
+for i in range(3):
+    pay(2)

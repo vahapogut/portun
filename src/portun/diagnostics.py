@@ -61,6 +61,7 @@ ERROR_CODES: dict[str, str] = {
     "E222": "declaration in a generated plan",
     "E223": "human.choose() needs a list of strings, a string reason and a boolean other",
     "E224": "human.approve() needs a boolean publish flag",
+    "E225": "invalid tool budget",
     # S0xx: security errors
     "S001": "untrusted value reaches a trusted parameter",
     "S002": "private value reaches a public sink",
@@ -81,6 +82,7 @@ ERROR_CODES: dict[str, str] = {
     "S023": "model of a plan is not the configured one",
     "S024": "the other flag of human.choose() is not trusted",
     "S025": "publication requires a trusted flag and trusted control",
+    "S026": "operator policy forbids this tool",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",
@@ -105,6 +107,7 @@ ERROR_CODES: dict[str, str] = {
     "R321": "limit of a plan reached",
     "R322": "invalid arguments to human.choose() at run time",
     "R323": "invalid publish flag for human.approve() at run time",
+    "R324": "operator limit reached",
 }
 """Every diagnostic code with a short title. Codes not listed here are rejected."""
 

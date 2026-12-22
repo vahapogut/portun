@@ -73,6 +73,7 @@ def diagnostics_for(text: str, path: Path, encoding: str | None = None) -> list[
     source.root = config.root
     result = check_source(
         source,
+        operator=config.operator,
         pure_modules=config.python.pure,
         variables=config.vars,
         mcp_servers=tuple(config.mcp),

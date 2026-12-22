@@ -371,8 +371,12 @@ def _cmd_check(args: argparse.Namespace) -> int:
         for path in files:
             config = _validate_config(path, warned)
             source = _read(path)
+            summary = config.operator.summary()
+            if summary and args.format != "json":
+                print(f"Operator: {summary}")
             result = check_source(
                 source,
+                operator=config.operator,
                 pure_modules=config.python.pure,
                 variables=config.vars,
                 mcp_servers=tuple(config.mcp),
@@ -416,6 +420,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     progress = Progress(sys.stderr) if args.verbose else None
     base = config.root if config.root is not None else path.parent
     services = Services(
+        operator=config.operator,
         progress=progress,
         mark_untrusted=args.mark_untrusted,
         externs=PythonExterns(paths),
@@ -526,6 +531,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         file=sys.stderr,
     )
     services = Services(
+        operator=config.operator,
         progress=progress,
         mark_untrusted=args.mark_untrusted,
         externs=PythonExterns(paths),
@@ -585,6 +591,7 @@ def _plan_and_run(
             check=lambda source, plan: check_with(source, services, plan),
             audit=services.audit,
             limits=config.plan,
+            operator=config.operator,
             lists=sorted(config.allowlists),
         )
     except PlanError as exc:
@@ -640,6 +647,7 @@ def _plan_and_run(
     if not decision.approved:
         print("error: the plan did not run: it was not approved", file=sys.stderr)
         return EXIT_FAILURE
+    services.planning_calls = len(planned.attempts)
     services.plan = PlanGuard(rules, config.plan)
     source = place.source(program)
     result = run_source(source, stdout=sys.stdout, services=services)
@@ -772,6 +780,7 @@ def _test_services(
 
     def make() -> Services:
         return services_for_tests(
+            operator=config.operator,
             no_real_effects=no_real_effects,
             externs=PythonExterns(paths),
             pure=pure(),

@@ -31,6 +31,7 @@ from portun import ast as A
 from portun import effects, loading, owndefs
 from portun.allowlists import NamedList
 from portun.checker import analyze_labels
+from portun.config import Operator
 from portun.declarations import Declarations, check_declarations
 from portun.diagnostics import Diagnostic, Severity
 from portun.errors import (
@@ -42,6 +43,7 @@ from portun.errors import (
 )
 from portun.interpreter import execute
 from portun.labels import BOTTOM, Label
+from portun.operator import conflicts
 from portun.parser import parse
 from portun.plan.constants import PlanAnalysis, analyze_plan
 from portun.plan.rules import PlanRules
@@ -115,6 +117,7 @@ def check_source(
     mcp_servers: Collection[str] | None = None,
     allowlists: Mapping[str, NamedList] | None = None,
     plan: PlanRules | None = None,
+    operator: Operator | None = None,
 ) -> CheckResult:
     """Parse and check a program without running it.
 
@@ -161,11 +164,16 @@ def check_source(
         allowlists,
     )
     found = {_key(d): d for d in (*diagnostics, *main.diagnostics)}
+    if operator:
+        for diag in conflicts(operator, main.declarations, source.path):
+            found.setdefault(_key(diag), diag)
     tests: list[TestCase] = []
     for block in blocks:
         checked = check_program(
             block.module, source, pure_modules, True, True, variables, mcp_servers, allowlists
         )
+        if operator:
+            checked.diagnostics.extend(conflicts(operator, checked.declarations, source.path))
         for diag in checked.diagnostics:
             if _key(diag) not in found:
                 found[_key(diag)] = _in_test(diag, block)
@@ -296,6 +304,7 @@ def check_with(source: Source, services: Services, plan: PlanRules | None = None
         variables=services.project.values,
         mcp_servers=services.mcp.servers,
         allowlists=services.allowlists,
+        operator=services.operator,
         plan=plan,
     )
 

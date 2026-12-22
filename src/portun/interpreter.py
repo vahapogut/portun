@@ -99,6 +99,7 @@ from portun.labels import (
 )
 from portun.loading import first_line
 from portun.names import MUTATING_METHODS, NAMESPACE_FUNCTIONS, TEST_FUNCTIONS
+from portun.operator import Meter, forbidden
 from portun.plan.constants import HELP
 from portun.plan.guard import RULE5_NOTE
 from portun.plan.named import model_problem
@@ -262,6 +263,7 @@ class Interpreter:
         self.decls = declarations
         self.services = services
         self.plan = services.plan
+        self.meter = Meter(services.operator, services.planning_calls)
         """The rules of a generated plan (ADR-0084), checked at run time; None otherwise."""
         self.handle_label = handle_label
         """The checker's label of every value that comes out of a Python object (ADR-0050)."""
@@ -528,6 +530,29 @@ class Interpreter:
             help=[] if problem is None else [f"denied because {problem}"],
         )
         return PortunApprovalDenied(diagnostic)
+
+    def _operator_limit(self, reason: str | None, span: Span, name: str) -> None:
+        if reason:
+            self._audit(
+                "operator",
+                span,
+                name,
+                "blocked",
+                {},
+                reason=reason,
+                counters=self.meter.counters(),
+                code="R324",
+            )
+            raise PortunSecurityError(
+                Diagnostic(
+                    "R324",
+                    ERROR_CODES["R324"],
+                    self.source.path,
+                    span,
+                    reason,
+                    notes=self._stack_notes(),
+                )
+            )
 
     def _plan_limit(self, reached: tuple[str, str, str], span: Span) -> PortunRuntimeError:
         """``R321``: a generated plan reached a limit of ``[plan]`` (rule 9 of ADR-0084)."""
@@ -901,6 +926,8 @@ class Interpreter:
             frame.control_pc = frame.control_pc | exits
 
     def exec(self, stmt: A.Stmt, frame: Frame) -> None:
+        if not isinstance(stmt, A.ExternBlock | A.RecordDef):
+            self._operator_limit(self.meter.step(), stmt.span, "step")
         if self.plan is not None and not isinstance(stmt, A.ExternBlock | A.RecordDef):
             # Rule 9 of ADR-0084: the step past the limit is not taken. Declarations do
             # nothing when they run, so they are not steps.
@@ -1519,6 +1546,7 @@ class Interpreter:
                 break
             except Fault as fault:
                 raise self._fault_at(fault, gen.iter.span) from None
+            self._operator_limit(self.meter.step(), expr.span, "step")
             if self.plan is not None:  # every iteration is a step of a plan (ADR-0095)
                 reached = self.plan.step()
                 if reached is not None:
@@ -1828,6 +1856,10 @@ class Interpreter:
                 f"real call to {info.name}() disabled by --no-real-effects",
                 [f"script this call in the test with extern.script({info.name})"],
             )
+        reason = forbidden(self.meter.settings, info)
+        if reason:
+            error = self._security("S026", call.func.span, reason)
+            raise self._blocked(error, call.span, info.name, values, event=event, **mark)
         implementation = None
         if not scripted and info.server is not None:
             implementation = self.services.mcp.resolve(info)
@@ -1936,6 +1968,7 @@ class Interpreter:
                 raise self._blocked(error, call.span, info.name, values, **blocked)
             labels = {name: v.label for name, v in values.items()}
             raw = {name: v.value for name, v in values.items()}
+            self._operator_limit(self.meter.reserve(info, values), call.span, info.name)
             if self.plan is not None:  # rule 9: counted before a person is asked
                 reached = self.plan.sink_call()
                 if reached is not None:
@@ -1978,7 +2011,9 @@ class Interpreter:
                     raise self._denied(call.func.span, answer)
             self._current_tool(info, call, values, blocked)
             self._audit("sink", call.span, info.name, "allowed", labels, raw, targets, **mark)
-        elif info.server is not None:
+        else:
+            self._operator_limit(self.meter.reserve(info, values), call.span, info.name)
+        if sink is None and info.server is not None:
             labels = {name: v.label for name, v in values.items()}
             raw = {name: v.value for name, v in values.items()}
             self._current_tool(info, call, values, blocked)
@@ -2004,9 +2039,23 @@ class Interpreter:
                 self._audit(
                     "result", call.span, info.name, status, {}, call_id=mark["call_id"], **code
                 )
+            # A thrown fault already stops the run. Preserve the original diagnostic.
+            reason = self.meter.finish(info, False)
+            if reason:
+                self._audit(
+                    "operator",
+                    call.span,
+                    info.name,
+                    "blocked",
+                    {},
+                    reason=reason,
+                    counters=self.meter.counters(),
+                    code="R324",
+                )
             raise
         if "call_id" in mark:
             self._audit("result", call.span, info.name, "succeeded", {}, call_id=mark["call_id"])
+        self._operator_limit(self.meter.finish(info, value), call.span, info.name)
         label = _combined(values.values())
         if scripted:
             # Which answer this call got depends on every call of this function before it
@@ -2584,6 +2633,7 @@ class Interpreter:
         try:
             if name == "llm.ask":
                 content["prompt"] = to_str(values["prompt"].value)
+                self._operator_limit(self.meter.model(), call.span, name)
                 value = llm.ask(content["prompt"], model)
                 if type(value) is not str:
                     raise Fault("R303", f"llm.ask() returned {type_name(value)} instead of str")
@@ -2611,6 +2661,9 @@ class Interpreter:
                     instructions=content["instructions"],
                     model=model,
                     max_retries=self.services.llm_max_retries,
+                    before_attempt=lambda: self._operator_limit(
+                        self.meter.model(), call.span, name
+                    ),
                 )
         except Fault as fault:
             self._audit(

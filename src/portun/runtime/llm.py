@@ -266,6 +266,7 @@ def run_extract(
     instructions: str,
     model: str | None,
     max_retries: int,
+    before_attempt: Callable[[], None] | None = None,
 ) -> tuple[Any, int]:
     """Ask for the record until an answer validates. Returns the record and the number of
     attempts; after ``max_retries`` failed retries the program stops with ``R318``."""
@@ -273,6 +274,8 @@ def run_extract(
     feedback: str | None = None
     attempts = max_retries + 1
     for attempt in range(1, attempts + 1):
+        if before_attempt:
+            before_attempt()
         request = ExtractRequest(
             data, record.name, schema, instructions, model, feedback=feedback, attempt=attempt
         )
