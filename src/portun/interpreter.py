@@ -926,15 +926,14 @@ class Interpreter:
             frame.control_pc = frame.control_pc | exits
 
     def exec(self, stmt: A.Stmt, frame: Frame) -> None:
-        if not isinstance(stmt, A.ExternBlock | A.RecordDef):
-            self._operator_limit(self.meter.step(), stmt.span, "step")
-        if self.plan is not None and not isinstance(stmt, A.ExternBlock | A.RecordDef):
-            # Rule 9 of ADR-0084: the step past the limit is not taken. Declarations do
-            # nothing when they run, so they are not steps.
-            reached = self.plan.step()
-            if reached is not None:
-                raise self._plan_limit(reached, first_line(stmt.span, self.source))
         try:
+            if not isinstance(stmt, A.ExternBlock | A.RecordDef):
+                self._operator_limit(self.meter.step(), stmt.span, "step")
+                if self.plan is not None:
+                    # Rule 9 counts the same steps against a separate allowance.
+                    reached = self.plan.step()
+                    if reached is not None:
+                        raise self._plan_limit(reached, first_line(stmt.span, self.source))
             self._statements[type(stmt)](stmt, frame)
         except Fault as fault:
             raise self._fault_at(fault, stmt.span) from None

@@ -275,3 +275,14 @@ def test_llm_ask(tmp_path):
         "limits.max_llm_calls would exceed 0",
     )
     assert not s.llm.requests
+
+
+def test_limit_audit_failure(tmp_path):
+    s = setup(tmp_path, "[limits]\nmax_steps=0")
+
+    def fail(entry):
+        raise Fault("R315", "cannot record stop")
+
+    s.audit.write = fail
+    result = run_source(Source("pass"), services=s)
+    assert result.diagnostics[-1].code == "R315"

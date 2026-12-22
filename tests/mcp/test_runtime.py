@@ -259,3 +259,25 @@ def test_the_description_of_a_tool_never_reaches_the_model_or_the_log(shop):
         assert piece not in json.dumps([str(r) for r in llm.requests])
         assert piece not in json.dumps(server.audit.entries)
         assert piece not in out
+
+
+def test_operator_policy_and_budget_on_stdio(shop, tmp_path):
+    from portun.config import load_config
+    from portun.driver import run_source
+    from portun.source import Source
+
+    server = shop()
+    services = server.services()
+    config = tmp_path / "portun.toml"
+    config.write_text('[policy]\nallowed_tools=["get_order","read_page"]')
+    services.operator = load_config(config).operator
+    assert codes(run_source(Source(PROGRAM), services=services)) == ["S026"]
+    assert not server.methods()
+    config.write_text('[policy]\nallowed_sinks=["external"]\n[budgets.send_email]\ncalls=1')
+    services.operator = load_config(config).operator
+    result = run_source(
+        Source(PROGRAM + 'send_email("ada@example.com", "again")\n'), services=services
+    )
+    assert codes(result) == ["R324"]
+    assert [call["name"] for call in server.calls()] == ["get_order", "send_email"]
+    assert server.audit.entries[-1]["counters"]["tools"]["send_email"]["calls"] == 1
