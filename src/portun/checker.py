@@ -1323,7 +1323,7 @@ class Checker:
                     ],
                 )
             if info.read_only and not param.accepts_private and value.label.private:  # ADR-0086
-                label, help = private_argument(param)
+                label, help = private_argument(param, mcp=info.server is not None)
                 self._report(
                     "S021",
                     expr.span,

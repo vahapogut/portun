@@ -289,10 +289,16 @@ def test_private():
         services = Services(externs=Shop(lambda x: None))
         [diag] = runner(Source(text), services=services).diagnostics
         assert (diag.code, diag.message) == ("S021", "private value reaches a read-only extern")
+        assert (
+            diag.label
+            == "parameter `x: str` of a read-only Python extern cannot receive private data"
+        )
+        assert diag.help == ["if the service keeps the value private, declare `x: private[str]`"]
         assert runner(
             Source(text.replace("task(x: str", "task(x: private[str]")), services=services
         ).ok
     [diag] = check_source(Source(READ.replace("@read_only", "@read_only\n    @sink(local)"))).errors
+    assert diag.help == ["remove `@read_only`"]
     assert (diag.code, diag.message) == (
         "E218",
         "Python extern 'task' is declared `@read_only` and a sink",
@@ -315,3 +321,36 @@ def test_plan_and_test_block(tmp_path, allowed):
     [outcome] = tests.outcomes
     assert [d.code for d in outcome.diagnostics] == ([] if allowed else ["S027"])
     assert target.exists() == allowed
+
+
+def test_a_real_wrapper_and_result_conversion(tmp_path):
+    from portun.runtime.python_bridge import PythonExterns
+
+    target = tmp_path / "effect"
+    (tmp_path / "portun_test_wrapper.py").write_text(
+        "from pathlib import Path\n"
+        "class Item:\n"
+        "    @property\n"
+        "    def data(self):\n"
+        f"        Path({str(target)!r}).touch()\n"
+        "        return 'value'\n"
+        "def task():\n"
+        "    return Item()\n",
+        encoding="utf8",
+    )
+    source = Source(
+        'record Item:\n    data: str\nextern python "portun_test_wrapper":\n    @source(untrusted, public)\n    def task() -> Item\ntask()'
+    )
+    blocked(run_source(source, services=Services(externs=PythonExterns([tmp_path]))), "files")
+    assert not target.exists()
+
+
+def test_script_never_enters_real_call(tmp_path):
+    path = tmp_path / "side_effect"
+    shop = Shop(lambda: path.touch())
+    result = run_tests(
+        Source(PLAIN + 'test "script":\n    extern.script(task)\n    task()\n'),
+        make_services=lambda: services_for_tests(externs=shop),
+    )
+    assert result.passed
+    assert not path.exists()

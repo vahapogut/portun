@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from typing import Any, Final, TextIO
 
@@ -105,6 +106,7 @@ from portun.plan.constants import HELP
 from portun.plan.guard import RULE5_NOTE
 from portun.plan.named import model_problem
 from portun.resolver import Resolution, comprehension_names, labelled_conflicts, place_root
+from portun.runtime import extern_effects
 from portun.runtime.approval import ApprovalRequest, Decision, Shown, ask
 from portun.runtime.audit import AuditLog, label_json, value_text
 from portun.runtime.builtins import BUILTINS, arity_message, find_method
@@ -1893,13 +1895,15 @@ class Interpreter:
         # ADR-0085: an MCP tool is called like any extern function, after the same checks.
         # Its entries name the server and the tool; a read-only tool gets a `read` entry.
         tool: dict[str, Any] = {}
-        event = "sink"
+        event = "read" if info.read_only else "sink"
         if info.server is not None:
             tool = {"server": info.server, "tool": info.tool}
             event = "sink" if info.sink is not None else "read"
         mark.update(tool)
         audit = self.services.audit
-        if isinstance(audit, AuditLog) and (info.sink is not None or info.server is not None):
+        if isinstance(audit, AuditLog) and (
+            info.sink is not None or info.server is not None or info.read_only
+        ):
             mark["call_id"] = audit.next_call_id()
         if (
             not scripted
@@ -1981,7 +1985,7 @@ class Interpreter:
                 )
                 raise self._blocked(error, call.span, info.name, values, **blocked)
             if info.read_only and not param.accepts_private and value.label.private:  # ADR-0086
-                label, help = private_argument(param)
+                label, help = private_argument(param, mcp=info.server is not None)
                 error = self._security("S021", expr.span, label, origin=value.label, help=help)
                 raise self._blocked(error, call.span, info.name, values, **blocked)
         if sink is not None:
@@ -2068,7 +2072,7 @@ class Interpreter:
             self._audit("sink", call.span, info.name, "allowed", labels, raw, targets, **mark)
         else:
             self._operator_limit(self.meter.reserve(info, values), call.span, info.name)
-        if sink is None and info.server is not None:
+        if sink is None and (info.server is not None or info.read_only):
             labels = {name: v.label for name, v in values.items()}
             raw = {name: v.value for name, v in values.items()}
             self._current_tool(info, call, values, blocked)
@@ -2078,21 +2082,57 @@ class Interpreter:
         # remote call, an interruption, or a function that returned a value of the wrong type
         # gives no evidence about the effect, so its outcome is `unknown`.
         returned = False
+        window = None
+        observed: dict[str, Any] = {}
         try:
-            if implementation is None:
-                result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
-            else:
-                result = implementation(**{name: copy_value(v.value) for name, v in values.items()})
-            returned = True
-            value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
+            guard = (
+                extern_effects.observe(info)
+                if not scripted and info.server is None
+                else nullcontext()
+            )
+            with guard as window:
+                if implementation is None:
+                    result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
+                else:
+                    result = implementation(
+                        **{name: copy_value(v.value) for name, v in values.items()}
+                    )
+                returned = True
+                value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
+        except extern_effects.Violation as exc:
+            effect = str(exc)
+            error = self._security(
+                "S027",
+                call.func.span,
+                f"{info.name}() attempted a forbidden effect: {effect}",
+                help=[extern_effects.HINTS[effect]],
+            )
+            raise self._blocked(
+                error,
+                call.span,
+                info.name,
+                {},
+                event="result",
+                effects=sorted(window.effects) if window else [effect],
+                **mark,
+            ) from None
         except (Exception, KeyboardInterrupt) as exc:
+            if window:
+                observed["effects"] = sorted(window.effects)
             if "call_id" in mark:
                 local = sink is not None and sink.kind is SinkKind.LOCAL and info.server is None
                 raised = local and not returned and isinstance(exc, Fault)
                 status = "failed" if raised else "unknown"
                 code = {"code": exc.code} if isinstance(exc, Fault) else {}
                 self._audit(
-                    "result", call.span, info.name, status, {}, call_id=mark["call_id"], **code
+                    "result",
+                    call.span,
+                    info.name,
+                    status,
+                    {},
+                    call_id=mark["call_id"],
+                    **code,
+                    **observed,
                 )
             # A thrown fault already stops the run. Preserve the original diagnostic.
             reason = self.meter.finish(info, False)
@@ -2109,7 +2149,11 @@ class Interpreter:
                 )
             raise
         if "call_id" in mark:
-            self._audit("result", call.span, info.name, "succeeded", {}, call_id=mark["call_id"])
+            if window:
+                observed["effects"] = sorted(window.effects)
+            self._audit(
+                "result", call.span, info.name, "succeeded", {}, call_id=mark["call_id"], **observed
+            )
         self._operator_limit(self.meter.finish(info, value), call.span, info.name)
         label = _combined(values.values())
         if scripted:

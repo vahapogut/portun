@@ -134,7 +134,7 @@ class ParamInfo:
     """The declared default (a literal, see ``parser.is_literal_default``), passed to Python
     when a call leaves the argument out."""
     accepts_private: bool = False
-    """True for a ``private[...]`` parameter of a ``@read_only`` MCP tool (ADR-0086). Any other
+    """True for a ``private[...]`` parameter of a ``@read_only`` extern (ADR-0086). Any other
     parameter of such a tool refuses private data (``S021``): its arguments go to the server,
     which may pass them on."""
 
@@ -156,7 +156,7 @@ class ExternInfo:
     tool: str = ""
     """The name of the MCP tool: the function's name, or the one ``@tool("...")`` gives."""
     read_only: bool = False
-    """``@read_only``: an MCP tool that changes nothing and sends its arguments nowhere but
+    """``@read_only``: an extern that changes nothing and sends its arguments nowhere but
     to its server. A claim of the developer, like ``@source``."""
 
     @property
@@ -430,6 +430,14 @@ class _DeclarationChecker:
         flags = self._decorators(fn, info, block.kind)
         if block.kind == "mcp":
             self._check_effect(fn, info)
+        elif info.read_only and info.sink is not None:
+            where = next(item.name_span for item in fn.decorators if item.name == "read_only")
+            self._report(
+                "E218",
+                f"Python extern '{fn.name}' is declared `@read_only` and a sink",
+                where,
+                help=["remove `@read_only`"],
+            )
         if len(self.decls.diagnostics) == before:
             # One error for one mistake: a decorator that is wrong is reported as that.
             self._check_result_labels(fn, flags)
@@ -520,14 +528,14 @@ class _DeclarationChecker:
         seen: set[str] = set()
         mcp = kind == "mcp"
         for decorator in fn.decorators:
-            if not mcp and decorator.name in ("read_only", "tool"):
+            if not mcp and decorator.name == "tool":
                 self._report(
                     "E212",
                     f"@{decorator.name} is only for the tools of an `extern mcp` block",
                     decorator.name_span,
                 )
                 continue
-            if decorator.name not in (_MCP_DECORATORS if mcp else ("source", "sink")):
+            if decorator.name not in (_MCP_DECORATORS if mcp else ("source", "sink", "read_only")):
                 usable = "@read_only, @sink(...), @source(...) or @tool(...)"
                 self._report(
                     "E212",
@@ -781,11 +789,11 @@ class _DeclarationChecker:
         if name == "dest" and where not in ("extern_param", "read_only_param"):
             return "`dest[...]` is only allowed on a parameter of an `external` sink"
         if name == "private" and where not in ("field", "extern_return", "read_only_param"):
-            # ADR-0086: on a parameter, `private[...]` says that a read-only MCP tool may
+            # ADR-0086: on a parameter, `private[...]` says that a read-only extern may
             # receive private data. Anywhere else it would claim nothing a check could use.
             return (
                 "`private[...]` is only allowed on record fields, extern return types and "
-                "the parameters of `@read_only` MCP tools"
+                "the parameters of `@read_only` externs"
             )
         return None
 
@@ -1256,11 +1264,17 @@ def _all_bindings(body: list[A.Stmt]) -> set[str]:
     return names
 
 
-def private_argument(param: ParamInfo) -> tuple[str, list[str]]:
+def private_argument(param: ParamInfo, *, mcp: bool) -> tuple[str, list[str]]:
     """The label and the help of ``S021`` (ADR-0086): a private value for a parameter of a
-    ``@read_only`` MCP tool that does not accept one. The checker and the runtime both use it,
+    ``@read_only`` extern that does not accept one. The checker and the runtime both use it,
     so the two report the same text."""
     written = type_text(param.annotation)
+    if not mcp:
+        return (
+            f"parameter `{param.name}: {written}` of a read-only Python extern "
+            "cannot receive private data",
+            [f"if the service keeps the value private, declare `{param.name}: private[{written}]`"],
+        )
     return (
         f"parameter `{param.name}: {written}` of a read-only MCP tool cannot receive private data",
         [

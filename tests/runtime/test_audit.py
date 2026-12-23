@@ -97,8 +97,14 @@ def check_entry(entry: dict) -> None:
     assert (
         REQUIRED
         <= set(entry)
-        <= REQUIRED | OPTIONAL | {"run_id", "schema_version", "portun_version", "call_id"}
+        <= REQUIRED
+        | OPTIONAL
+        | {"effects", "run_id", "schema_version", "portun_version", "call_id"}
     ), set(entry)
+    if "effects" in entry:
+        assert entry["event"] == "result"
+        assert entry["effects"] == sorted(set(entry["effects"]))
+        assert set(entry["effects"]) <= {"files", "network", "process"}
     assert TIME.match(entry["time"])
     assert entry["event"] in EVENTS
     assert entry["decision"] in DECISIONS

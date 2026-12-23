@@ -44,6 +44,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final, TypeVar
 
+from portun.runtime import extern_effects
+
 T = TypeVar("T")
 
 MAX_ERROR_TEXT: Final = 500
@@ -228,6 +230,10 @@ def _guard_thread_start(original: Callable[..., Any]) -> Callable[..., Any]:
             if "thread" not in state.events:
                 state.events.append("thread")
             raise BlockedEffect("starting a thread is blocked inside the pure-call window")
+        if args:
+            args = (extern_effects.inherit(args[0]), *args[1:])
+        elif "function" in kwargs:
+            kwargs["function"] = extern_effects.inherit(kwargs["function"])
         return original(*args, **kwargs)
 
     start.__wrapped__ = original  # type: ignore[attr-defined]
@@ -245,6 +251,7 @@ def _install() -> None:
             if original is not None and not hasattr(original, "__wrapped__"):
                 setattr(module, name, _guard_thread_start(original))
         sys.addaudithook(_hook)
+        extern_effects.install()
         _installed = True
 
 
