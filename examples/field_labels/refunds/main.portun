@@ -1,0 +1,19 @@
+record Ticket:
+    order_id: trusted[str]
+    body: str
+
+record Decision:
+    kind: str
+
+extern python "refund_shop":
+    @source(untrusted, private)
+    def tickets() -> list[Ticket]
+
+    @sink(external, allow_untrusted_control=True)
+    def refund(order_id: dest[str]) -> None
+
+for t in tickets():
+    d = llm.extract(t.body, Decision)
+    kind = allowlist.match(d.kind, ["refund", "reply"])
+    if kind == "refund":
+        refund(t.order_id)
