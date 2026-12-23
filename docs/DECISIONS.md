@@ -3171,7 +3171,7 @@ cache and has no destination has no combined read-only/local declaration.
 
 Classify known CPython mutation, network and process events before execution.
 SQLite connections count as writes unless in memory or explicitly read-only.
-Ignore open descriptors, the null device, Windows socketpair plumbing and
+Ignore open files, the null device, Windows socketpair plumbing and
 unclassified events. Share pure-window bytecode suppression. Record observed
 effects on result events. S027 survives caught exceptions and blocks the
 attempt, without undoing earlier effects. Keep the returned flag separate
@@ -3181,8 +3181,63 @@ This detects mistakes, with no guarantee against hostile Python or native code.
 ## ADR-0125: Carry effect windows across thread boundaries
 
 Bind calls to thread-local state so a new Context cannot erase them. Propagate
-ownership to child threads and submitted pool jobs. A worker with no owner
-during a call must respect all active windows. Exclude Portun infrastructure
-threads. Reject late effects on inherited closed windows, even if previously
-allowed. A finished program cannot retroactively report a late thread error.
-Use a separate process when unrelated application threads must run concurrently.
+ownership to child threads and submitted pool jobs. ADR-0126 decides about
+work that no running call started. A finished program cannot retroactively
+report a late thread error.
+
+## ADR-0126: Judge background work by the call that started it
+
+Event loops, queue workers and batched senders outlive the call that starts
+them, or start when their module is imported. An effect belongs to the running
+call whose thread, child thread, pool job or event-loop task performs it. An
+event loop runs a task in the context of the call that created it, so a
+ContextVar carries the call next to the thread-local state.
+
+Work without a running call may perform an effect if the call that started it
+declared that effect and every call running at that moment declares it too.
+Otherwise it gets a PermissionError that names the function whose declaration
+lacks the effect. This never raises S027 for the running call: a heartbeat of
+one tool must not stop another. Such work may always send over a connection
+that it has open, because a refusal would close the connection. Work between
+calls appears in no result event. A thread that neither a call nor the import
+of an extern module started belongs to the program that runs Portun. It is not
+observed. An extern that runs a Portun program itself lends it only its own
+permissions, also while that program imports modules.
+
+Rejected alternatives. Refusing every late effect broke correctly declared
+tools on their second call, and lost a queued message while the program
+reported success. Holding unknown threads to the limits of all running calls
+refused three quarters of the unrelated work of a program that ran Portun, and
+raised S027 for a function that only computed. Judging late work by the
+running call alone would let an undeclared tool act whenever a tool with more
+permissions happens to run.
+
+## ADR-0127: Observe effects that raise no event
+
+A program can change a file, reach a server or end a process without the
+events of ADR-0124. Windows copies files with CopyFile2 since Python 3.12
+(shutil.copy2, copytree and move). Sending over an open connection raises no
+event, so a second tool could pass on private data through a client that its
+module shares. Count these copies, registry changes, ending a process and the
+named pipes over which multiprocessing reaches other programs on Windows. Wrap
+the functions without an event: sending over sockets, TLS sockets and Windows
+IOCP, creating a named pipe, opening a file with the C libraries behind dbm and
+shelve, pidfd_send_signal, and starting multiprocessing workers on POSIX before
+Python 3.14.
+
+Release the returned object before the window closes, since it may act then.
+Do not count what changes nothing: a folder that exists, an in-memory SQLite
+URI, or signal 0, which only asks whether a process exists. Do not count data
+for the other end of a socket pair or a pipe within the process: event loops
+wake themselves that way. An end that reaches another address counts. Do not
+count what Python does for itself: the test file of the first search for the
+temporary folder, ldconfig in find_library and the process that removes
+forgotten shared memory. Recognize these by the code that runs, never by a name
+or an address.
+
+The advice of S027 follows from the whole declaration. `@read_only` and a sink
+exclude each other (E218), so advice for one effect at a time led in a circle.
+A function that queries a service and also writes a file is split in two.
+
+Rejected alternative: the events that http.client, smtplib and similar modules
+raise when they send. httpx and aiohttp raise none.
