@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - name: Check out
@@ -56,7 +56,12 @@ jobs:
       - name: Format (ruff format --check)
         run: ruff format --check .
 
+      - name: Test extern contracts on macOS
+        if: runner.os == 'macOS'
+        run: python -m pytest tests/security/test_extern_effects.py tests/runtime/test_audit.py tests/bridge/test_window.py
+
       - name: Test (pytest)
+        if: runner.os != 'macOS'
         run: python -m pytest
         env:
           PORTUN_REQUIRE_BUBBLEWRAP: ${{ runner.os == 'Linux' && '1' || '' }}
