@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from portun import ast as A
 from portun.declarations import Declarations, ExternInfo, RecordInfo
@@ -81,6 +82,18 @@ def source_fields(
             return join_all(v for _, v in fields.entries), fields
     if private:
         source = source | Label(confidentiality=Confidentiality.PRIVATE)
+    # Keep the whole list unrefined. Only direct iteration can use this
+    # template, which never authenticates list size, order or membership.
+    result = info.returns
+    if result and result.name == "private" and result.args:
+        result = result.args[0]
+    if result and result.name == "list" and result.args:
+        item = decls.records.get(result.args[0].name)
+        if item and item.split_integrity:
+            source = replace(source, row_control=source.untrusted)
+            fields = labels_for(item, source=source)
+            if fields:
+                return source, replace(fields, template=True)
     return source, None
 
 

@@ -1213,7 +1213,8 @@ class Interpreter:
         written = self._loop_written(stmt)
         data_pc, control_pc, iter_pc = frame.data_pc, frame.control_pc, frame.iter_pc
         outer = (frame.brk, frame.cont, frame.ret)
-        iteration = iterable.label
+        row = iterable.fields.iteration_row() if iterable.fields else None
+        iteration = iterable.label.iteration_control(row)
         element = combine([iterable.label.one()])  # an item is computed from the iterable
         returns = BOTTOM
         iterator = iter(items)
@@ -1236,7 +1237,9 @@ class Interpreter:
             frame.control_pc = control_pc | iteration
             frame.iter_pc = iter_pc | iteration
             self._carry(frame, body_written, iteration, stmt)
-            self.assign(stmt.target, Labeled(item, element.revealed(iteration)), frame, fresh=True)
+            self.assign(
+                stmt.target, Labeled(item, element.revealed(iteration), row), frame, fresh=True
+            )
             frame.brk = frame.cont = frame.ret = BOTTOM
             try:
                 self.block(stmt.body, frame)
@@ -1248,6 +1251,9 @@ class Interpreter:
                 pass
             returns = returns | frame.ret
             iteration = iteration | frame.brk | frame.ret
+            if row:
+                row = row.select(frame.brk | frame.ret)
+        iteration = iteration | iterable.label
         self._loop_exit(
             stmt, frame, written, iteration, returns, outer, data_pc, control_pc, iter_pc
         )
@@ -1558,7 +1564,16 @@ class Interpreter:
         except Fault as fault:
             raise self._fault_at(fault, gen.iter.span) from None
         last = index + 1 == len(expr.generators)
+        row = None
+        if (
+            isinstance(expr, A.ListComp)
+            and len(expr.generators) == 1
+            and not gen.ifs
+            and iterable.fields
+        ):
+            row = iterable.fields.iteration_row()
         iteration = iterable.label
+        membership = iteration.iteration_control(row)
         element = combine([iterable.label.one()])
         result = BOTTOM
         iterator = iter(items)
@@ -1579,9 +1594,14 @@ class Interpreter:
                 if reached is not None:
                     raise self._plan_limit(reached, expr.span)
             # Like a loop: the variable gets the iterable's label, the data-pc is not raised.
-            frame.data_pc, frame.control_pc = data_pc, control_pc | iteration
-            self.assign(gen.target, Labeled(item, element.revealed(iteration)), frame, fresh=True)
-            inner_data, inner_control = data_pc, control_pc | iteration
+            frame.data_pc, frame.control_pc = (
+                data_pc,
+                control_pc | (membership if row else iteration),
+            )
+            self.assign(
+                gen.target, Labeled(item, element.revealed(iteration), row), frame, fresh=True
+            )
+            inner_data, inner_control = data_pc, frame.control_pc
             kept = True
             for cond in gen.ifs:
                 # Like an ``if`` around the rest: what follows runs under its label.
@@ -1792,7 +1812,13 @@ class Interpreter:
         raise Fault("R310", f"{type_name(value)} has no attribute '{expr.attr}'")
 
     def _attribute(self, expr: A.Attribute, frame: Frame) -> Labeled:
-        return self._field(self.eval(expr.value, frame), expr, frame.control_pc)
+        obj = self.eval(expr.value, frame)
+        field = self._field(obj, expr, frame.control_pc)
+        return (
+            field.stored(frame.data_pc)
+            if obj.fields and obj.fields.row and frame.data_pc is not BOTTOM
+            else field
+        )
 
     def _subscript(self, expr: A.Subscript, frame: Frame) -> Labeled:
         container = self.eval(expr.value, frame)
@@ -1979,7 +2005,9 @@ class Interpreter:
                     help=help,
                 )
                 raise self._blocked(error, call.span, info.name, values, **blocked)
-            if not sink.allow_untrusted_control and control.untrusted:  # I3
+            if (
+                not sink.allow_untrusted_control or control.row_control
+            ) and control.untrusted:  # I3
                 text = "called while the control flow depends on untrusted data"
                 help = [
                     "call it outside of branches and loops that depend on untrusted data",

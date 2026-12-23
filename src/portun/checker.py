@@ -859,6 +859,9 @@ class Checker:
         if python:  # iterating a Python object runs its code (§8.2)
             iterable = iterable | self._python_op([iterable], state.control_pc, stmt.iter)
         element = iterable.one().element()
+        row = iterable.fields.iteration_row() if iterable.fields else None
+        aggregate = labels_only([iterable])
+        membership = aggregate.with_label(aggregate.label.iteration_control(row))
         body_written = self._written(stmt.body)
         # Not cached: the cache is keyed by ``id`` of persistent AST lists only.
         written = body_written | written_names(
@@ -867,7 +870,10 @@ class Checker:
         line = stmt.span.line
         loop_text = f"for {self._text(stmt.target)} in {self._text(stmt.iter)}"
 
-        def run(head: dict[str, AValue], iteration: AValue) -> _Round:
+        def run(head: dict[str, AValue], selection: AValue) -> _Round:
+            # Keep back-edge decisions separate even when the list itself
+            # is already untrusted. I3 still sees the full aggregate.
+            iteration = membership.taint(selection) if row else selection
             body_state = State(
                 dict(head),
                 state.data_pc,
@@ -881,19 +887,26 @@ class Checker:
             if python:  # each step of the iterator, under the loop's pcs
                 self._python_op([iteration], body_state.control_pc, stmt.iter)
             # An item is computed from the iterable; which item it is, the position decides.
-            self._assign(stmt.target, element.operated().revealed(iteration), body_state, line)
+            item = element.operated().revealed(iteration)
+            if row:
+                item = item.with_fields(row.select(selection.label))
+            self._assign(stmt.target, item, body_state, line)
             body_out = self._block(stmt.body, body_state)
             return (
                 body_out,
                 self._back_edge(head, body_out),
-                self._following(iteration, body_out),
+                self._following(selection, body_out),
                 head,
             )
 
-        initial = labels_only([iterable]).step(loop_text, line, "cond")
+        initial = (aggregate.with_label(row.selector) if row else aggregate).step(
+            loop_text, line, "cond"
+        )
         exit_env, iteration, body_out = self._fixed_point(
             stmt.span.to(stmt.iter.span), dict(state.env), initial, written, run
         )
+        if row:
+            iteration = aggregate.taint(iteration)
         return self._loop_exit(stmt, state, exit_env, iteration, written, body_out)
 
     @staticmethod
@@ -1101,10 +1114,20 @@ class Checker:
         line = gen.span.line
         loop_text = f"for {self._text(gen.target)} in {self._text(gen.iter)}"
         iteration = labels_only([iterable]).step(loop_text, line, "cond")
-        body = State(state.env, state.data_pc, state.control_pc.taint(iteration), state.iter_pc)
+        row = None
+        if (
+            isinstance(expr, A.ListComp)
+            and len(expr.generators) == 1
+            and not gen.ifs
+            and iterable.fields
+        ):
+            row = iterable.fields.iteration_row()
+        control = iteration.with_label(iteration.label.iteration_control(row))
+        body = State(state.env, state.data_pc, state.control_pc.taint(control), state.iter_pc)
         if python:  # each step of the iterator, under the loop's pcs
             self._python_op([iteration], body.control_pc, gen.iter)
         item = iterable.one().element().operated().revealed(iteration)
+        item = item.with_fields(row)
         self._assign(gen.target, item, body, line)
         # ADR-0067: the result is computed from the first iterable (one operation on it).
         # Everything else is decided or computed once per item, so a pick in a later
@@ -1168,6 +1191,8 @@ class Checker:
             value = value | self._python_op([obj], state.control_pc, expr)
         if obj.fields:
             value = value.with_label(obj.fields.project(expr.attr, obj.label))
+            if obj.fields.row:
+                value = value.stored(state.data_pc)
         records = self._records_of(obj.shape)
         line = expr.span.line
         for record in records:
@@ -1330,7 +1355,9 @@ class Checker:
                     message="public sink called under private control flow",
                     help=help,
                 )
-            if not sink.allow_untrusted_control and control.label.untrusted:  # I3
+            if (
+                not sink.allow_untrusted_control or control.label.row_control
+            ) and control.label.untrusted:  # I3
                 label = "called while the control flow depends on untrusted data"
                 help = [
                     "call it outside of branches and loops that depend on untrusted data",

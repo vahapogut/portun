@@ -66,6 +66,8 @@ def test_direct(runner):
         "for t in tickets():\n    t.order_id = t.body\n    refund(t.order_id)",
         "for t in tickets():\n    t.order_id = tickets()[1].body\n    refund(t.order_id)",
         "for t in tickets(tickets()[0].body):\n    refund(t.order_id)",
+        'x = "start"\nfor t in tickets():\n    if not t.body:\n        break\n    refund(x)',
+        'for t in tickets():\n    if t.body:\n        refund("fixed")',
         "refund(tickets()[0].order_id)",
         "refund([t.order_id for t in tickets()][0])",
         "for t in tickets():\n    send(t.order_id)",
@@ -87,6 +89,14 @@ def test_no_authority(body):
         codes, calls = run(HEADER + body, runner)
         assert set(codes) & {"S001", "S003"}
         assert not calls, (body, codes, calls)
+
+
+def test_list_choice():
+    body = 'for t in tickets():\n    a = allowlist.match(t.body, ["B"])\n    refund(f"{a}{a}")'
+    for runner in (run_source, run_unchecked):
+        codes, calls = run(HEADER + body, runner)
+        assert "S016" in codes
+        assert not calls
 
 
 def test_plan():
