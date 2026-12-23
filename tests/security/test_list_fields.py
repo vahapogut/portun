@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from portun.driver import check_source, run_source
@@ -66,8 +66,6 @@ def test_direct(runner):
         "for t in tickets():\n    t.order_id = t.body\n    refund(t.order_id)",
         "for t in tickets():\n    t.order_id = tickets()[1].body\n    refund(t.order_id)",
         "for t in tickets(tickets()[0].body):\n    refund(t.order_id)",
-        'x = "start"\nfor t in tickets():\n    if not t.body:\n        break\n    refund(x)',
-        'for t in tickets():\n    if t.body:\n        refund("fixed")',
         "refund(tickets()[0].order_id)",
         "refund([t.order_id for t in tickets()][0])",
         "for t in tickets():\n    send(t.order_id)",
@@ -113,6 +111,9 @@ def test_plan():
             [
                 "x = t.order_id",
                 "x = t.body",
+                'x = "left" if t.body else "right"',
+                'if t.body:\n    refund("fixed")',
+                'if t.body:\n    send("fixed")',
                 "t.order_id = x",
                 "t.body = x",
                 "if t.body:\n    x = t.order_id",
@@ -128,19 +129,82 @@ def test_plan():
         max_size=7,
     ),
     st.booleans(),
-    st.lists(st.text(max_size=6), min_size=3, max_size=3),
+    st.lists(st.sampled_from(["", "ATTACK-A", "ATTACK-B"]), min_size=3, max_size=3),
 )
+@example(['x = "left" if t.body else "right"', "refund(x)"], False, ["", "ATTACK-A", ""])
 def test_observable_calls(statements, after, bodies):
-    body = "\n    ".join(s.replace("\n", "\n    ") for s in statements)
+    # Literal markers record the loop turn and static site independently of labels.
     text = (
-        HEADER + 'x = "start"\nfor t in tickets():\n    ' + body + ("\nrefund(x)" if after else "")
+        HEADER
+        + """    @sink(local)
+    def turn() -> None
+    @sink(local)
+    def site(tag: str) -> None
+x = "start"
+send(x)
+for t in tickets():
+    turn()
+"""
     )
+    for i, statement in enumerate(statements):
+        for line in statement.splitlines():
+            if "refund(" in line:
+                indent = line[: len(line) - len(line.lstrip())]
+                text += f'    {indent}site("{i}")\n'
+            text += "    " + line + "\n"
+    text += "send(x)\n" if after else 'send("end")\n'
     if check_source(Source(text)).errors:
         return
-    a = run(text, run_unchecked, bodies)
-    b = run(text, run_unchecked, ["" if v else "different" for v in bodies])
-    assert not a[0], text
-    assert a == b, text
+
+    def trace(inputs):
+        codes, calls = run(text, run_unchecked, inputs)
+        assert not codes, text
+        strict = []
+        allowed = {}
+        turn = 0
+        site = None
+        for name, args in calls:
+            if name == "turn":
+                turn += 1
+            elif name == "site":
+                site = args["tag"]
+            else:
+                assert "ATTACK" not in str(args), text
+                if name == "send":
+                    strict.append((name, args))
+                else:
+                    assert name == "refund"
+                    assert site is not None
+                    assert (turn, site) not in allowed
+                    allowed[turn, site] = args
+                    site = None
+        return strict, allowed
+
+    strict_a, a = trace(bodies)
+    strict_b, b = trace(["" if value else "ATTACK-C" for value in bodies])
+    assert strict_a == strict_b, text
+    for key in a.keys() & b.keys():
+        assert a[key] == b[key], text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        'x = "start"\nfor t in tickets():\n    if not t.body:\n        break\n    refund(x)',
+        'for t in tickets():\n    if t.body:\n        refund("fixed")',
+    ],
+)
+def test_permitted_constant(body):
+    for runner in (run_source, run_unchecked):
+        codes, calls = run(HEADER + body, runner)
+        assert not codes
+        assert len(calls) == 2
+
+
+def test_conditional_id():
+    text = HEADER + "for t in tickets():\n    if t.body:\n        refund(t.order_id)"
+    for runner in (run_source, run_unchecked):
+        assert run(text, runner) == (["S001"], [])
 
 
 @pytest.mark.parametrize(
