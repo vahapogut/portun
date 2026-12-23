@@ -1,0 +1,125 @@
+"""Direct row authority and differential tests using only observable effects."""
+
+from pathlib import Path
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from portun.driver import check_source, run_source
+from portun.runtime.context import Services
+from portun.source import Source
+from portun.testing import check_plan, run_unchecked
+
+HERE = Path(__file__).parent
+GOOD = (HERE / "accept/fields/rows.portun").read_text()
+BAD = (HERE / "reject/fields/rows.portun").read_text()
+HEADER = GOOD.split("for t in tickets()")[0]
+
+
+class Shop:
+    def __init__(self, bodies):
+        self.bodies = bodies
+        self.calls = []
+
+    def resolve(self, module, name):
+        if name == "tickets":
+            return lambda key: [{"order_id": str(i), "body": v} for i, v in enumerate(self.bodies)]
+        if name == "index":
+            return lambda: 0
+        return lambda **kwargs: self.calls.append((name, kwargs))
+
+
+def run(text, runner, bodies=("B", "A")):
+    shop = Shop(bodies)
+    result = runner(Source(text), services=Services(externs=shop))
+    return [d.code for d in result.diagnostics], shop.calls
+
+
+@pytest.mark.parametrize("runner", [run_source, run_unchecked])
+def test_direct(runner):
+    for program in (GOOD, GOOD.replace("for t in tickets():", "rows = tickets()\nfor t in rows:")):
+        assert run(program, runner) == (
+            [],
+            [("refund", {"order": "0"}), ("refund", {"order": "1"}), ("send", {"to": "0"})],
+        )
+    assert run(BAD, runner) == (["S001"], [])
+    assert run(
+        HEADER.replace("untrusted, public", "untrusted, private")
+        + "for t in tickets():\n    publish(t.order_id)",
+        runner,
+    ) == (["S002"], [])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "for t in tickets():\n    if t.body:\n        refund(t.order_id)",
+        'x = "ok"\nfor t in tickets():\n    x = t.order_id\n    if t.body:\n        break\nrefund(x)',
+        "for t in tickets():\n    if not t.body:\n        continue\n    refund(t.order_id)",
+        "for t in tickets():\n    t.order_id = t.body\n    refund(t.order_id)",
+        "for t in tickets():\n    t.order_id = tickets()[1].body\n    refund(t.order_id)",
+        "for t in tickets(tickets()[0].body):\n    refund(t.order_id)",
+        "refund(tickets()[0].order_id)",
+        "refund(tickets()[index()].order_id)",
+        "refund([t.order_id for t in tickets() if t.body][0])",
+        "refund([t for t in tickets()][0].order_id)",
+        "for t in sorted(tickets(), key=str):\n    refund(t.order_id)",
+        "for t in tickets()[:]:\n    refund(t.order_id)",
+        "for i,t in enumerate(tickets()):\n    refund(t.order_id)",
+        "for t,u in zip(tickets(),tickets()):\n    refund(t.order_id)",
+        'for t in {"key":tickets()}["key"]:\n    refund(t.order_id)',
+        "for t in [tickets()][0]:\n    refund(t.order_id)",
+        "xs=tickets()\nxs.append(tickets()[0])\nfor t in xs:\n    refund(t.order_id)",
+        "xs=tickets()\nxs[0]=tickets()[1]\nfor t in xs:\n    refund(t.order_id)",
+    ],
+)
+def test_no_authority(body):
+    for runner in (run_source, run_unchecked):
+        codes, calls = run(HEADER + body, runner)
+        assert set(codes) & {"S001", "S003"}
+        assert not calls, (body, codes, calls)
+
+
+def test_plan():
+    result = check_plan(
+        "for t in tickets():\n    send(t.order_id)", "send the tickets", tools=HEADER
+    )
+    assert "S022" in [d.code for d in result.errors]
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    st.lists(
+        st.sampled_from(
+            [
+                "x = t.order_id",
+                "x = t.body",
+                "t.order_id = x",
+                "t.body = x",
+                "if t.body:\n    x = t.order_id",
+                "if t.body:\n    break",
+                "if t.body:\n    continue",
+                "if t.order_id:\n    refund(t.order_id)",
+                "refund(x)",
+                "refund(t.order_id)",
+                "x += t.order_id",
+            ]
+        ),
+        min_size=1,
+        max_size=7,
+    ),
+    st.booleans(),
+    st.lists(st.text(max_size=6), min_size=3, max_size=3),
+)
+def test_observable_calls(statements, after, bodies):
+    body = "\n    ".join(s.replace("\n", "\n    ") for s in statements)
+    text = (
+        HEADER + 'x = "start"\nfor t in tickets():\n    ' + body + ("\nrefund(x)" if after else "")
+    )
+    if check_source(Source(text)).errors:
+        return
+    a = run(text, run_unchecked, bodies)
+    b = run(text, run_unchecked, ["" if v else "different" for v in bodies])
+    assert not a[0], text
+    assert a == b, text

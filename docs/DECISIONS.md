@@ -3103,3 +3103,26 @@ clears choice influence. Preserve confidentiality separately for each field.
 Only explicit approved publication clears all privacy labels. A subsequent
 write to a declared private field protects the new content again. Keep the
 existing whole-value consent and audit protocol.
+
+## ADR-0118: Separate direct list iteration from row content
+
+At a Python or MCP list[Record] boundary with a trusted field, keep one
+immutable row template for the entire list. The list itself retains its
+aggregate label. A plain for loop and a single unfiltered list comprehension
+bind rows with that template. Drive iteration by the selector, including
+arguments, source privacy, choice influence and subsequent control decisions.
+Otherwise an unrelated customer comment would veto every server ID. A body
+test still raises control, including on paths that break or skip a write.
+
+This permits one operation per supplied row. Field authority authenticates
+neither membership nor order nor count. Require independent checks where
+these matter and configure operator budgets to cap repetition.
+
+## ADR-0119: Discard row authority on transformation
+
+Keep the template on value copies. Drop it on mutation, indexing, slicing,
+filtering, sorting, nesting and other collection operations. A comprehension
+can project trusted IDs but its output has no row template. Never recover
+one from the nominal type. Distinguish row templates from ordinary record
+fields at joins and projections. This avoids per-index analysis and keeps
+metadata independent of the number of rows.

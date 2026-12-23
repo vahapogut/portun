@@ -1,0 +1,24 @@
+record Ticket:
+    order_id: trusted[str]
+    body: str
+
+extern python "shop":
+    @source(untrusted, public)
+    def tickets(key: str = "current") -> list[Ticket]
+
+    @source(untrusted, public)
+    def index() -> int
+
+    @sink(external)
+    def send(to: dest[str]) -> None
+
+    @sink(local)
+    def refund(order: trusted[str]) -> None
+
+    @sink(public)
+    def publish(text: str) -> None
+
+for t in tickets():
+    refund(t.order_id)
+ids = [t.order_id for t in tickets()]
+send(ids[0])
