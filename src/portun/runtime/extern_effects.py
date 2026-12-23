@@ -1,4 +1,4 @@
-"""Observed CPython effects of Python externs (ADR-0123 through ADR-0127).
+"""Observed CPython effects of Python externs (ADR-0123 through ADR-0128).
 
 This is a mistake detector. Native code and existing descriptors can perform
 I/O without an audit event. No claim about a remote operation follows from
@@ -8,9 +8,9 @@ observing a socket.
 from __future__ import annotations
 
 import functools
+import gc
 import importlib
 import os
-import platform
 import sys
 import threading
 from collections.abc import Callable, Iterator
@@ -103,7 +103,19 @@ _ALLOWED = {
 }
 
 
-def hint(info: ExternInfo, effect: str) -> str:
+def hints(info: ExternInfo, violation: Violation) -> list[str]:
+    """What to do about a blocked effect."""
+    found = [_declare(info, violation.effect)]
+    if violation.event in ("sqlite3.connect", "dbm.open"):
+        found.insert(
+            0,
+            "opening a database counts as a file change: to only read it, use "
+            'sqlite3.connect("file:shop.db?mode=ro", uri=True), or flag="r" with shelve and dbm',
+        )
+    return found
+
+
+def _declare(info: ExternInfo, effect: str) -> str:
     """How to declare ``effect``. ``@read_only`` and a sink exclude each other (``E218``), so
     the advice depends on what the function declares already."""
     declared = f"@sink({info.sink.kind.value})" if info.sink else "@read_only"
@@ -129,6 +141,11 @@ def hint(info: ExternInfo, effect: str) -> str:
 class Violation(Exception):
     """Delivered on the interpreter thread even if the extern caught PermissionError."""
 
+    def __init__(self, effect: str, event: str) -> None:
+        super().__init__(effect)
+        self.effect = effect
+        self.event = event
+
 
 @dataclass(eq=False, slots=True)
 class Window:
@@ -137,14 +154,15 @@ class Window:
     name: str
     allowed: frozenset[str]
     effects: set[str] = field(default_factory=set)
-    blocked: str | None = None
+    blocked: tuple[str, str] | None = None  # the first effect and its event
     closed: bool = False
 
 
 # What Python does for itself is no effect of the function that needs it (ADR-0127): on Windows
 # a socket pair and a pipe connect the process to itself, an event loop wakes itself over such
 # a pair, the first search for the temporary folder writes a test file, find_library() runs
-# ldconfig, and a process of its own removes forgotten shared memory.
+# ldconfig, and a process of its own removes forgotten shared memory. The platform module runs
+# uname, file or ver, and IDLE sends what a function prints to its window (ADR-0128).
 _PYTHON_ITSELF = (
     ("socket", "socketpair"),
     ("multiprocessing.connection", "Pipe"),
@@ -153,7 +171,29 @@ _PYTHON_ITSELF = (
     ("asyncio.proactor_events", "BaseProactorEventLoop", "_write_to_self"),
     ("tempfile", "_get_default_tempdir"),
     ("ctypes.util", "find_library"),
+    ("platform", "_Processor"),
+    ("platform", "_syscmd_file"),
+    ("platform", "_syscmd_ver"),
+    ("idlelib.rpc", "SocketIO", "putmessage"),
     ("multiprocessing.resource_tracker", "ResourceTracker"),
+)
+# Any line may be the one that opens, renames or removes a log file (ADR-0128).
+_LOG_FILE = ("logging", "Handler", "handle")
+
+# The garbage collector runs in whatever call needs memory at that moment. An object that it
+# releases may still remove its files and end its processes (ADR-0128).
+_CLEAN_UP = frozenset(
+    {
+        "os.remove",
+        "os.rmdir",
+        "os.chmod",  # Windows removes a read-only file only after a chmod
+        "os.chflags",
+        "shutil.rmtree",
+        "os.kill",
+        "os.killpg",
+        "signal.pidfd_send_signal",
+        "_winapi.TerminateProcess",
+    }
 )
 
 # Like the pure audit hook, these registrations are process-wide. An empty
@@ -180,9 +220,10 @@ def _codes(*helpers: Any) -> dict[int, Any]:
     return {id(code): code for m in members if (code := getattr(m, "__code__", None))}
 
 
-def _python_itself() -> bool:
+def _python_itself(effect: str) -> bool:
     """Whether one of these is running: matched by its code, never by a name or a path."""
-    codes = _codes(*(_find(*helper) for helper in _PYTHON_ITSELF))
+    helpers = (*_PYTHON_ITSELF, _LOG_FILE) if effect == "files" else _PYTHON_ITSELF
+    codes = _codes(*(_find(*helper) for helper in helpers))
     frame: FrameType | None = sys._getframe(1)
     while frame:
         if id(frame.f_code) in codes:
@@ -260,12 +301,16 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
     effect = _classify(event, args)
     if effect is None:
         return
-    if all(not w.closed and effect in w.effects and effect in w.allowed for w in owners):
+    collecting = getattr(_local, "collecting", False)
+    if collecting:
+        if event in _CLEAN_UP:
+            return
+    elif all(not w.closed and effect in w.effects and effect in w.allowed for w in owners):
         return  # permitted and recorded before
-    if _python_itself():
+    if _python_itself(effect):
         return
     with _lock:
-        current = [window for window in owners if not window.closed]
+        current = [] if collecting else [window for window in owners if not window.closed]
         # Work that outlived its call, or that an import started, may do what its call
         # declared if the running calls declare it as well (ADR-0126). It is not their act.
         left_over = not current
@@ -277,13 +322,18 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
             if not left_over or not lacking:
                 window.effects.add(effect)
             if not left_over and effect not in window.allowed:
-                window.blocked = window.blocked or effect
+                window.blocked = window.blocked or (effect, event)
         if not lacking:
             return
         text = f"blocked extern effect: {effect}"
         if left_over:
-            text += f" (a background thread may do only what {lacking[0].name}() declares)"
+            who = "the garbage collector" if collecting else "a background thread"
+            text += f" ({who} may do only what {lacking[0].name}() declares)"
         raise PermissionError(text)
+
+
+def _collection(phase: str, info: dict[str, int]) -> None:
+    _local.collecting = phase == "start"
 
 
 def inherit(fn: Callable[..., Any], *, job: bool = False) -> Callable[..., Any]:
@@ -370,6 +420,7 @@ def install() -> None:
         return submit(pool, inherit(fn, job=True), *args, **kwargs)
 
     ThreadPoolExecutor.submit = submit_owned  # type: ignore[assignment, method-assign]
+    gc.callbacks.append(_collection)
     sys.addaudithook(_hook)
 
 
@@ -391,9 +442,6 @@ def importing(module: str) -> Iterator[None]:
 def observe(info: ExternInfo) -> Iterator[Window]:
     """Keep conversion and property access under the same limits as the call."""
     sandbox._install()
-    # Cache platform probes (ver on Windows, uname on some Unix systems)
-    # before an SDK asks for its user-agent string within the call.
-    platform.platform()
     kind = info.sink.kind.value if info.sink else "read" if info.read_only else "plain"
     window = Window(info.name, _ALLOWED[kind])
     sandbox._enter()
@@ -408,4 +456,4 @@ def observe(info: ExternInfo) -> Iterator[Window]:
             _active.discard(window)
         sandbox._leave()
         if window.blocked:
-            raise Violation(window.blocked) from None
+            raise Violation(*window.blocked) from None
