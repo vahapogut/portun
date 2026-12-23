@@ -13,6 +13,13 @@ All notable changes to Portun are listed here. The format follows
 - Direct iteration over an extern's `list[Record]` preserves [field labels](docs/spec.md#field-labels)
   in a plain loop or a single unfiltered list comprehension. Indexes, transformations
   and mutations still use the aggregate. Use [budgets](docs/operators.md) to cap calls.
+- MCP tools can declare list, number and boolean results directly when the output
+  schema is an object with a single property, `result`, marked as required.
+  Servers built with official MCP SDKs use this format. A response that does
+  not match the envelope raises `R320`. See [Structured result envelopes](docs/mcp.md#structured-result-envelopes).
+- The [refund example](examples/field_labels/refunds/) uses a server-assigned
+  order ID, limits the model's decision with `allowlist.match` and caps calls
+  with a tool budget.
 
 ### Fixed
 

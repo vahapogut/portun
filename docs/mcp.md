@@ -151,7 +151,8 @@ call goes there.
    breaks. Any other type is read from the result's structured content, or else from its one
    text part as JSON, and converted and checked like the result of a Python function: a
    missing field is `R301`, a value of the wrong type `R303`, and a field the record does
-   not declare is dropped.
+   not declare is dropped. For the `{"result": ...}` format, see
+   [Structured result envelopes](#structured-result-envelopes).
 5. **Stop.** When the program ends, every server is stopped: its input is closed, then it is
    terminated. A session with a server at a url is closed with `DELETE`.
 
