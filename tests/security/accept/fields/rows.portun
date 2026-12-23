@@ -12,6 +12,9 @@ extern python "shop":
     @sink(external)
     def send(to: dest[str]) -> None
 
+    @source(trusted, public)
+    def receipt(order: trusted[str]) -> str
+
     @sink(local)
     def refund(order: trusted[str]) -> None
 
@@ -20,5 +23,4 @@ extern python "shop":
 
 for t in tickets():
     refund(t.order_id)
-ids = [t.order_id for t in tickets()]
-send(ids[0])
+ids = [receipt(t.order_id) for t in tickets()]

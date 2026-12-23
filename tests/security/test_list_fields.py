@@ -25,6 +25,8 @@ class Shop:
     def resolve(self, module, name):
         if name == "tickets":
             return lambda key: [{"order_id": str(i), "body": v} for i, v in enumerate(self.bodies)]
+        if name == "receipt":
+            return lambda order: order
         if name == "index":
             return lambda: 0
         return lambda **kwargs: self.calls.append((name, kwargs))
@@ -41,14 +43,18 @@ def test_direct(runner):
     for program in (GOOD, GOOD.replace("for t in tickets():", "rows = tickets()\nfor t in rows:")):
         assert run(program, runner) == (
             [],
-            [("refund", {"order": "0"}), ("refund", {"order": "1"}), ("send", {"to": "0"})],
+            [("refund", {"order": "0"}), ("refund", {"order": "1"})],
         )
     assert run(BAD, runner) == (["S001"], [])
-    assert run(
-        HEADER.replace("untrusted, public", "untrusted, private")
+    codes, calls = run(
+        HEADER.replace("untrusted, public", "untrusted, private").replace(
+            "@sink(public)", "@sink(public, allow_untrusted_control=True)"
+        )
         + "for t in tickets():\n    publish(t.order_id)",
         runner,
-    ) == (["S002"], [])
+    )
+    assert "S002" in codes
+    assert not calls
 
 
 @pytest.mark.parametrize(
@@ -61,6 +67,8 @@ def test_direct(runner):
         "for t in tickets():\n    t.order_id = tickets()[1].body\n    refund(t.order_id)",
         "for t in tickets(tickets()[0].body):\n    refund(t.order_id)",
         "refund(tickets()[0].order_id)",
+        "refund([t.order_id for t in tickets()][0])",
+        "for t in tickets():\n    send(t.order_id)",
         "refund(tickets()[index()].order_id)",
         "refund([t.order_id for t in tickets() if t.body][0])",
         "refund([t for t in tickets()][0].order_id)",

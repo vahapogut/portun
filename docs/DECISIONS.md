@@ -3109,12 +3109,15 @@ existing whole-value consent and audit protocol.
 At a Python or MCP list[Record] boundary with a trusted field, keep one
 immutable row template for the entire list. The list itself retains its
 aggregate label. A plain for loop and a single unfiltered list comprehension
-bind rows with that template. Drive iteration by the selector, including
+bind rows with that template. Project fields with the selector, including
 arguments, source privacy, choice influence and subsequent control decisions.
 Otherwise an unrelated customer comment would veto every server ID. A body
 test still raises control, including on paths that break or skip a write.
 
-This permits one operation per supplied row. Field authority authenticates
+Keep the aggregate on the control PC (I3), loop-carried values and
+comprehension result. Only sinks allowing untrusted control can run under
+an untrusted list. A row read also carries the data PC so a body condition
+cannot select an ID even for such a sink. This permits one operation per supplied row. Field authority authenticates
 neither membership nor order nor count. Require independent checks where
 these matter and configure operator budgets to cap repetition.
 
