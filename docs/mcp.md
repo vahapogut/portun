@@ -339,3 +339,13 @@ checked exactly like the program.
 written with the standard library, a ticket that carries a prompt injection, and a naive
 version that the checker refuses. Its `over_http` folder runs the same program against the
 same helpdesk served over Streamable HTTP, with a bearer key.
+
+## Structured result envelopes
+
+At startup Portun recognizes an object output schema with exactly one
+property named `result` and `required: ["result"]`. For lists and other
+returns except records, strings, dictionaries and None, it compares the
+declared type with that property's schema (S020). For example, a list tool
+can return `"structuredContent": {"result": [{"id": 42}]}`. A missing or
+extra field, bare array or text-only answer fails with R320. The schema
+selects the format once. Only the program declares field authority.

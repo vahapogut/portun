@@ -290,3 +290,33 @@ def test_only_reviewed_mcp_field_can_be_a_destination(shop):
     reviewed = HEADER.replace("email: str", "email: trusted[str]")
     assert not codes(server.run(reviewed + body)[0])
     assert server.calls()[-1]["name"] == "send_email"
+
+
+WRAPPED = (
+    HEADER.replace("-> Order", "-> list[Order]").replace("total: float", "total: trusted[float]")
+    + 'for row in get_order("A-17"):\n    print(row.total)\n'
+)
+
+
+def test_wrapped_list(shop):
+    result, out = shop("wrap").run(WRAPPED)
+    assert result.diagnostics == []
+    assert out == "45.0\n"
+
+
+@pytest.mark.parametrize("mode", ["wrap_wrong", "wrap_optional", "wrap_second"])
+def test_invalid_wrapper_schema(shop, mode):
+    server = shop(mode)
+    result, _ = server.run(WRAPPED)
+    assert codes(result) == ["S020"]
+    assert server.calls() == []
+
+
+@pytest.mark.parametrize("mode", ["wrap_extra", "wrap_missing", "wrap_bare", "wrap_absent"])
+def test_invalid_wrapper_payload(shop, mode):
+    result, _ = shop(mode).run(WRAPPED)
+    [diag] = result.diagnostics
+    assert (diag.code, diag.message) == (
+        "R320",
+        "MCP tool 'get_order' of server 'shop' must return structuredContent with exactly the field 'result'",
+    )

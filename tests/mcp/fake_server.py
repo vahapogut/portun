@@ -66,6 +66,17 @@ def tools(mode: str, changed: bool) -> list[dict[str, Any]]:
         "properties": {"email": {"type": "string"}, "total": {"type": "number"}},
         "required": ["email", "total"],
     }
+    if mode.startswith("wrap"):
+        item = {"type": "string"} if mode == "wrap_wrong" else output
+        output = {
+            "type": "object",
+            "properties": {"result": {"type": "array", "items": item}},
+            "required": ["result"],
+        }
+        if mode == "wrap_optional":
+            output["required"] = []
+        if mode == "wrap_second":
+            output["properties"]["extra"] = {"type": "string"}
     if mode == "output_mismatch":
         output = {"type": "array"}
     get_order = {
@@ -198,6 +209,15 @@ def answer_call(mode: str, params: dict[str, Any]) -> dict[str, Any]:
     if name == "get_order":
         total: Any = "a lot" if mode == "wrong_type" else 45.0
         order = {"email": "ada@example.com", "total": total, "note": INJECTED_NOTE}
+        if mode.startswith("wrap"):
+            if mode == "wrap_absent":
+                return {"content": [{"type": "text", "text": json.dumps([order])}]}
+            value = {
+                "wrap_extra": {"result": [order], "extra": 1},
+                "wrap_missing": {},
+                "wrap_bare": [order],
+            }.get(mode, {"result": [order]})
+            return {"structuredContent": value}
         return {
             "content": [{"type": "text", "text": json.dumps(order)}],
             "structuredContent": order,

@@ -482,6 +482,22 @@ def _record_problem(
     return None
 
 
+def _wrapped(info: ExternInfo, tool: Tool, records: Mapping[str, RecordInfo]) -> bool:
+    """Only the verified schema can opt into an envelope (ADR-0122)."""
+    result = _unwrapped(info.returns)
+    schema = tool.output_schema
+    if not schema or not result or result.name in records or result.name in ("str", "dict", "None"):
+        return False
+    properties = schema.get("properties")
+    return (
+        schema.get("type") == "object"
+        and isinstance(properties, Mapping)
+        and set(properties) == {"result"}
+        and schema.get("required") == ["result"]
+        and isinstance(properties["result"], Mapping)
+    )
+
+
 def compare_tool(info: ExternInfo, tool: Tool, records: Mapping[str, RecordInfo]) -> str | None:
     """Why the declaration of ``info`` does not describe ``tool`` (the label of ``S020``),
     or None. Every argument goes to the property of its declared name, and the checker and
@@ -513,7 +529,10 @@ def compare_tool(info: ExternInfo, tool: Tool, records: Mapping[str, RecordInfo]
             )
     returns = _unwrapped(info.returns)
     if returns is not None and returns.name not in ("str", "None") and tool.output_schema:
-        problem = _type_problem(info.returns, tool.output_schema, records, sending=False)
+        output = tool.output_schema
+        if _wrapped(info, tool, records):
+            output = output["properties"]["result"]
+        problem = _type_problem(info.returns, output, records, sending=False)
         if problem is not None:
             return (
                 f"`{info.name}` is declared to return `{type_text(info.returns)}`; "
@@ -538,7 +557,7 @@ def _too_deep(value: object) -> bool:
     return False
 
 
-def tool_result(result: Mapping[str, Any], info: ExternInfo) -> Any:
+def tool_result(result: Mapping[str, Any], info: ExternInfo, *, wrapped: bool = False) -> Any:
     """The Python value of a ``tools/call`` result, for ``to_portun`` to check against the
     declared type. Only text content is accepted in this version. A declared ``str`` is the
     text parts joined by line breaks; any other type is ``structuredContent`` when the
@@ -568,7 +587,14 @@ def tool_result(result: Mapping[str, Any], info: ExternInfo) -> Any:
     if returns.name == "str":
         return "\n".join(texts)
     declared = f"`{info.name}` is declared to return `{type_text(info.returns)}`"
-    if "structuredContent" in result:
+    if wrapped:
+        envelope = result.get("structuredContent")
+        if not isinstance(envelope, dict) or set(envelope) != {"result"}:
+            raise Fault(
+                "R320", f"{who} must return structuredContent with exactly the field 'result'"
+            )
+        value = envelope["result"]
+    elif "structuredContent" in result:
         value = result["structuredContent"]
     elif len(texts) == 1:
         try:
@@ -610,6 +636,7 @@ class MCPServers:
         self._listings: dict[str, dict[str, Tool | None]] = {}
         self._unusable: dict[str, int] = {}
         """How many entries of each server's last list could not be a tool."""
+        self._wrapped_results: dict[tuple[str, str, str], bool] = {}
         self._verified: dict[tuple[str, str], str] = {}
         """The fingerprint of every tool that was compared with its declaration."""
         self._changed: set[tuple[str, str]] = set()
@@ -723,6 +750,7 @@ class MCPServers:
         problem = compare_tool(info, tool, records)
         if problem is not None:
             return Mismatch(problem, help, "S020")
+        self._wrapped_results[server, info.tool, info.name] = _wrapped(info, tool, records)
         self._verified[server, info.tool] = tool.fingerprint
         return None
 
@@ -764,7 +792,9 @@ class MCPServers:
 
         def call(**arguments: Any) -> Any:
             plain = {name: to_python(value) for name, value in arguments.items()}
-            return tool_result(self.call_tool(info.server or "", info.tool, plain), info)
+            server = info.server or ""
+            wrapped = self._wrapped_results[server, info.tool, info.name]
+            return tool_result(self.call_tool(server, info.tool, plain), info, wrapped=wrapped)
 
         return call
 

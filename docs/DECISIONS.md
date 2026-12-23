@@ -3148,3 +3148,12 @@ nested fields, stopping at recursive edges. S017 permits only trusted paths
 already promised by an untrusted shipped definition. S019 permits none on
 known untrusted results. Apply the same comparison to resolved Python objects
 so re-exporting a function cannot change its authority.
+
+## ADR-0122: Recognize MCP result envelopes at verification
+
+For non-record returns other than strings, dictionaries and None, accept
+an object schema with exactly one required property named result. Compare
+that property's schema and remember the decision per declaration. At call
+time require exactly that structured envelope. Never infer wrapping from
+the payload or use a text fallback for a missing envelope. Ordinary value
+conversion and the program's source labels remain authoritative.
