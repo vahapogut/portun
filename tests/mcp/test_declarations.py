@@ -123,13 +123,6 @@ DECORATOR_CASES = [
         6,
     ),
     (
-        'extern python "m":\n    @read_only\n    def f()\n',
-        "E212",
-        "@read_only is only for the tools of an `extern mcp` block",
-        2,
-        6,
-    ),
-    (
         'extern python "m":\n    @tool("f")\n    def f()\n',
         "E212",
         "@tool is only for the tools of an `extern mcp` block",

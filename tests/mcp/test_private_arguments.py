@@ -32,7 +32,7 @@ def check(text: str):
 def test_the_checker_refuses_a_private_value_for_a_read_only_tool():
     [diagnostic] = check(LEAK).diagnostics
     assert diagnostic.code == "S021"
-    assert diagnostic.message == "private value reaches an MCP tool"
+    assert diagnostic.message == "private value reaches a read-only extern"
     assert (diagnostic.span.line, diagnostic.span.col) == (17, 18)
     assert diagnostic.label == LABEL
     assert diagnostic.help == HELP

@@ -3157,3 +3157,32 @@ that property's schema and remember the decision per declaration. At call
 time require exactly that structured envelope. Never infer wrapping from
 the payload or use a text fallback for a missing envelope. Ordinary value
 conversion and the program's source labels remain authoritative.
+
+## ADR-0123: Bound observed Python extern effects by the declaration
+
+A missing sink permits file reads. Python @read_only permits network queries
+and requires explicit private parameters just like MCP. Local permits file
+changes, external and public add network access, dangerous also permits
+processes. The existing control, privacy, operator and approval checks precede
+this mandatory check. S017 and S019 still apply. A query that also writes a
+cache and has no destination has no combined read-only/local declaration.
+
+## ADR-0124: Observe the call and conversion with a sticky audit hook
+
+Classify known CPython mutation, network and process events before execution.
+SQLite connections count as writes unless in memory or explicitly read-only.
+Ignore open descriptors, the null device, Windows socketpair plumbing and
+unclassified events. Share pure-window bytecode suppression. Record observed
+effects on result events. S027 survives caught exceptions and blocks the
+attempt, without undoing earlier effects. Keep the returned flag separate
+from conversion (ADR-0099). Importing the extern module happens beforehand.
+This detects mistakes, with no guarantee against hostile Python or native code.
+
+## ADR-0125: Carry effect windows across thread boundaries
+
+Bind calls to thread-local state so a new Context cannot erase them. Propagate
+ownership to child threads and submitted pool jobs. A worker with no owner
+during a call must respect all active windows. Exclude Portun infrastructure
+threads. Reject late effects on inherited closed windows, even if previously
+allowed. A finished program cannot retroactively report a late thread error.
+Use a separate process when unrelated application threads must run concurrently.
