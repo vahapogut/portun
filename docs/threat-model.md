@@ -514,8 +514,8 @@ Even inside the model, some things stay the developer's responsibility:
   supply no authority. Untrusted arguments and selections still propagate.
   In direct list iteration, an ID claim covers neither membership nor order
   nor count. An attacker who can add rows can increase the number of actions.
-  Set [operator budgets](operators.md) for calls and totals. A body-dependent
-  decision can block even a local sink (`S003`). Indexing loses field precision.
+  Set [operator budgets](operators.md) for calls and totals. Body-dependent calls
+  require a sink that permits untrusted control. Indexing loses field precision.
   A trusted ID proves no ownership. The service must check authorization.
   A private source covers the entire record. Containers and indirect updates
   can lose precision and retain the aggregate label. Model extraction refuses

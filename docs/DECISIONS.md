@@ -3130,15 +3130,16 @@ one from the nominal type. Distinguish row templates from ordinary record
 fields at joins and projections. This avoids per-index analysis and keeps
 metadata independent of the number of rows.
 
-## ADR-0120: Distinguish row-driven decisions from iteration itself
+## ADR-0120: Respect the declared control policy for mixed rows
 
-Differential testing found that a local sink with a constant argument
-after a body-dependent break could run a different number of times. For
-mixed list sources mark untrusted content through joins. A control decision
-on that content requires S003 even for sinks allowing untrusted iteration.
-Only plain iteration may ignore this extra restriction on the source itself.
-Keep its ordinary integrity and privacy, argument and back-edge dependencies.
-Endorsement clears the restriction along with untrusted integrity.
+Apply the existing S003 rule to row-dependent decisions. For sinks allowing
+untrusted control, compare trusted arguments at matching call sites and
+iterations. Only strict sinks require identical call sequences.
+
+Rejected alternative: a separate row restriction overriding the sink policy.
+It blocked ordinary local notes and counters when a developer added a
+trusted ID. It confused permission to choose whether to call with authority
+over the arguments.
 
 ## ADR-0121: Compare field authority at protected extern boundaries
 

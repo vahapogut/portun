@@ -1214,7 +1214,7 @@ class Interpreter:
         data_pc, control_pc, iter_pc = frame.data_pc, frame.control_pc, frame.iter_pc
         outer = (frame.brk, frame.cont, frame.ret)
         row = iterable.fields.iteration_row() if iterable.fields else None
-        iteration = iterable.label.iteration_control(row)
+        iteration = iterable.label
         element = combine([iterable.label.one()])  # an item is computed from the iterable
         returns = BOTTOM
         iterator = iter(items)
@@ -1253,7 +1253,6 @@ class Interpreter:
             iteration = iteration | frame.brk | frame.ret
             if row:
                 row = row.select(frame.brk | frame.ret)
-        iteration = iteration | iterable.label
         self._loop_exit(
             stmt, frame, written, iteration, returns, outer, data_pc, control_pc, iter_pc
         )
@@ -1573,7 +1572,6 @@ class Interpreter:
         ):
             row = iterable.fields.iteration_row()
         iteration = iterable.label
-        membership = iteration.iteration_control(row)
         element = combine([iterable.label.one()])
         result = BOTTOM
         iterator = iter(items)
@@ -1596,7 +1594,7 @@ class Interpreter:
             # Like a loop: the variable gets the iterable's label, the data-pc is not raised.
             frame.data_pc, frame.control_pc = (
                 data_pc,
-                control_pc | (membership if row else iteration),
+                control_pc | iteration,
             )
             self.assign(
                 gen.target, Labeled(item, element.revealed(iteration), row), frame, fresh=True
@@ -2005,9 +2003,7 @@ class Interpreter:
                     help=help,
                 )
                 raise self._blocked(error, call.span, info.name, values, **blocked)
-            if (
-                not sink.allow_untrusted_control or control.row_control
-            ) and control.untrusted:  # I3
+            if not sink.allow_untrusted_control and control.untrusted:  # I3
                 text = "called while the control flow depends on untrusted data"
                 help = [
                     "call it outside of branches and loops that depend on untrusted data",

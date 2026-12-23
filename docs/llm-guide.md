@@ -196,7 +196,7 @@ label, a sink, a qualifier or a parameter is an error.
 - Operators, f-strings, built-ins, methods and indexing join the labels of their inputs.
 - Direct extern records and plain `list[Record]` loops or unfiltered list comprehensions retain `trusted[T]` fields. Indexes and transformed lists use the aggregate. Limit calls with budgets.
 - `x.field` carries selection and argument labels. `private[T]` protects a field. A private source covers all fields. Writes use actual inputs and control.
-- Approving a record keeps field privacy unless explicitly published. Whole uses join labels. A body decision can block local sinks (S003). An ID claim cannot guarantee row count or order.
+- Approving a record keeps field privacy unless explicitly published. Whole uses join labels. Body decisions require permitted untrusted control. An ID claim cannot guarantee row count or order.
 - A value assigned inside `if c:` gets the label of `c` too, even when the branch did not run.
 - A loop over an untrusted list makes its loop variable untrusted, and also every variable the
   loop changes, such as a counter: how many times it ran depends on the data.

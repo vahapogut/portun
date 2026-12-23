@@ -718,9 +718,8 @@ and private. Passing `ticket.body` to `preview_refund` gives `S001`.
   untrusted argument makes even the ID untrusted.
 - The iterable still raises the control-pc with its aggregate label. A local
   `refund(t.order_id)` can run in that loop. An external sink refusing untrusted
-  control still rejects it. A decision based on untrusted mixed-row content
-  blocks even permissive sinks (`S003`, ADR-0120). This restriction propagates
-  by join. It applies to the contents, independently of the loop's membership.
+  control still rejects it. Row-dependent decisions respect the sink's
+  `allow_untrusted_control` setting (ADR-0120).
 - No field claim authenticates membership, order or count. Someone able to
   add rows can increase calls. Set per-tool [budgets](operators.md).
   Constant and variable indexing, slices, sorting, filters, `enumerate`, `zip`,

@@ -141,3 +141,21 @@ def test_observable_calls(statements, after, bodies):
     b = run(text, run_unchecked, ["" if v else "different" for v in bodies])
     assert not a[0], text
     assert a == b, text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        'for t in tickets():\n    if "refund" in t.body:\n        note(t.body)',
+        'for t in tickets():\n    if t.body == "":\n        continue\n    note(f"ticket {t.order_id}: {t.body}")',
+        'n = 0\nfor t in tickets():\n    if "refund" in t.body:\n        n += 1\nif n > 0:\n    note(f"{n} refund requests")',
+    ],
+)
+def test_permitted_notes(body):
+    text = HEADER + "    @sink(local)\n    def note(s: str) -> None\n" + body
+    for runner in (run_source, run_unchecked):
+        codes, calls = run(text, runner, ("refund", ""))
+        assert not codes
+        assert len(calls) == 1
+        strict = text.replace("@sink(local)", "@sink(local, allow_untrusted_control=False)")
+        assert "S003" in run(strict, runner, ("refund", ""))[0]

@@ -90,7 +90,6 @@ def source_fields(
     if result and result.name == "list" and result.args:
         item = decls.records.get(result.args[0].name)
         if item and item.split_integrity:
-            source = replace(source, row_control=source.untrusted)
             fields = labels_for(item, source=source)
             if fields:
                 return source, replace(fields, template=True)

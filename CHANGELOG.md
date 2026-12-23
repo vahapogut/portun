@@ -14,11 +14,6 @@ All notable changes to Portun are listed here. The format follows
   in a plain loop or a single unfiltered list comprehension. Indexes, transformations
   and mutations still use the aggregate. Use [budgets](docs/operators.md) to cap calls.
 
-### Changed
-
-- A decision based on untrusted mixed-row content can block even a local sink
-  with `S003`. Normal loop control still depends on the list as a whole.
-
 ### Fixed
 
 - S017 and S019 reject unsupported trusted fields in shipped and known

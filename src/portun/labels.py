@@ -1,6 +1,6 @@
 """The label lattice (SPEC §5).
 
-A label has five parts:
+A label has four parts:
 
 * **integrity**: ``trusted`` ⊑ ``untrusted`` (who could have influenced the value);
 * **confidentiality**: ``public`` ⊑ ``private`` (who may see the value);
@@ -10,8 +10,6 @@ A label has five parts:
 * **choice**: how the value depends on the choices that ``allowlist.match`` lets untrusted
   data make (ADR-0067, ADR-0079), ``none`` ⊑ ``picked`` ⊑ ``derived`` ⊑ ``several`` ⊑
   ``assembled``.
-* **row_control**: untrusted mixed-row content also restricts permissive sinks
-  when it drives control flow (ADR-0120).
 
 ``join`` (``|``) takes the higher integrity, the higher confidentiality, the higher choice
 level and the union of the provenance. Literals are ``(trusted, public)``, the bottom of the
@@ -85,13 +83,6 @@ class Label:
     confidentiality: Confidentiality = Confidentiality.PUBLIC
     provenance: frozenset[SourceRef] = field(default=frozenset())
     choice: Choice = Choice.NONE
-    row_control: bool = False
-
-    def iteration_control(self, row: FieldLabels | None) -> Label:
-        """ADR-0120: only the row content restriction is absent on plain iteration."""
-        if row and self.row_control and not row.selector.row_control:
-            return replace(self, row_control=False)
-        return self
 
     @property
     def influenced(self) -> bool:
@@ -128,7 +119,6 @@ class Label:
             other.integrity <= self.integrity
             and other.confidentiality <= self.confidentiality
             and other.choice <= self.choice
-            and other.row_control <= self.row_control
             and other.provenance <= self.provenance
         ):
             return self  # nothing new: the runtime joins labels on every operation
@@ -136,7 +126,6 @@ class Label:
             self.integrity <= other.integrity
             and self.confidentiality <= other.confidentiality
             and self.choice <= other.choice
-            and self.row_control <= other.row_control
             and self.provenance <= other.provenance
         ):
             return other
@@ -145,7 +134,6 @@ class Label:
             max(self.confidentiality, other.confidentiality),
             self.provenance | other.provenance,
             max(self.choice, other.choice),
-            self.row_control or other.row_control,
         )
 
     __or__ = join
@@ -156,20 +144,15 @@ class Label:
             self.integrity <= other.integrity
             and self.confidentiality <= other.confidentiality
             and self.choice <= other.choice
-            and self.row_control <= other.row_control
         )
 
     def without_provenance(self) -> Label:
-        return Label(
-            self.integrity, self.confidentiality, choice=self.choice, row_control=self.row_control
-        )
+        return Label(self.integrity, self.confidentiality, choice=self.choice)
 
     def with_choice(self, choice: Choice) -> Label:
         if choice is self.choice:
             return self
-        return Label(
-            self.integrity, self.confidentiality, self.provenance, choice, self.row_control
-        )
+        return Label(self.integrity, self.confidentiality, self.provenance, choice)
 
     def without_choice(self) -> Label:
         """For labels that only decide whether a sink may run (the abort label)."""
@@ -216,7 +199,7 @@ class Label:
 BOTTOM = Label()
 """``(trusted, public)``: literals and values built only from literals."""
 
-TOP = Label(Integrity.UNTRUSTED, Confidentiality.PRIVATE, choice=Choice.ASSEMBLED, row_control=True)
+TOP = Label(Integrity.UNTRUSTED, Confidentiality.PRIVATE, choice=Choice.ASSEMBLED)
 """``(untrusted, private)``: the safe fallback when an analysis cannot be precise."""
 
 UNTRUSTED = Label(Integrity.UNTRUSTED)
