@@ -39,6 +39,7 @@ from typing import Any, Final
 from portun import effects
 from portun.config import declares_pure
 from portun.declarations import ExternInfo
+from portun.runtime import extern_effects
 from portun.runtime.sandbox import PureWindow, PythonError, WindowViolation, exact_text
 from portun.runtime.values import (
     Builtin,
@@ -542,7 +543,8 @@ class PythonExterns:
     def _load(self, module: str, name: str) -> _ExternCall:
         extend_sys_path(self.path)
         try:
-            loaded = importlib.import_module(module)
+            with extern_effects.importing(module):
+                loaded = importlib.import_module(module)
         except Exception as error:  # the module's own code failed or it does not exist
             text = f"{type(error).__name__}: {exact_text(error)}"
             raise Fault("R316", f"cannot import Python module '{module}': {text}") from None

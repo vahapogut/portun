@@ -2099,13 +2099,14 @@ class Interpreter:
                     )
                 returned = True
                 value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
+                result = None  # an object may act when it is released: still this call
         except extern_effects.Violation as exc:
             effect = str(exc)
             error = self._security(
                 "S027",
                 call.func.span,
                 f"{info.name}() attempted a forbidden effect: {effect}",
-                help=[extern_effects.HINTS[effect]],
+                help=[extern_effects.hint(info, effect)],
             )
             raise self._blocked(
                 error,
