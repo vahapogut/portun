@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from portun import ast as A
 from portun.abstract import (
@@ -136,8 +136,8 @@ _TOO_COMPLEX_HELP = [
     "define them once, at the top level",
 ]
 _RECURSION_LIMIT = 20_000
-MAX_HANDLE_ROUNDS = 4
-"""Runs of the whole analysis until the handle label is stable; four always suffice."""
+MAX_HANDLE_ROUNDS = 5
+"""Runs of the whole analysis until the handle label is stable; five always suffice."""
 PICK = Label(choice=Choice.PICKED)
 SEVERAL = Label(choice=Choice.SEVERAL)
 """What ``allowlist.filter`` adds to its result in the same case (ADR-0079)."""
@@ -435,7 +435,14 @@ class Checker:
 
     def _fallback(self, value: AValue, what: str, line: int) -> AValue:
         """``(untrusted, private)`` when an analysis does not converge (SPEC Phase 2)."""
-        origin = self._origin(TOP, value.shape, f"{what} (too complex to analyze)", line)
+        # The row-content bit is unreachable without a trusted field declaration.
+        # Keep ordinary fallback diagnostics stable for those programs.
+        top = (
+            TOP
+            if any(r.split_integrity for r in self.decls.records.values())
+            else replace(TOP, row_control=False)
+        )
+        origin = self._origin(top, value.shape, f"{what} (too complex to analyze)", line)
         return value.join(origin)
 
     def _lookup(self, name: str, state: State) -> AValue:
@@ -944,7 +951,7 @@ class Checker:
 
         A round in which the abort label grew is not the last one: an ``assert`` at the end of
         the body decides whether the sinks at its start run in the next iteration (ADR-0068).
-        The label can grow twice at most."""
+        The label can grow three times at most."""
         line = header.line
         body_out = Outcome(None)
         exit_env = head
@@ -2291,8 +2298,8 @@ def analyze_labels(
 
     With pure modules, the analysis runs again until the handle label it assumed covers every
     operation on a Python object it found: a least fixed point. The label of the objects
-    has three parts with two values each (the choice level is ``none`` or ``assembled``
-    there, ADR-0067), so four runs always suffice; ``TOP`` is a fixed point for any
+    has four decision components with two values each (the choice level is ``none`` or ``assembled``
+    there, ADR-0067), so five runs always suffice; ``TOP`` is a fixed point for any
     program."""
     ordered: dict[str, object] = {
         "ordered_llm": ordered_llm,
@@ -2305,9 +2312,9 @@ def analyze_labels(
         handle = BOTTOM_VALUE
         # ADR-0080: the answers of each scripted extern function have a label of their own,
         # found the same way. A round that is not the last raises one of these labels, and
-        # each can be raised three times.
+        # each can be raised four times.
         scripts: dict[str, AValue] = {}
-        for _ in range(MAX_HANDLE_ROUNDS + 3 * len(decls.scripted)):
+        for _ in range(MAX_HANDLE_ROUNDS + 4 * len(decls.scripted)):
             checker = Checker(
                 module, source, resolution, decls, handle, script_labels=scripts, **ordered
             )
