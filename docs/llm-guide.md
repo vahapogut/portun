@@ -176,7 +176,7 @@ extern python "crm":
   `public` (anyone can read it: never receives private data), `dangerous` (commands, code:
   every argument must be trusted).
 - Parameter types: `trusted[T]` and `dest[T]` (the destination of an external sink) only accept
-  trusted values. `private[T]` marks a private field or result, or (MCP) a parameter for private data.
+  trusted values. `private[T]` marks a private field or result, or a private parameter on a Python or MCP `@read_only` extern.
 - `allow_untrusted_control=True` lets a sink be called inside a loop or branch over untrusted
   data. Use it only when every argument that matters is already trusted or checked. Never on a
   `dangerous` sink. To act on each item of an untrusted list without it, loop over
@@ -433,7 +433,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S017` | a `portun.std.*` or `portun_demo.*` declaration asks for less than the shipped one: load it with `use`, or copy it from `portun explain std.http` |
 | `S018` | an `extern` declaration must use the Python function's parameter names, in its order; no `*args`/`**kwargs` |
 | `S019` | a standard library function with a known effect needs its sink and labels (`subprocess.*`: `@sink(dangerous)`); prefer `use std.shell`, `std.files`, `std.http` |
-| `S020` / `S021` | an `extern mcp` tool must match what its server lists: start from `portun mcp inspect <server>`. A `@read_only` tool takes private data only in a `private[T]` parameter; a tool that sends its arguments on (search, web request) is `@sink(external)` |
+| `S020` / `S021` / `S027` | Match MCP schemas. Python externs default to file reads. Use `@read_only` for network queries (private inputs require `private[T]`), local for writes, external/public for sending and dangerous for processes. No rollback. |
 | `S026` / `E225` / `R324` | Remove unavailable tool declarations. Respect operator allowlists, step and model limits, per-tool calls, trusted numeric sums and failure thresholds. Never retry a blocked run automatically. |
 | `S022` / `S023` / `E222` / `R321` | in a plan of `portun plan`: write a destination, path, command or amount exactly as the request writes it, read it with `vars.get`, choose it with `allowlist.match` on `allowlist.named`, or ask `human.approve` or `human.choose`; never build it with `+` or an f-string; leave out `model=`; write no `use`, `extern`, `import` or `test`; keep loops within the limits |
 | `E113` | rewrite the unsupported Python feature (see section 3) |

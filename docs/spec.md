@@ -267,11 +267,12 @@ extern python "portun.std.files":
 | Decorator | Meaning |
 |---|---|
 | `@source(<trusted or untrusted>, <public or private>)` | the result carries this label. A function that returns a value writes one word of each pair; neither has a default, and a missing word is `E216` ([ADR-0072](DECISIONS.md)). `trusted` is a claim that only the developer decides what the function returns: whatever is read back from a file, a database, a cache or a command is untrusted ([ADR-0071](DECISIONS.md)). `public` is a claim that anyone may read it; a direct record can mark individual fields `private[T]`. A private return wrapper or a collection containing private fields conflicts with `public` (`E212`). A function without a return type, or with `-> None`, needs no `@source` |
+| `@read_only` | permits a Python network query. Private inputs require `private[T]`. Cannot be combined with a sink (`E218`). |
 | `@sink(kind)` | the function has an effect; `kind` is `local`, `external`, `public` or `dangerous` |
 | `@sink(kind, allow_untrusted_control=True)` | may be called under untrusted control flow (the default for `local`; never allowed for `dangerous`) |
 | `@sink(kind, require_approval=True)` | a person must approve every call (always on for `dangerous`) |
 
-A function may have both decorators, each at most once. Anything else is `E212` (decorators) or
+A Python function may combine `@source` with either `@sink` or `@read_only`, each at most once. Anything else is `E212` (decorators) or
 `E213` (sink options, `dest[...]` placement). Sink kinds are explained in [Sinks](#sinks).
 
 **MCP tool blocks** declare the tools of an MCP server configured as `[mcp.<name>]` in
@@ -299,7 +300,7 @@ extern mcp "notes":
   Portun declaration may claim authority for individual fields of a direct record.
 - `@tool("<name>")` gives the tool's name when it differs from the function's (letters,
   digits, `_`, `-` and `.`, at most 128 characters; `E212`). The same tool declared twice for
-  one server is `E204`. `@read_only` and `@tool` outside an `extern mcp` block are `E212`.
+  one server is `E204`. `@tool` outside an `extern mcp` block is `E212`.
 - Parameters take the tool's parameter names. Before the first statement, `portun run`
   compares every declared tool with the server's list of tools (`S020`); a server that fails
   is `R320`. Calls are checked and logged like the calls of any extern function.
@@ -483,7 +484,7 @@ Route(to='team@example.com', tags=['weekly'])
 | a record name | a record value |
 | `trusted[T]` | a parameter accepts only trusted values. A record field asserts source authority as described in [Field labels](#field-labels) |
 | `dest[T]` | the destination of an `external` sink (exactly one per `external` sink, nowhere else) |
-| `private[T]` | the value is private (record fields and extern return types); on a parameter of a `@read_only` MCP tool, the parameter accepts private data (ADR-0086) |
+| `private[T]` | the value is private (record fields and extern return types); on a parameter of a `@read_only` Python extern or MCP tool, the parameter accepts private data (ADR-0086) |
 
 The qualifiers `trusted`, `dest` and `private` take exactly one type argument and must be the
 outermost type. Union types (`A | B`) are `E113`; any other misuse is `E206`.
@@ -1045,7 +1046,10 @@ that the limit cut, and `limit`. An `llm` entry has no `model` when the name is 
 A value that `--set` replaced is a `var` entry, written before the first statement: `name`,
 the `value` in full, what the table `declared`, and `by` (`command line`). The log is therefore as sensitive as the destinations in it:
 do not put a secret key into an address or a command. If an entry cannot be written, the program stops
-before the action (`R315`). Calls to `print` and to sources are not logged.
+before the action (`R315`). Calls to `print` and ordinary source reads have no
+decision record. Python `@read_only` calls have a `read` decision. Python
+`result` records list `effects` observed during the call. A forbidden attempt
+produces a `blocked` result with `S027`, even for an ordinary source.
 
 ## 9. The Python bridge
 
@@ -1103,9 +1107,27 @@ compares the declared names; before a program starts, the bridge also looks at t
 behind every declaration, so a listed function under another name (`posix.system`, a
 re-export from a module of the developer's own) does not start the program either.
 
-This check catches a mistake; it is not a guarantee. It does not look inside a function: a
-function of the developer's own that calls `subprocess` is whatever its declaration says.
-Modules that the table does not name, and all third-party packages, are not checked.
+The static table cannot inspect a wrapper's implementation. The runtime also
+checks observed Python effects, including inside wrappers.
+
+**Python extern effects** ([ADR-0123 through ADR-0125](DECISIONS.md)). File reads
+are allowed in all rows. The following permissions apply during the call and
+conversion of its result in programs, generated plans and test blocks.
+
+| Declaration | Change files | Network | Start processes |
+|---|---|---|---|
+| No sink or read-only marker | No | No | No |
+| `@read_only` | No | Yes | No |
+| `@sink(local)` | Yes | No | No |
+| `@sink(external)` or `@sink(public)` | Yes | Yes | No |
+| `@sink(dangerous)` | Yes | Yes | Yes |
+
+A Python `@read_only` function cannot also be a sink (`E218`). Only an explicit
+`private[T]` parameter can receive private data on such a call (`S021`).
+Existing label, policy, budget and approval checks still apply. A forbidden
+observed operation fails before execution (`S027`) even if Python catches
+the exception. No option disables this check. Earlier operations remain in
+effect. See [coverage and limitations](python-bridge.md#observed-extern-effects).
 
 Plain data returned by Python (`str`, `int`, `float`, `bool`, `None`, and lists, tuples and
 dicts of them) is copied into Portun values. Anything else becomes a **handle**: an opaque
@@ -1540,9 +1562,10 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S015`](errors/S015.md) | module with sources or sinks declared as pure | [`S016`](errors/S016.md) | value assembled from several allow list choices |
 | [`S017`](errors/S017.md) | declaration does not match the definition that ships with Portun | [`S018`](errors/S018.md) | extern declaration does not match the Python function |
 | [`S019`](errors/S019.md) | declaration says less than the standard library function does | [`S020`](errors/S020.md) | MCP tool does not match its declaration |
-| [`S021`](errors/S021.md) | private value reaches an MCP tool | [`S022`](errors/S022.md) | value of a plan not named by the person |
+| [`S021`](errors/S021.md) | private value reaches a read-only extern | [`S022`](errors/S022.md) | value of a plan not named by the person |
 | [`S023`](errors/S023.md) | model of a plan is not the configured one | [`S024`](errors/S024.md) | the other flag of human.choose() is not trusted |
 | [`S025`](errors/S025.md) | publication requires a trusted flag and trusted control | [`S026`](errors/S026.md) | operator policy forbids this tool |
+| [`S027`](errors/S027.md) | extern function did more than its declaration allows | | |
 | [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
 | [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
 | [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |

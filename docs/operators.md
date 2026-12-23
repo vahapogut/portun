@@ -69,3 +69,16 @@ Counters reset on each execution. Enforce cross-run quotas, idempotency, ownersh
 and recipient checks at the service. Limit CPU, memory, time, network egress and
 credentials outside Portun. Require MFA for administration and test backup recovery.
 A permitted operation can still be the wrong one. See the [threat model](threat-model.md).
+
+## Reviewing Python effects
+
+`allowed_sinks = []` blocks declared sinks. Python externs without a sink
+can read files and `@read_only` can also access the network. Restrict tools,
+credentials, filesystem access and outbound traffic separately. Verify that
+each query keeps private inputs at its intended service.
+
+The audit file records `@read_only` decisions as `read`. Python result events
+list observed `effects` (`files`, `network`, `process`), including the attempted
+effect on a `blocked` result with `S027`. An empty list says only that no classified
+effect was observed. Check for earlier changes before retrying. Portun cannot
+undo them. See [limitations](python-bridge.md#observed-extern-effects).

@@ -14,9 +14,8 @@ extern python "portun.std.http":
 ```
 
 The module named in an `extern python` block is imported normally and its functions run
-**outside** the window: they are the program's hands, written or chosen by the developer, and
-they reach the network, the disk and other services. Every call is checked first (I1–I3,
-§6.5) and written to the audit log. Then:
+under the [extern effect rules](#observed-extern-effects). Portun checks arguments
+and control before the call (I1–I3, §6.5).
 
 * arguments are converted to plain Python values (records become dicts);
 * the result is converted to the declared return type; records are filled by field name from
@@ -49,10 +48,29 @@ Python object what it is, so `from subprocess import getoutput` in a module of y
 declared there without its sink, does not start a program. A class such as `smtplib.SMTP`
 cannot be declared: wrap the one call you need in a function and give that its sink.
 
-This catches a mistake and is not a guarantee. A wrapper in a module of your own, such as
-`def run_it(cmd): return subprocess.getoutput(cmd)`, is still what its declaration claims:
-Portun does not look inside Python functions. Third-party packages and the modules the
-table does not name are not checked.
+## Observed extern effects
+
+The static table cannot see through a wrapper. At runtime a CPython audit hook
+checks [declared permissions](spec.md) until conversion finishes, including
+properties on returned objects. It observes write-mode opens, file changes,
+socket connections, binding, datagrams, DNS and process launches. Windows
+asyncio native connection and datagram calls have an additional guard.
+Creating asyncio's Windows loopback socket pair is allowed. A real connection
+to localhost still counts. Opening a SQLite database counts as a file change
+except for `:memory:` and a `file:` URI specifying `mode=ro`. The null device
+and already open descriptors are exempt. Bytecode caching pauses during calls.
+
+Child threads and submitted pool tasks inherit the call. After it ends, inherited
+work cannot perform even formerly permitted effects. A late rejection cannot
+change a completed run's outcome. Unattributed workers must respect all active
+windows, so unrelated application threads may be affected. Use a separate
+process for independent workloads. The pure-module window remains stricter.
+
+A forbidden event raises `S027` even if the function swallows the exception.
+The hook detects mistakes. Module loading before the call, writes to existing
+descriptors, unclassified events, direct native calls and MCP server internals
+are outside its coverage. It cannot verify remote intent or source labels.
+Model requests, approval commands and scripted extern answers run separately.
 
 Python objects from pure modules (below) cannot be passed to an extern (`R303`): an extern
 only ever sees plain data.

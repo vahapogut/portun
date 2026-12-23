@@ -176,7 +176,13 @@ These are not defended against:
 - **Malicious Portun source code.** The program is the developer's plan and is trusted.
 - **Malicious `extern` declarations.** A declaration that marks an untrusted source as trusted,
   or a sink as harmless, is believed. Declarations are code and need review like code.
-- **Malicious or buggy Python modules.** Extern modules run with full access, and a pure
+- **Observed extern effects.** [S027](errors/S027.md) catches mistakes in Python
+  calls. It is no sandbox against malicious Python. Module import before a call,
+  writes to already open files, direct system calls from ctypes or C extensions
+  and MCP server internals can escape observation. Network access alone cannot
+  distinguish a query from a change. The hook cannot verify a trusted result.
+  Earlier operations are never rolled back.
+- **Malicious or buggy Python modules.** Extern modules retain OS privileges, and a pure
   module that is malicious can escape the window: C extensions can make system calls without
   audit events, code in the same process can change the hook, and environment variables can be
   read. Declare only modules you trust. Process isolation (Linux, bubblewrap) contains a

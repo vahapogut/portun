@@ -390,3 +390,10 @@ declassifier. And a sentence in the guide where `@sink(local)` is introduced.
   before the first run.
 - Tuples, comprehensions, conditional expressions and string methods were all there when I
   reached for them.
+
+## Network query with a local cache
+
+A function that reads from the network, writes a cache file and has no
+destination parameter cannot express that combination directly in 0.13.0.
+`@read_only` forbids writes, `@sink(local)` forbids network access and an
+external sink requires a destination. This remains open.
