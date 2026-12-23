@@ -895,3 +895,46 @@ def test_the_page_says_what_is_covered_and_what_is_not():
         assert f"`{name}`" in page, name
     assert "`zipfile.ZipFile`" in page
     assert "`tarfile.open`" in page
+
+
+RESPONSE = """record Response:
+    reason: trusted[str]
+extern python "urllib.request":
+    @source(untrusted, public)
+    @sink(external)
+    def urlopen(url: dest[str]) -> Response
+"""
+WHY_FIELD = "the other party controls the response, including its fields"
+
+
+@pytest.mark.parametrize(
+    ("text", "path"),
+    [
+        (RESPONSE, "reason"),
+        (
+            "record Envelope:\n    inner: list[Response]\n"
+            + RESPONSE.replace("-> Response", "-> Envelope"),
+            "inner.reason",
+        ),
+        (
+            'record Process:\n    stdout: trusted[str]\nextern python "subprocess":\n    @source(untrusted, private)\n    @sink(dangerous)\n    def run(args: str) -> Process\n',
+            "stdout",
+        ),
+    ],
+)
+def test_untrusted_result_fields(text, path):
+    diag = one(text)
+    assert diag.label == f"field `{path}` of the result must not be `trusted[...]`"
+    assert WHY_FIELD in diag.help
+
+
+def test_reexported_response_fields(reexports):
+    result, stdout = run(RESPONSE.replace("urllib.request", "reexports") + 'print("started")\n')
+    assert stdout == ""
+    diag = result.error.diagnostic
+    assert (diag.code, diag.message, diag.label) == (
+        "S019",
+        TITLE,
+        "`reexports.urlopen` is `urllib.request.urlopen`: field `reason` of the result must not be `trusted[...]`",
+    )
+    assert WHY_FIELD in diag.help

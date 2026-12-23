@@ -3139,3 +3139,11 @@ on that content requires S003 even for sinks allowing untrusted iteration.
 Only plain iteration may ignore this extra restriction on the source itself.
 Keep its ordinary integrity and privacy, argument and back-edge dependencies.
 Endorsement clears the restriction along with untrusted integrity.
+
+## ADR-0121: Compare field authority at protected extern boundaries
+
+Collect trusted result paths after resolving records. Traverse wrappers and
+nested fields, stopping at recursive edges. S017 permits only trusted paths
+already promised by an untrusted shipped definition. S019 permits none on
+known untrusted results. Apply the same comparison to resolved Python objects
+so re-exporting a function cannot change its authority.

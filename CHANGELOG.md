@@ -21,6 +21,10 @@ All notable changes to Portun are listed here. The format follows
 
 ### Fixed
 
+- S017 and S019 reject unsupported trusted fields in shipped and known
+  untrusted results, including standard library re-exports. The `urlopen`
+  path also affected 0.11.0. It required the program itself to declare
+  a response field as `trusted[...]`.
 - Contributor setup installs the language server extra. Loading tests that
   require it now skip when pygls is absent.
 

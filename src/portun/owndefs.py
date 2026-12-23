@@ -197,6 +197,9 @@ def _differences(mine: ExternInfo, reference: ExternInfo) -> list[str]:
     ]
     if flags:
         found.append("the result must be " + " and ".join(f"`{flag}`" for flag in flags))
+    if reference.source_untrusted:
+        for path in sorted(mine.trusted_fields - reference.trusted_fields):
+            found.append(f"field `{path}` of the result must not be `trusted[...]`")
     if reference.sink is not None:
         kind = reference.sink.kind.value
         article = "an" if kind[0] in "aeiou" else "a"

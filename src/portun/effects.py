@@ -487,6 +487,9 @@ def shortfall(info: ExternInfo, wanted: Rule) -> list[str]:
         ]
         if flags:
             found.append("the result must be " + " and ".join(f"`{flag}`" for flag in flags))
+    if wanted.untrusted:
+        for path in sorted(info.trusted_fields):
+            found.append(f"field `{path}` of the result must not be `trusted[...]`")
     return found
 
 
@@ -513,7 +516,10 @@ def _judge(info: ExternInfo, module: str, name: str) -> Finding | None:
     lacking = shortfall(info, wanted)
     if not lacking:
         return None
-    return Finding("; ".join(lacking), [f"{where} {wanted.why}", MORE, NOT_A_GUARANTEE])
+    hints = [f"{where} {wanted.why}", MORE, NOT_A_GUARANTEE]
+    if wanted.untrusted and info.trusted_fields:
+        hints.insert(1, "the other party controls the response, including its fields")
+    return Finding("; ".join(lacking), hints)
 
 
 def conflicts(module: A.Module, declarations: Declarations, source: Source) -> list[Diagnostic]:

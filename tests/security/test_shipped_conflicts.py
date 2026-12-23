@@ -19,6 +19,7 @@ from portun.cli import EXIT_FAILURE, main
 from portun.config import ConfigError, load_config
 from portun.declarations import check_declarations
 from portun.driver import check_source
+from portun.loading import read_program
 from portun.parser import parse
 from portun.shipped import own_module
 from portun.source import Source
@@ -447,3 +448,37 @@ def test_a_fetched_page_does_not_reach_a_public_sink():
     assert [d.code for d in check_source(Source(text)).diagnostics] == ["S002"]
     public = text.replace("fetch(", "fetch_public(")
     assert [d.code for d in check_source(Source(public)).diagnostics] == []
+
+
+@pytest.mark.parametrize(
+    ("stem", "field", "private", "loaded"),
+    [
+        ("mail", "sender", False, False),
+        ("mail", "sender", True, False),
+        ("mail", "sender", False, True),
+        ("issues", "body", False, False),
+    ],
+)
+def test_shipped_field_authority(tmp_path, stem, field, private, loaded):
+    original = (Path("defs") / f"{stem}.portun").read_text(encoding="utf8")
+    assert not check_source(Source(original)).errors
+    text = original.replace(f"{field}: str", f"{field}: trusted[str]")
+    if private:
+        text = text.replace("-> list[Email]", "-> private[list[Email]]")
+    if loaded:
+        (tmp_path / "tools.portun").write_text(text, encoding="utf8")
+        main_file = tmp_path / "main.portun"
+        main_file.write_text('use "tools.portun"\n', encoding="utf8")
+        source = read_program(main_file)
+    else:
+        source = Source(text)
+    [diag] = check_source(source).errors
+    assert (diag.code, diag.label) == (
+        "S017",
+        f"field `{field}` of the result must not be `trusted[...]`",
+    )
+
+
+def test_own_fields_alongside_shipped():
+    text = 'use demo.mail\nrecord Ticket:\n    sender: trusted[str]\nextern python "shop":\n    @source(untrusted, public)\n    def tickets() -> list[Ticket]\n'
+    assert not check_source(Source(text)).errors

@@ -146,6 +146,7 @@ class ExternInfo:
     node: A.ExternFunc
     params: list[ParamInfo]
     returns: A.TypeExpr | None
+    trusted_fields: frozenset[str] = frozenset()
     source_untrusted: bool = False
     source_private: bool = False
     returns_private: bool = False
@@ -326,9 +327,30 @@ class _DeclarationChecker:
                 self._check_type(
                     info.annotation, "field", outermost=not (info.private or info.trusted)
                 )
+        for extern in self.decls.externs.values():
+            extern.trusted_fields = self._trusted_paths(extern.returns)
         self._rebound = _all_bindings(module.body)
         self._check_statements(module.body)
         return self.decls
+
+    def _trusted_paths(self, result: A.TypeExpr | None) -> frozenset[str]:
+        """Compare declared authority even under wrappers and nested records (ADR-0121)."""
+        paths: set[str] = set()
+        if not result:
+            return frozenset()
+        stack: list[tuple[A.TypeExpr, str, frozenset[str]]] = [(result, "", frozenset())]
+        while stack:
+            node, prefix, seen = stack.pop()
+            record = self.decls.records.get(node.name)
+            if not record:
+                stack.extend((arg, prefix, seen) for arg in node.args)
+            elif record.name not in seen:
+                for field_info in record.fields.values():
+                    path = prefix + field_info.name
+                    if field_info.trusted:
+                        paths.add(path)
+                    stack.append((field_info.annotation, path + ".", seen | {record.name}))
+        return frozenset(paths)
 
     def _collect_record(self, node: A.RecordDef) -> None:
         if node.name in _RESERVED_FOR_DECLARATIONS:
