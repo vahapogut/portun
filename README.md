@@ -388,7 +388,7 @@ Portun needs Python 3.11 or newer.
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,lsp]"
 portun version
 python -m pytest
 ```

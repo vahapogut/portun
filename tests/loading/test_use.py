@@ -699,6 +699,7 @@ def test_a_failing_test_names_the_loaded_file(tmp_path, capsys, monkeypatch):
 
 
 def test_the_language_server_loads(tmp_path):
+    pytest.importorskip("pygls")
     from portun.lsp.server import diagnostics_for
 
     project(tmp_path, {"defs/crm.portun": CRM, "portun.toml": ""})
@@ -707,6 +708,7 @@ def test_the_language_server_loads(tmp_path):
 
 
 def test_the_language_server_reports_a_loaded_file_on_the_use_line(tmp_path):
+    pytest.importorskip("pygls")
     from portun.lsp.server import diagnostics_for
 
     project(tmp_path, {"defs/files.portun": WEAK_FILES})
@@ -721,6 +723,7 @@ def test_the_language_server_reports_a_loaded_file_on_the_use_line(tmp_path):
 
 
 def test_the_language_server_reports_a_refused_path(tmp_path):
+    pytest.importorskip("pygls")
     from portun.lsp.server import diagnostics_for
 
     [found] = diagnostics_for('use "../a.portun"\n', tmp_path / "main.portun")
