@@ -3241,3 +3241,36 @@ A function that queries a service and also writes a file is split in two.
 
 Rejected alternative: the events that http.client, smtplib and similar modules
 raise when they send. httpx and aiohttp raise none.
+
+## ADR-0128: Do not blame a call for clean-up, log files or the console
+
+Some effects happen in whatever call runs at that moment. Python's garbage
+collector releases objects in reference cycles that other code left behind, and
+such an object may remove a temporary folder. The line that finds a log file
+full renames it and opens a new one. Both stopped correct functions with S027
+now and then. For a query that logs, no declaration could help, because
+`@read_only` and a sink exclude each other (E218).
+
+Nobody knows which call, if any, made an object that the collector releases. It
+may belong to the program that runs Portun. Let it remove files, end processes
+and send over a connection that it has open. Judge everything else like work
+without a running call (ADR-0126): a PermissionError unless every running call
+declares the effect, and never S027. A gc callback marks the thread while it
+collects.
+
+Do not count file changes while a handler of the logging module handles a
+record. Creating a handler within a call counts. So does a record that leaves
+over the network, because it may carry private data.
+
+Two more things are Python's own (ADR-0127): IDLE, which sends what a function
+prints to its window over a socket, and the programs that the platform module
+starts to ask for the kind of processor or the version of Windows. The latter
+replaces a call to platform.platform() before the first extern call, which took
+up to 0.1 seconds on Windows and did not cover every function of the module.
+
+For a database, the advice of S027 names the way to open it for reading only.
+
+Rejected alternatives. Pausing the collector during a call could use up the
+memory. Exempting everything it runs would let a function hide a request in an
+object. Refusing the clean-up would leave files of the surrounding program on
+the disk, possibly with personal data.

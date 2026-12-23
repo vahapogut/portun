@@ -4,8 +4,10 @@ import array
 import asyncio
 import contextvars
 import dbm
+import gc
 import http.client
 import json
+import logging
 import multiprocessing
 import os
 import platform
@@ -22,7 +24,14 @@ import threading
 import zipfile
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing, suppress
+from logging.handlers import (
+    DatagramHandler,
+    RotatingFileHandler,
+    TimedRotatingFileHandler,
+    WatchedFileHandler,
+)
 from multiprocessing.connection import Client, Listener
+from pathlib import Path
 
 import pytest
 
@@ -57,6 +66,11 @@ ADVICE = {
     (LOCAL, "process"): "declare process execution with @sink(dangerous) instead of @sink(local)",
 }
 
+DATABASE = (
+    "opening a database counts as a file change: to only read it, use "
+    'sqlite3.connect("file:shop.db?mode=ro", uri=True), or flag="r" with shelve and dbm'
+)
+
 
 class Shop:
     def __init__(self, action):
@@ -73,14 +87,14 @@ def execute(action, header=PLAIN, audit=None):
     return run_source(Source(header + "task()\n"), services=services)
 
 
-def blocked(result, effect, header=PLAIN):
+def blocked(result, effect, header=PLAIN, first=()):
     assert isinstance(result.error, PortunSecurityError), result.diagnostics
     [diag] = result.diagnostics
     assert (diag.code, diag.message, diag.label, diag.help) == (
         "S027",
         TITLE,
         f"task() attempted a forbidden effect: {effect}",
-        [ADVICE[header, effect]],
+        [*first, ADVICE[header, effect]],
     )
 
 
@@ -164,7 +178,8 @@ def test_mutation(tmp_path, method):
             header = "record Result:\n    value: str\n" + PLAIN.replace(
                 "def task()", "@source(untrusted, public)\n    def task() -> Result"
             )
-        blocked(execute(action, header), "files", READ if method == "readonly" else PLAIN)
+        first = [DATABASE] if method == "sqlite" else []
+        blocked(execute(action, header), "files", READ if method == "readonly" else PLAIN, first)
     assert list(tmp_path.iterdir()) == [target]
     assert target.read_text() == "before"
 
@@ -268,10 +283,11 @@ def test_calls_that_change_nothing(tmp_path):
 
 def test_what_python_does_for_itself():
     """The first search for the temporary folder writes a test file, `find_library` runs
-    ldconfig, and on POSIX a process of Python's own removes forgotten shared memory. An
-    event loop, here one that is older than Portun, wakes itself with a socket."""
+    ldconfig, `platform` may run uname, file or ver, and on POSIX a process of Python's own
+    removes forgotten shared memory. An event loop, here one that is older than Portun, wakes
+    itself with a socket."""
     program = """
-import asyncio, ctypes.util, multiprocessing, tempfile, threading
+import asyncio, ctypes.util, multiprocessing, platform, tempfile, threading
 from multiprocessing.shared_memory import SharedMemory
 
 loop = asyncio.new_event_loop()
@@ -289,6 +305,10 @@ def memory():
 actions = {
     "gettempdir": lambda: tempfile.gettempdir() and None,
     "find_library": lambda: ctypes.util.find_library("no such library"),
+    "processor": lambda: [platform.processor()] and None,
+    "platform": lambda: [platform.platform()] and None,
+    "architecture": lambda: [platform.architecture()] and None,
+    "win32_ver": lambda: [platform.win32_ver()] and None,
     "memory": memory,
     "lock": lambda: multiprocessing.get_context("spawn").Lock() and None,
     "loop": lambda: asyncio.run_coroutine_threadsafe(asyncio.sleep(0), loop).result(10),
@@ -306,9 +326,73 @@ for name in actions:
     done = subprocess.run(
         [sys.executable, "-c", program], capture_output=True, text=True, check=False
     )
-    names = ("gettempdir", "find_library", "memory", "lock", "loop")
+    probes = ("processor", "platform", "architecture", "win32_ver")
+    names = ("gettempdir", "find_library", *probes, "memory", "lock", "loop")
     expected = [f"{name} True" for name in names]
     assert done.stdout.splitlines() == expected, done.stderr
+
+
+def test_idle_shows_what_a_function_prints():
+    """IDLE runs a program in a second process, which sends the output to the window."""
+    rpc = pytest.importorskip("idlelib.rpc")
+    with (
+        socket.create_server(("127.0.0.1", 0)) as server,
+        socket.create_connection(server.getsockname()) as client,
+        server.accept()[0] as window,
+    ):
+        console = rpc.SocketIO(client, debugging=False)
+        assert execute(lambda: console.putmessage((1, ("OK", "text")))).ok
+        assert window.recv(100)
+
+
+@pytest.mark.parametrize("header", [PLAIN, READ])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "first",
+        "full",
+        "old",
+        pytest.param("moved", marks=pytest.mark.skipif(os.name == "nt", reason="needs POSIX")),
+    ],
+)
+def test_a_log_file_belongs_to_no_call(tmp_path, kind, header):
+    """Any line may be the one that opens the log file or that starts a new one."""
+    path = tmp_path / "app.log"
+    handler = {
+        "first": lambda: logging.FileHandler(path, delay=True),
+        "full": lambda: RotatingFileHandler(path, maxBytes=1, backupCount=1),
+        "old": lambda: TimedRotatingFileHandler(path, when="D", backupCount=1),
+        "moved": lambda: WatchedFileHandler(path),
+    }[kind]()
+    log = logging.Logger("shop")
+    log.addHandler(handler)
+    with closing(handler):
+        if kind != "first":
+            log.warning("before")
+        if kind == "old":
+            handler.rolloverAt = 1_000_000  # in January 1970
+        if kind == "moved":
+            path.rename(tmp_path / "moved.log")
+        assert execute(lambda: log.warning("line"), header).ok
+    assert path.read_text() == "line\n"
+
+
+def test_a_function_that_makes_a_log_file(tmp_path):
+    path = tmp_path / "app.log"
+
+    def action():
+        logging.FileHandler(path)
+
+    blocked(execute(action), "files")
+    assert not path.exists()
+
+
+def test_a_log_record_that_leaves_over_the_network():
+    log = logging.Logger("shop")
+    with closing(DatagramHandler("127.0.0.1", 9)) as handler:
+        handler.handleError = lambda record: None
+        log.addHandler(handler)
+        blocked(execute(lambda: log.warning("line")), "network")
 
 
 @pytest.mark.parametrize("method", ["copy", "copy2", "copytree", "move", "Path.copy"])
@@ -365,16 +449,33 @@ def test_a_database_that_a_c_library_writes(tmp_path, name):
     """`shelve` and `dbm` use these on Linux and macOS. They open the file themselves."""
     module = pytest.importorskip(f"dbm.{name}")
     path = str(tmp_path / "data")
-    blocked(execute(lambda: module.open(path, "n").close()), "files")
+    blocked(execute(lambda: module.open(path, "n").close()), "files", first=[DATABASE])
     assert list(tmp_path.iterdir()) == []
     assert execute(lambda: module.open(path, "c").close(), LOCAL).ok
     assert execute(lambda: module.open(path).close()).ok
     assert execute(lambda: module.open(path, "r").close()).ok
 
 
+@pytest.mark.parametrize("header", [PLAIN, READ])
+def test_a_database_that_is_only_read(tmp_path, header):
+    """The usual way to open it may create or change the file. The advice says what to do."""
+    path = tmp_path / "shop.db"
+    stored = str(tmp_path / "stored")
+    sqlite3.connect(path).close()
+    dbm.open(stored, "c").close()
+    result = execute(lambda: sqlite3.connect(path).close(), header)
+    blocked(result, "files", header, first=[DATABASE])
+    read = f"{path.as_uri()}?mode=ro"
+    assert execute(lambda: sqlite3.connect(read, uri=True).close(), header).ok
+    assert execute(lambda: dbm.open(stored, "r").close(), header).ok
+
+
 def test_the_default_database(tmp_path):
     path = str(tmp_path / "data")
-    blocked(execute(lambda: dbm.open(path, "c").close()), "files")
+    result = execute(lambda: dbm.open(path, "c").close())
+    assert [(d.code, d.label) for d in result.diagnostics] == [
+        ("S027", "task() attempted a forbidden effect: files")
+    ]
     assert list(tmp_path.iterdir()) == []
     assert execute(lambda: dbm.open(path, "c").close(), LOCAL).ok
 
@@ -586,6 +687,78 @@ def test_an_object_that_acts_when_it_is_released(tmp_path):
     )
     blocked(execute(Result, header), "files")
     assert not path.exists()
+
+
+class Garbage:
+    """An object that refers to itself: only the garbage collector can release it."""
+
+    def __init__(self, act):
+        self.act = act
+        self.itself = self
+
+    def __del__(self):
+        self.act()
+
+
+def collect():
+    gc.collect()
+
+
+@pytest.fixture
+def collections_on_request():
+    """Without automatic collections the garbage is still there when the call starts."""
+    gc.collect()
+    gc.disable()
+    yield
+    gc.enable()
+
+
+@pytest.mark.usefixtures("collections_on_request")
+@pytest.mark.parametrize("header", [PLAIN, READ])
+def test_garbage_of_others_is_cleaned_up_in_any_call(tmp_path, header):
+    """The collector runs in whatever call needs memory at that moment."""
+    folder = tempfile.TemporaryDirectory(dir=tmp_path)
+    Path(folder.name, "data").touch(0o400)  # Windows removes it only after a chmod
+    with (
+        subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as process,
+        socket.create_server(("127.0.0.1", 0)) as server,
+        socket.create_connection(server.getsockname()) as client,
+        server.accept()[0] as peer,
+    ):
+        for act in (folder.cleanup, process.kill, lambda: client.sendall(b"bye")):
+            Garbage(act)
+        assert execute(collect, header).ok
+        assert process.wait(10)
+        assert peer.recv(3) == b"bye"
+    assert not any(tmp_path.iterdir())
+
+
+@pytest.mark.usefixtures("collections_on_request")
+def test_garbage_does_no_more_than_clean_up(tmp_path, monkeypatch):
+    refused = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda error: refused.append(str(error.exc_value)))
+    path = tmp_path / "effect"
+    Garbage(path.touch)
+    assert execute(collect).ok
+    assert refused == [
+        "blocked extern effect: files (the garbage collector may do only what task() declares)"
+    ]
+    assert not path.exists()
+    Garbage(path.touch)
+    assert execute(collect, LOCAL).ok
+    assert path.exists()
+
+
+def test_a_call_answers_for_what_it_does_after_a_collection(tmp_path):
+    path = tmp_path / "data"
+    path.touch()
+
+    def action():
+        gc.collect()
+        path.unlink()
+
+    blocked(execute(action), "files")
+    assert path.exists()
 
 
 class Helper:
