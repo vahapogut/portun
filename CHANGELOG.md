@@ -6,6 +6,41 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+### Added
+
+- Python extern calls and result conversion now check observed file changes,
+  network activity and process launches. [S027](docs/errors/S027.md) stops a
+  forbidden operation even if Python catches the error. Audit results include
+  observed effects. Earlier actions are not rolled back.
+- The [Python bridge](docs/python-bridge.md#observed-extern-effects) documents
+  coverage and blind spots. This check detects mistakes and cannot isolate
+  malicious Python.
+
+### Changed
+
+Python externs that query the network must add `@read_only`. For example,
+before 0.13.0 a catalog query could use this declaration.
+
+```portun
+extern python "catalog":
+    @source(untrusted, public)
+    def lookup(code: str) -> str
+```
+
+In 0.13.0 declare the query explicitly.
+
+```portun
+extern python "catalog":
+    @read_only
+    @source(untrusted, public)
+    def lookup(code: str) -> str
+```
+
+A read-only extern accepts private inputs only through `private[T]` parameters
+(`S021`). Declare an appropriate sink for sending data or changing remote state.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added
@@ -947,7 +982,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/vahapogut/portun/releases/tag/v0.13.0
 [0.12.0]: https://github.com/vahapogut/portun/releases/tag/v0.12.0
 [0.11.0]: https://github.com/vahapogut/portun/releases/tag/v0.11.0
 [0.10.0]: https://github.com/vahapogut/portun/releases/tag/v0.10.0
