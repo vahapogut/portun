@@ -52,25 +52,41 @@ cannot be declared: wrap the one call you need in a function and give that its s
 
 The static table cannot see through a wrapper. At runtime a CPython audit hook
 checks [declared permissions](spec.md) until conversion finishes, including
-properties on returned objects. It observes write-mode opens, file changes,
-socket connections, binding, datagrams, DNS and process launches. Windows
-asyncio native connection and datagram calls have an additional guard.
-Creating asyncio's Windows loopback socket pair is allowed. A real connection
-to localhost still counts. Opening a SQLite database counts as a file change
-except for `:memory:` and a `file:` URI specifying `mode=ro`. The null device
-and already open descriptors are exempt. Bytecode caching pauses during calls.
-
-Child threads and submitted pool tasks inherit the call. After it ends, inherited
-work cannot perform even formerly permitted effects. A late rejection cannot
-change a completed run's outcome. Unattributed workers must respect all active
-windows, so unrelated application threads may be affected. Use a separate
-process for independent workloads. The pure-module window remains stricter.
+properties on returned objects. It observes files opened for writing, other
+changes to files and to the Windows registry, DNS, connections, named pipes,
+datagrams, data sent over a connection that is already open, and starting or
+ending a process.
+The few functions that raise no event, such as `send` on a socket, report to it.
+A connection to localhost counts. Opening a SQLite database counts as a file
+change, except in memory or with `mode=ro` in a `file:` URI. The null device,
+files that are already open, a socket pair within the process and what Python
+does for itself, such as its first search for the temporary folder, do not
+count. Bytecode caching pauses during calls.
 
 A forbidden event raises `S027` even if the function swallows the exception.
-The hook detects mistakes. Module loading before the call, writes to existing
-descriptors, unclassified events, direct native calls and MCP server internals
-are outside its coverage. It cannot verify remote intent or source labels.
-Model requests, approval commands and scripted extern answers run separately.
+The hook detects mistakes. Module loading before the call, writes to files that
+are already open or to `syslog`, `ATTACH` in SQLite, native code that does its
+own input and output, and MCP server internals are outside its coverage. It
+cannot verify remote intent or source labels. Model requests, approval commands
+and scripted extern answers run separately. The pure-module window remains
+stricter.
+
+### Background work
+
+The threads, pool jobs and event-loop tasks that a call starts belong to that
+call. When a tool hands work to an event loop of its module, the tool needs the
+declaration, whoever started the loop.
+
+A helper that outlives its call, or that starts when its module is imported,
+goes on working between calls: a queue worker, a heartbeat, a batched sender.
+It may do what the call that started it declares. An import sets no limit.
+While another call runs, the helper may do only what that call declares as
+well. Otherwise the helper gets a `PermissionError` that names the function,
+and the call goes on. A helper may always send over a connection that it has
+open. No audit entry lists what it does between calls, and a refusal after the
+last call cannot change the outcome of the program.
+
+Other threads of a Python program that runs Portun are not observed.
 
 Python objects from pure modules (below) cannot be passed to an extern (`R303`): an extern
 only ever sees plain data.

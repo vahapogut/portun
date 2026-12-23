@@ -11,9 +11,13 @@ All notable changes to Portun are listed here. The format follows
 ### Added
 
 - Python extern calls and result conversion now check observed file changes,
-  network activity and process launches. [S027](docs/errors/S027.md) stops a
-  forbidden operation even if Python catches the error. Audit results include
-  observed effects. Earlier actions are not rolled back.
+  network activity, including data sent over an open connection, and starting
+  or ending processes. [S027](docs/errors/S027.md) stops a forbidden operation
+  even if Python catches the error. Audit results include observed effects.
+  Earlier actions are not rolled back.
+- Event loops, queue workers and other background helpers of a module go on
+  working between calls. While a call runs, they may do only what it declares
+  as well ([background work](docs/python-bridge.md#background-work)).
 - The [Python bridge](docs/python-bridge.md#observed-extern-effects) documents
   coverage and blind spots. This check detects mistakes and cannot isolate
   malicious Python.

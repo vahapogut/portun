@@ -1110,11 +1110,11 @@ re-export from a module of the developer's own) does not start the program eithe
 The static table cannot inspect a wrapper's implementation. The runtime also
 checks observed Python effects, including inside wrappers.
 
-**Python extern effects** ([ADR-0123 through ADR-0125](DECISIONS.md)). File reads
+**Python extern effects** ([ADR-0123 through ADR-0127](DECISIONS.md)). File reads
 are allowed in all rows. The following permissions apply during the call and
 conversion of its result in programs, generated plans and test blocks.
 
-| Declaration | Change files | Network | Start processes |
+| Declaration | Change files | Network | Start or end processes |
 |---|---|---|---|
 | No sink or read-only marker | No | No | No |
 | `@read_only` | No | Yes | No |
@@ -1127,7 +1127,8 @@ A Python `@read_only` function cannot also be a sink (`E218`). Only an explicit
 Existing label, policy, budget and approval checks still apply. A forbidden
 observed operation fails before execution (`S027`) even if Python catches
 the exception. No option disables this check. Earlier operations remain in
-effect. See [coverage and limitations](python-bridge.md#observed-extern-effects).
+effect. See [coverage and limitations](python-bridge.md#observed-extern-effects)
+and the rules for [background work](python-bridge.md#background-work).
 
 Plain data returned by Python (`str`, `int`, `float`, `bool`, `None`, and lists, tuples and
 dicts of them) is copied into Portun values. Anything else becomes a **handle**: an opaque

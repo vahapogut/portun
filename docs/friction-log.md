@@ -396,4 +396,5 @@ declassifier. And a sentence in the guide where `@sink(local)` is introduced.
 A function that reads from the network, writes a cache file and has no
 destination parameter cannot express that combination directly in 0.13.0.
 `@read_only` forbids writes, `@sink(local)` forbids network access and an
-external sink requires a destination. This remains open.
+external sink requires a destination. `S027` advises two functions: a
+`@read_only` query, and a `@sink(local)` write that gets its result.
