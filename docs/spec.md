@@ -1110,7 +1110,7 @@ re-export from a module of the developer's own) does not start the program eithe
 The static table cannot inspect a wrapper's implementation. The runtime also
 checks observed Python effects, including inside wrappers.
 
-**Python extern effects** ([ADR-0123 through ADR-0127](DECISIONS.md)). File reads
+**Python extern effects** ([ADR-0123 through ADR-0128](DECISIONS.md)). File reads
 are allowed in all rows. The following permissions apply during the call and
 conversion of its result in programs, generated plans and test blocks.
 

@@ -178,9 +178,10 @@ These are not defended against:
   or a sink as harmless, is believed. Declarations are code and need review like code.
 - **Observed extern effects.** [S027](errors/S027.md) catches mistakes in Python
   calls. It is no sandbox against malicious Python. Module import before a call,
-  writes to already open files, direct system calls from ctypes or C extensions,
-  a background thread that sends over a connection it has open, and MCP server
-  internals can escape observation. Network access alone cannot
+  writes to already open files, log files of the `logging` module, direct system
+  calls from ctypes or C extensions, a background thread that sends over a
+  connection it has open, the clean-up by Python's garbage collector, and MCP
+  server internals can escape observation. Network access alone cannot
   distinguish a query from a change. The hook cannot verify a trusted result.
   Earlier operations are never rolled back.
 - **Malicious or buggy Python modules.** Extern modules retain OS privileges, and a pure

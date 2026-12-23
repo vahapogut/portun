@@ -18,6 +18,9 @@ All notable changes to Portun are listed here. The format follows
 - Event loops, queue workers and other background helpers of a module go on
   working between calls. While a call runs, they may do only what it declares
   as well ([background work](docs/python-bridge.md#background-work)).
+- A line that a function logs may open or rotate a log file of the `logging`
+  module, and Python's garbage collector may clean up during a call. Neither
+  stops the call.
 - The [Python bridge](docs/python-bridge.md#observed-extern-effects) documents
   coverage and blind spots. This check detects mistakes and cannot isolate
   malicious Python.
@@ -44,6 +47,10 @@ extern python "catalog":
 
 A read-only extern accepts private inputs only through `private[T]` parameters
 (`S021`). Declare an appropriate sink for sending data or changing remote state.
+
+A function that only reads a SQLite database must open it with `mode=ro`, as in
+`sqlite3.connect("file:shop.db?mode=ro", uri=True)`. Otherwise declare
+`@sink(local)`.
 
 ## [0.12.0] - 2026-12-23
 

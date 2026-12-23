@@ -80,6 +80,7 @@ each query keeps private inputs at its intended service.
 The audit file records `@read_only` decisions as `read`. Python result events
 list observed `effects` (`files`, `network`, `process`), including the attempted
 effect on a `blocked` result with `S027`. An empty list says only that no classified
-effect was observed. No entry lists what a background thread does between calls.
+effect was observed. No entry lists what a background thread does between calls or
+what Python's garbage collector cleans up during one.
 Check for earlier changes before retrying. Portun cannot undo them. See
 [limitations](python-bridge.md#observed-extern-effects).

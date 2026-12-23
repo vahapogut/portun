@@ -58,10 +58,13 @@ datagrams, data sent over a connection that is already open, and starting or
 ending a process.
 The few functions that raise no event, such as `send` on a socket, report to it.
 A connection to localhost counts. Opening a SQLite database counts as a file
-change, except in memory or with `mode=ro` in a `file:` URI. The null device,
+change, except in memory or with `mode=ro` in a `file:` URI, as in
+`sqlite3.connect("file:shop.db?mode=ro", uri=True)`. The null device,
 files that are already open, a socket pair within the process and what Python
 does for itself, such as its first search for the temporary folder, do not
-count. Bytecode caching pauses during calls.
+count. Neither do the log files that a handler of the `logging` module opens,
+renames or removes when a function logs. Making such a handler counts, and so
+does sending log records over the network. Bytecode caching pauses during calls.
 
 A forbidden event raises `S027` even if the function swallows the exception.
 The hook detects mistakes. Module loading before the call, writes to files that
@@ -85,6 +88,11 @@ well. Otherwise the helper gets a `PermissionError` that names the function,
 and the call goes on. A helper may always send over a connection that it has
 open. No audit entry lists what it does between calls, and a refusal after the
 last call cannot change the outcome of the program.
+
+Python's garbage collector may release objects of other code in the middle of
+a call. Such an object may remove its files, end its processes and use the
+connection that it has open. Whatever else it does follows the rule for a
+helper. The call goes on in both cases, and no audit entry lists the clean-up.
 
 Other threads of a Python program that runs Portun are not observed.
 
