@@ -354,3 +354,102 @@ def test_script_never_enters_real_call(tmp_path):
     )
     assert result.passed
     assert not path.exists()
+
+
+def test_unowned_worker(tmp_path):
+    start = threading.Event()
+    path = tmp_path / "worker"
+
+    def worker():
+        if start.wait(5):
+            with suppress(PermissionError):
+                path.touch()
+
+    worker_thread = threading.Thread(target=worker)
+    worker_thread.start()
+
+    def action():
+        start.set()
+        worker_thread.join()
+
+    blocked(execute(action), "files")
+    assert not path.exists()
+
+
+def test_pool_ownership_ends_with_each_task(tmp_path):
+    path = tmp_path / "late-job"
+    release = threading.Event()
+    with ThreadPoolExecutor(1) as pool:
+        jobs = []
+
+        def delayed():
+            release.wait(5)
+            path.touch()
+
+        def submit():
+            jobs.append(pool.submit(delayed))
+
+        result = execute(submit, LOCAL)
+        release.set()
+        assert result.ok
+        with pytest.raises(PermissionError):
+            jobs[0].result()
+        assert not path.exists()
+        # The worker must not retain stale authority for unrelated host jobs.
+        pool.submit(path.touch).result()
+        assert path.exists()
+
+
+def test_effect_before_violation_is_not_rolled_back(tmp_path):
+    path = tmp_path / "allowed"
+
+    def action():
+        path.touch()
+        socket.getaddrinfo("localhost", 80)
+
+    blocked(execute(action, LOCAL), "network")
+    assert path.exists()
+
+
+def test_independent_runtime_dns():
+    import time
+
+    from portun.runtime.httpclient import _resolve
+
+    started = threading.Event()
+    done = threading.Event()
+
+    def pause():
+        started.set()
+        done.wait(10)
+
+    with ThreadPoolExecutor(1) as pool:
+        job = pool.submit(execute, pause)
+        try:
+            assert started.wait(5)
+            assert _resolve("localhost", 80, time.monotonic() + 5)
+        finally:
+            done.set()
+        assert job.result().ok
+
+
+def test_dangerous_approved(tmp_path):
+    from portun.runtime.approval import Scripted
+
+    path = tmp_path / "child"
+
+    def action():
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import pathlib,sys;pathlib.Path(sys.argv[1]).touch()",
+                str(path),
+            ],
+            check=True,
+        )
+
+    services = Services(externs=Shop(action), approvals=Scripted(lambda _: True))
+    result = run_source(Source(LOCAL.replace("local", "dangerous") + "task()"), services=services)
+    assert result.ok
+    assert path.exists()

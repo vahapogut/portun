@@ -140,6 +140,15 @@ def _classify(event: str, args: tuple[Any, ...]) -> str | None:
     return None
 
 
+def _infrastructure(thread: object) -> bool:
+    target = getattr(thread, "_target", None)
+    return getattr(target, "__module__", "") in {
+        "portun.runtime.approval_command",
+        "portun.runtime.httpclient",
+        "portun.runtime.mcp",
+    }
+
+
 def _hook(event: str, args: tuple[Any, ...]) -> None:
     owners = getattr(_local, "owners", ())
     if not owners and not _active:
@@ -147,14 +156,8 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
     effect = _classify(event, args)
     if effect is None:
         return
-    if not owners:
-        target = getattr(threading.current_thread(), "_target", None)
-        if getattr(target, "__module__", "") in {
-            "portun.runtime.approval_command",
-            "portun.runtime.httpclient",
-            "portun.runtime.mcp",
-        }:
-            return
+    if not owners and _infrastructure(threading.current_thread()):
+        return
     with _lock:
         refused = False
         for window in owners or _active:
@@ -169,10 +172,17 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
             raise PermissionError(f"blocked extern effect: {effect}")
 
 
-def inherit(fn: Callable[..., Any]) -> Callable[..., Any]:
+def inherit(fn: Callable[..., Any], *, job: bool = False) -> Callable[..., Any]:
     """Bind the owner at thread start or pool submission, including delayed work."""
     owners = getattr(_local, "owners", ())
-    if not owners:
+    if not owners and _active:
+        if not job and _infrastructure(getattr(fn, "__self__", None)):
+            return fn
+        with _lock:
+            owners = tuple(_active)
+    # A pool worker may outlive the call that created it. Even an unowned
+    # submission must temporarily replace that worker's inherited window.
+    if not owners and not job:
         return fn
 
     def owned(*args: Any, **kwargs: Any) -> Any:
@@ -209,7 +219,7 @@ def install() -> None:
     def submit_owned(
         pool: ThreadPoolExecutor, fn: Callable[..., Any], /, *args: Any, **kwargs: Any
     ) -> Any:
-        return submit(pool, inherit(fn), *args, **kwargs)
+        return submit(pool, inherit(fn, job=True), *args, **kwargs)
 
     ThreadPoolExecutor.submit = submit_owned  # type: ignore[method-assign]
     sys.addaudithook(_hook)
@@ -219,8 +229,9 @@ def install() -> None:
 def observe(info: ExternInfo) -> Iterator[Window]:
     """Keep conversion and property access under the same limits as the call."""
     sandbox._install()
-    if sys.platform == "win32":
-        platform.platform()
+    # Cache platform probes (ver on Windows, uname on some Unix systems)
+    # before an SDK asks for its user-agent string within the call.
+    platform.platform()
     kind = info.sink.kind.value if info.sink else "read" if info.read_only else "plain"
     window = Window(_ALLOWED[kind])
     previous = getattr(_local, "owners", ())
