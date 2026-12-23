@@ -87,7 +87,7 @@ def test_a_declared_private_parameter_still_matches_the_server(shop):
 
 PRIVATE_QUALIFIER = (
     "`private[...]` is only allowed on record fields, extern return types and the parameters "
-    "of `@read_only` MCP tools"
+    "of `@read_only` externs"
 )
 WRONG_PLACES = {
     "a parameter of an MCP sink": (
