@@ -671,7 +671,7 @@ Labels also record their provenance (the sources a value came from), which expla
 in diagnostics and the audit log but never changes one. The **join** of two labels takes the
 higher integrity (`untrusted` wins), the higher confidentiality (`private` wins) and the
 higher choice level. Labels only go up; only a declassifier lowers them. Lists, tuples and dictionaries have one
-label for all their items. Direct records can also retain field labels.
+label for all their items. Direct records and direct list iteration can also retain field labels.
 
 ### Where labels come from
 
@@ -710,11 +710,23 @@ The [runnable example](../examples/field_labels/main.portun) uses a local previe
 The order ID is trusted and private. The body and the whole ticket are untrusted
 and private. Passing `ticket.body` to `preview_refund` gives `S001`.
 
-- An extern preserves field labels only when it returns a single record directly.
-  For a `list[Record]` result, each element carries the list's aggregate label,
-  whether accessed by index or in a `for` loop. For example, if `tickets` is an
-  untrusted `list[Ticket]`, both `tickets[0].order_id` and `t.order_id` inside
-  `for t in tickets:` are untrusted even though `order_id` is declared `trusted[str]`.
+- A direct record and the rows of a Python or MCP `list[Record]` with trusted
+  fields retain field labels. For a list, only a plain `for t in tickets():`
+  or one unfiltered list comprehension binds precise rows. A variable holding
+  an unchanged result works too. A projection such as `t.order_id` joins the
+  field, list selection, current data-pc and earlier exit decisions. An
+  untrusted argument makes even the ID untrusted.
+- The iterable still raises the control-pc with its aggregate label. A local
+  `refund(t.order_id)` can run in that loop. An external sink refusing untrusted
+  control still rejects it. A decision based on untrusted mixed-row content
+  blocks even permissive sinks (`S003`, ADR-0120). This restriction propagates
+  by join. It applies to the contents, independently of the loop's membership.
+- No field claim authenticates membership, order or count. Someone able to
+  add rows can increase calls. Set per-tool [budgets](operators.md).
+  Constant and variable indexing, slices, sorting, filters, `enumerate`, `zip`,
+  dictionaries, nested lists and lists after append or replacement all
+  use the aggregate. A comprehension may use a precise field in its expression
+  but the result list still carries the iterable's label.
 - At a direct Python or MCP extern result, `trusted[T]` replaces only the source's
   integrity for that field. This is the developer's claim. All arguments still
   contribute to every field. The source's `private` flag or a private return type

@@ -130,7 +130,11 @@ applies to function arguments and returns. A constructor never vouches for its
 arguments, even when a field has a `trusted[T]` annotation.
 
 A whole-record operation retains all contributing labels, including past mutations.
-Lists and dictionaries keep a single label. For example, `[a][0].order_id` can
+Lists and dictionaries keep an aggregate label. An unchanged extern
+`list[Record]` with trusted fields also carries one immutable field template.
+A value copy keeps it. Plain iteration and a single unfiltered list comprehension
+use it for the loop variable. Appending or replacing an element discards it
+on the changed copy. Indexing and transformed lists use the aggregate. For example, `[a][0].order_id` can
 be untrusted even when `a.order_id` was trusted. A nested field update or a
 mutating method also loses field precision. See [field labels](spec.md#field-labels).
 

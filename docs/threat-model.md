@@ -512,6 +512,10 @@ Even inside the model, some things stay the developer's responsibility:
   break protection by sending customer text to a trusted destination or amount.
   Verify who writes each field and how the record is selected. MCP descriptions
   supply no authority. Untrusted arguments and selections still propagate.
+  In direct list iteration, an ID claim covers neither membership nor order
+  nor count. An attacker who can add rows can increase the number of actions.
+  Set [operator budgets](operators.md) for calls and totals. A body-dependent
+  decision can block even a local sink (`S003`). Indexing loses field precision.
   A trusted ID proves no ownership. The service must check authorization.
   A private source covers the entire record. Containers and indirect updates
   can lose precision and retain the aggregate label. Model extraction refuses

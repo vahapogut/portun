@@ -5,7 +5,7 @@ Any way around that guarantee is a vulnerability, and we want to hear about it.
 
 ## Supported versions
 
-Portun is alpha software. Security fixes go to the latest minor release (currently 0.11) and to
+Portun is alpha software. Security fixes go to the latest minor release (currently 0.12) and to
 `main`.
 
 ## Published advisories

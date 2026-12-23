@@ -6,6 +6,24 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+### Added
+
+- Direct iteration over an extern's `list[Record]` preserves [field labels](docs/spec.md#field-labels)
+  in a plain loop or a single unfiltered list comprehension. Indexes, transformations
+  and mutations still use the aggregate. Use [budgets](docs/operators.md) to cap calls.
+
+### Changed
+
+- A decision based on untrusted mixed-row content can block even a local sink
+  with `S003`. Normal loop control still depends on the list as a whole.
+
+### Fixed
+
+- Contributor setup installs the language server extra. Loading tests that
+  require it now skip when pygls is absent.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added
@@ -923,7 +941,8 @@ could steer a sensitive action.
 - The checker refuses an expression kind it does not know instead of treating it as trusted.
 - GitHub Actions pinned to commit SHAs.
 
-[Unreleased]: https://github.com/vahapogut/portun/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/vahapogut/portun/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/vahapogut/portun/releases/tag/v0.12.0
 [0.11.0]: https://github.com/vahapogut/portun/releases/tag/v0.11.0
 [0.10.0]: https://github.com/vahapogut/portun/releases/tag/v0.10.0
 [0.9.0]: https://github.com/vahapogut/portun/releases/tag/v0.9.0
