@@ -6,7 +6,7 @@ All notable changes to Portun are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.13.0] - 2026-12-23
+## [0.13.0] - 2026-12-24
 
 ### Added
 
