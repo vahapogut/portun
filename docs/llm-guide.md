@@ -424,7 +424,7 @@ How to fix each code (run `portun explain CODE` for an example):
 | `S002` | do not send private data to a public sink; use `human.approve(value, reason="Post publicly?", publish=True)` only for explicitly requested publication (`S025` requires trusted flag and control) |
 | `S003` | call the sink outside untrusted loops and branches, or declare `allow_untrusted_control=True` when each call is safe on its own, or let `human.confirm` decide |
 | `S010` | add the module to `[python] pure`, or declare its function in an `extern` block |
-| `S011` | a pure module tried to touch the network, a process or a file: use an `extern` instead |
+| `S011` / `S028` | a pure module tried to touch the network, a process or a file: use an `extern` instead (`S028`: this Python refuses Portun's audit hook, so no Python code runs: use another Python) |
 | `S012` | build the options of `allowlist.match`/`allowlist.filter` from literals or a trusted source; write `limit=` as a number |
 | `S013` | write the `reason` of `human.approve` or `human.choose` (and the `human.confirm` question) yourself; show untrusted data with `show=` |
 | `S014` | the checker gave up on a very dynamic program: simplify, call functions directly |

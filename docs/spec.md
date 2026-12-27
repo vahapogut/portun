@@ -1110,7 +1110,7 @@ re-export from a module of the developer's own) does not start the program eithe
 The static table cannot inspect a wrapper's implementation. The runtime also
 checks observed Python effects, including inside wrappers.
 
-**Python extern effects** ([ADR-0123 through ADR-0128](DECISIONS.md)). File reads
+**Python extern effects** ([ADR-0123 through ADR-0130](DECISIONS.md)). File reads
 are allowed in all rows. The following permissions apply during the call and
 conversion of its result in programs, generated plans and test blocks.
 
@@ -1566,7 +1566,7 @@ stack) and `help:` lines with a fix. See the examples above.
 | [`S021`](errors/S021.md) | private value reaches a read-only extern | [`S022`](errors/S022.md) | value of a plan not named by the person |
 | [`S023`](errors/S023.md) | model of a plan is not the configured one | [`S024`](errors/S024.md) | the other flag of human.choose() is not trusted |
 | [`S025`](errors/S025.md) | publication requires a trusted flag and trusted control | [`S026`](errors/S026.md) | operator policy forbids this tool |
-| [`S027`](errors/S027.md) | extern function did more than its declaration allows | | |
+| [`S027`](errors/S027.md) | extern function did more than its declaration allows | [`S028`](errors/S028.md) | this Python refuses the audit hook of Portun |
 | [`R301`](errors/R301.md) | missing record field | [`R302`](errors/R302.md) | name not defined |
 | [`R303`](errors/R303.md) | type error | [`R304`](errors/R304.md) | index out of range |
 | [`R305`](errors/R305.md) | key not found | [`R306`](errors/R306.md) | division by zero |

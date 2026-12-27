@@ -180,10 +180,14 @@ These are not defended against:
   calls. It is no sandbox against malicious Python. Module import before a call,
   writes to already open files, log files of the `logging` module, direct system
   calls from ctypes or C extensions, a background thread that sends over a
-  connection it has open, the clean-up by Python's garbage collector, and MCP
-  server internals can escape observation. Network access alone cannot
-  distinguish a query from a change. The hook cannot verify a trusted result.
-  Earlier operations are never rolled back.
+  connection it has open, the clean-up by Python's garbage collector, work in
+  another interpreter or in a process that already runs, and MCP server
+  internals can escape observation. The
+  [Python bridge](python-bridge.md#observed-extern-effects) lists more. Network
+  access alone cannot distinguish a query from a change. The hook cannot verify
+  a trusted result. Earlier operations are never rolled back. Where Python
+  refuses the audit hook itself, no Python code of the program runs
+  ([S028](errors/S028.md)).
 - **Malicious or buggy Python modules.** Extern modules retain OS privileges, and a pure
   module that is malicious can escape the window: C extensions can make system calls without
   audit events, code in the same process can change the hook, and environment variables can be

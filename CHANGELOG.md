@@ -16,8 +16,10 @@ All notable changes to Portun are listed here. The format follows
   even if Python catches the error. Audit results include observed effects.
   Earlier actions are not rolled back.
 - Event loops, queue workers and other background helpers of a module go on
-  working between calls. While a call runs, they may do only what it declares
-  as well ([background work](docs/python-bridge.md#background-work)).
+  working between calls. While a call runs, they may send over connections that
+  they have open, unless that call started their thread, and otherwise do only
+  what it declares as well ([background
+  work](docs/python-bridge.md#background-work)).
 - A line that a function logs may open or rotate a log file of the `logging`
   module, and Python's garbage collector may clean up during a call. Neither
   stops the call.
@@ -45,12 +47,57 @@ extern python "catalog":
     def lookup(code: str) -> str
 ```
 
+`portun check` does not look into a Python function of your own, so it cannot
+tell that its `@read_only` is missing. `S027` stops the call when it runs.
+
 A read-only extern accepts private inputs only through `private[T]` parameters
 (`S021`). Declare an appropriate sink for sending data or changing remote state.
+A query that also writes a file, such as a cache, needs two functions: the
+`@read_only` query, and one declared `@sink(local)` that writes its result.
 
 A function that only reads a SQLite database must open it with `mode=ro`, as in
 `sqlite3.connect("file:shop.db?mode=ro", uri=True)`. Otherwise declare
 `@sink(local)`.
+
+### Fixed
+
+- The advice of `S021` for a `trusted[...]` parameter named a type that `E206`
+  rejects. It now says that `private[...]` takes the place of `trusted[...]`.
+- Ctrl-C in the middle of a call into a pure module could leave the thread
+  inside the pure-call window. A Python program around Portun that went on
+  afterwards, such as a test runner or an interactive session, then had its own
+  file writes and network use refused, and on Python 3.14 a lock could stay
+  taken. A call now leaves the window as it found it.
+- A package may load a part of it only when a function of that part is asked
+  for. If the part could not be imported, `portun run` ended with a traceback of
+  Python. It now reports `R316`, as for any module that cannot be imported.
+- A program that was stopped before its first statement, for example because an
+  extern module could not be imported, left Python's limit of nested calls
+  raised for the whole process, and each such program raised it again. A Python
+  program around Portun now gets its limit back.
+- When two programs ran at the same time in threads, the one that ended first
+  could take the raised limit from the other. A program about a hundred calls
+  deep, or about forty where the calls stand inside blocks, then stopped with
+  `R308`, although 500 are allowed, and Python 3.11 could end the whole process.
+  Programs now share the limit, and the last one to end puts it back.
+- An extern function may leave Python's limit of nested calls lower than it
+  found it, as a library does that puts back what it knew. The program around
+  the call then stopped with `R308` once it was deeper than that. It now gets
+  its limit back when the call ends.
+- A Python program around Portun, such as a test runner, may have a function of
+  its own in the place of `len` or `bool` while a pure module runs. One that
+  always gives the same answer let the module write a file into a folder that
+  it may read. Portun now judges with the functions that stood there when it
+  was loaded.
+
+### Security
+
+- A Python whose own audit hook refuses every later hook ran pure modules
+  without the pure-call window, in every version so far: Python adds no hook
+  then and reports nothing. Portun now notices that its hook is not told and
+  stops with [S028](docs/errors/S028.md) before any Python code of the program
+  runs, the modules of `use std.<name>` included. A program without Python
+  code runs as before.
 
 ## [0.12.0] - 2026-12-23
 

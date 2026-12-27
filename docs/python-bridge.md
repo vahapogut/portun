@@ -63,8 +63,30 @@ change, except in memory or with `mode=ro` in a `file:` URI, as in
 files that are already open, a socket pair within the process and what Python
 does for itself, such as its first search for the temporary folder, do not
 count. Neither do the log files that a handler of the `logging` module opens,
-renames or removes when a function logs. Making such a handler counts, and so
-does sending log records over the network. Bytecode caching pauses during calls.
+renames or removes when a function logs. Making a handler counts if it opens
+its file at once, which is the default, and so does sending log records over
+the network. Bytecode caching pauses during calls.
+
+Portun knows what Python does for itself, and the log files, by the function of
+Python that runs, such as `Handler.handle` of `logging`. A function that a
+library puts in the place of one of these counts as that one, and what it does
+itself is not checked. If a decorator has made it, what other functions with
+that decorator do is not checked either. If it says which function it is around,
+as `functools.wraps` does, only that one counts. There are two exceptions. A
+function around `socket.socketpair` that was there before the first Portun
+program counts as a whole. In the classes `platform._Processor` and
+`multiprocessing.resource_tracker.ResourceTracker` a function that is written
+inside another one, as those of most decorators are, does not count. Any other
+file that a handler of `logging` changes is not checked either, also when it
+runs a Portun program and a call of that program does it.
+
+Portun puts the hook in place when a program first imports a pure module or
+loads an extern module. If Python refuses the hook, no Python code of the
+program runs ([`S028`](errors/S028.md)). A socket pair that a Python program
+around Portun made before that moment is not known as one: sending over it
+counts as network activity. The same holds for a pair that the program makes
+later with a `socketpair` that it took from the module `socket` before that
+moment.
 
 A forbidden event raises `S027` even if the function swallows the exception.
 The hook detects mistakes. Module loading before the call, writes to files that
@@ -74,25 +96,140 @@ cannot verify remote intent or source labels. Model requests, approval commands
 and scripted extern answers run separately. The pure-module window remains
 stricter.
 
+The hook misses more than that:
+
+- A SQLite name with `mode=ro` or `mode=memory` that is opened without
+  `uri=True`. The hook is told only the name. Some builds of SQLite, such as the
+  one in Python for Windows from python.org, then take the whole text for a file
+  name and create a database there.
+- The two files that SQLite keeps beside a database in WAL mode, such as
+  `shop.db-wal` and `shop.db-shm`. Reading the database with `mode=ro` may
+  create them and leave them there.
+- `VACUUM INTO` over a connection that was opened for reading.
+- Data sent over a connection of `multiprocessing` that is already open.
+- Data that is written straight to the descriptor of an open connection with
+  `os.write` or `os.sendfile`. Outside Windows asyncio sends a file that way
+  (`loop.sendfile`, `loop.sock_sendfile`).
+- Data that is sent over an open connection for a call that goes on, where the
+  event loop of another call handed the work to a thread or to a pool without
+  the context of the call, as `run_in_executor` does and `asyncio.to_thread`
+  does not. It passes if the other call ends after that and before the data is
+  sent.
+- Work that is handed to another interpreter (Python 3.14) or to a worker
+  process that already runs.
+- What a Python program around Portun took from the class of the thread pools
+  or of the Windows event loop before it ran its first Portun program, such as
+  a `submit` that it keeps under a name of its own. With `portun run` nothing
+  of a program is loaded before Portun is in place.
+- The module of the Windows event loop, or the base of the thread pools
+  together with the module of the pools, after a program has run it again with
+  `importlib.reload`. A copy of such a module that a program builds from its
+  file and keeps out of `sys.modules` and off its package.
+- The class of the Windows event loop that a call takes out of `sys.modules`
+  while another thread is still importing its module.
+- A function that a caller takes from behind one of Portun's stand-ins
+  (`__wrapped__`). `send` on a socket and the other functions that raise no
+  event then report nothing, and a thread that is started that way works for
+  nobody. The stand-in for `submit` shows no function behind it.
+- The functions that raise no event, `socketpair` and the start of a thread,
+  once another function stands in their place again: after a library has put
+  back what it found there before the first Portun program, or a test has
+  taken away a double that stood there at that moment. Portun puts these
+  stand-ins in place once. Those of the thread pools and of the Windows event
+  loop are put in again once nothing holds the old one any more: a program that
+  keeps the method that it took from the class (`submit = pool.submit`) keeps
+  Portun from noticing.
+- What a call leaves to be done after it has ended, outside its threads and
+  tasks: an exit function, `weakref.finalize` or the callback of a weak
+  reference that it registers, or what an object does when Python releases it
+  later.
+- What an object does that Python releases at the end of a thread. That may be a
+  value that the thread put into a `threading.local` or a context variable; in a
+  thread that `_thread.start_new_thread` started, its function, the arguments,
+  the result or the error that ended it; what a `threading.Timer` or an object
+  of your own class based on `threading.Thread` keeps, or what you add to a
+  plain `threading.Thread`, if nothing else holds that object; or whatever else
+  Python keeps for the thread, such as its trace function.
+- On Python 3.14, a job that a thread of a call hands to an event loop. The
+  code of a thread runs in a context of its own there, and the job is judged
+  by whoever started the loop. Python started with
+  `-X thread_inherit_context=1` judges it by the call, as Python 3.11 to 3.13
+  do. The tests run on Python 3.11 to 3.13.
+
+Calls that run at the same time are told apart with the help of Python's global
+interpreter lock. A free-threaded build of Python runs without it and is not
+supported.
+
+What `open()` opens for writing counts as a file, also when it is a named pipe
+on Windows, a FIFO or a file on a network share. `@sink(local)` permits it.
+
 ### Background work
 
-The threads, pool jobs and event-loop tasks that a call starts belong to that
-call. When a tool hands work to an event loop of its module, the tool needs the
-declaration, whoever started the loop.
+The threads and event-loop tasks that a call starts belong to that call, and so
+do the jobs that it hands to a `ThreadPoolExecutor` of `concurrent.futures`,
+also when a library has put a measuring wrapper around `submit`. A library that
+put its wrapper there before the first Portun program and takes it away later
+finds Portun's stand-in in the class, and its wrapper stays. A test double in
+the place of `submit` stays as it is if it is one of `unittest.mock`, or if
+Python does not hand it the pool, as with a callable object or a static method.
+A job belongs to the call if such a double passes it on to what it found in that
+place, and that was Portun's stand-in: it is there once a Portun program has run
+while no double stood in its place. A double from before that found the function
+of Python: its job belongs to the thread of the pool that runs it, as described
+next, and so does a job that a double hands to the pool in a way of its own. A
+function that a test puts there counts as a wrapper. When a tool hands work to
+an event loop of its module that a helper thread runs, the tool needs the
+declaration, whoever started the loop. That holds for two programs that run at
+the same time as well, and what the call that started the thread declares passes
+there too while that call goes on. A call that runs a loop itself, or as a job
+of a pool, answers for all that the loop does while the call goes on, whoever
+handed it over: that call needs the declaration, and its audit entry lists the
+effect. So does a call that starts a thread to run a loop in which a call that
+had ended by then left work. What runs in a copy of the context of a call
+(`contextvars.copy_context()`) belongs to that call as well, unless another call
+that is still going on runs it: in its own thread, as a job of a pool, or in a
+thread that it started after the first one had ended. Where the work of two
+running calls meets in a thread that one of them started, Portun cannot always
+tell whose it is: an `asyncio.Runner` keeps the context of the call that used it
+first. What one of the two declares passes there. What neither declares stops
+the call whose context it is, and what both declare is listed in the audit entry
+of that call, even if it only waits. Other work that is handed over belongs to
+the helper that does it, as described next, and not to the call that hands it
+over: a job for a `multiprocessing.pool.ThreadPool`, an item for a thread that
+reads a queue, the function that a `Future` calls when its job is done.
 
 A helper that outlives its call, or that starts when its module is imported,
-goes on working between calls: a queue worker, a heartbeat, a batched sender.
-It may do what the call that started it declares. An import sets no limit.
-While another call runs, the helper may do only what that call declares as
-well. Otherwise the helper gets a `PermissionError` that names the function,
-and the call goes on. A helper may always send over a connection that it has
-open. No audit entry lists what it does between calls, and a refusal after the
-last call cannot change the outcome of the program.
+goes on working between calls: a queue worker, a heartbeat, a batched sender. It
+may do what the call that started it declares. An import sets no limit. So start
+such a pool or worker when the module is imported if several tools share it:
+started by the first tool that needs it, it may do only what that tool declares.
+The jobs of a `ThreadPoolExecutor` do not need that, because each belongs to the
+call that hands it over; what a `Future` calls when its job is done does. Such a
+pool starts a thread with each job that finds none free. To start all of them
+with the module, hand it that many jobs at once there, such as jobs that wait
+for one another at a `threading.Barrier`. While another call runs, the helper
+may do only what that call declares as well. Otherwise the helper gets a
+`PermissionError` that names the function, and the call goes on. A helper may
+always send over a connection that it has open. The one exception is a helper
+that works in a thread which a call started that is still going on, itself or
+through a program that it runs, or that work in such a thread has started. The
+data may be that call's own there, so that call needs the declaration. If a call
+of a program that it runs started the thread, that one needs it too, or the one
+that left the helper behind. A call that runs the loop itself in which the
+helper works answers for it, as described above, and so is stopped for what it
+does not declare. No audit entry lists what it does between calls, and a refusal
+after the last call cannot change the outcome of the program. These rules hold
+until Python itself ends.
 
 Python's garbage collector may release objects of other code in the middle of
 a call. Such an object may remove its files, end its processes and use the
 connection that it has open. Whatever else it does follows the rule for a
 helper. The call goes on in both cases, and no audit entry lists the clean-up.
+Ctrl-C that arrives in the moment in which the collector works can be lost:
+Python drops what a callback of the collector raises. Press it again.
+
+A signal handler runs in the main thread, in the middle of whatever goes on
+there. If that is a call, what the handler does counts for it.
 
 Other threads of a Python program that runs Portun are not observed.
 
@@ -207,8 +344,10 @@ destination, a command or a branch that guards a sink.
 
 ## The pure-call window
 
-The window is an audit hook (`sys.addaudithook`, installed once per process) with a per-thread
-flag that is set only while pure code runs (ADR-0047). Inside the window:
+The window is an audit hook (`sys.addaudithook`, installed once per process) with a mark in
+the context of the running code (`contextvars`) that is set only while pure code runs
+(ADR-0047) and is taken away when the call ends, also where Ctrl-C ends it. A Python that
+refuses the hook runs no pure module ([`S028`](errors/S028.md)). Inside the window:
 
 * sockets, DNS, subprocesses, `os.system`, `os.exec*`, `os.spawn*`, `os.posix_spawn`, starting
   threads, and every other audited event not on a short allow list are **violations**: the
@@ -219,9 +358,12 @@ flag that is set only while pure code runs (ADR-0047). Inside the window:
   modules' own files. Other reads fail with `PermissionError` (not a violation: importers probe
   many paths), so the project directory, `.env` files and home directories stay unreadable;
 * opening a file for writing, appending or updating is a violation;
+* building a code object is a violation. Python builds one itself while it loads `asyncio`,
+  so a pure module cannot be the first to import `asyncio` or `unittest.mock`;
 * `sys.dont_write_bytecode` is set, so imports leave no `.pyc` files behind.
 
-Outside the window the hook does nothing.
+Outside the window these rules do not hold. The audit hook only observes extern calls there,
+as described above.
 
 ### Limits
 
@@ -230,8 +372,13 @@ compromised input. It is **not** a sandbox against malicious Python code:
 
 * C extensions can make system calls without raising audit events;
 * code in the same process can reach interpreter internals and change the hook's state;
+* code that a module runs in an empty context (`contextvars.Context().run`) is outside the
+  window, which lives in the context. A copy of the context (`contextvars.copy_context()`)
+  stays inside;
 * environment variables can be read (with `isolation = "process"`, the worker has none);
-* finalizers, `atexit` and signal handlers run outside the window.
+* a finalizer, an `atexit` function or a signal handler that runs after the call is outside
+  the window. One that runs while the call is going on is inside it, also that of other code,
+  and what it does counts for the call.
 
 Only declare modules you trust as pure, or use process isolation. The rules above
 ([Only declared code crosses](#only-declared-code-crosses)) limit what a *program* can take

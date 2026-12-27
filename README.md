@@ -373,7 +373,8 @@ relates to them and why it is a language rather than a library.
 
 ## Roadmap
 
-- **Now** 0.13.0 blocks [undeclared Python effects](docs/errors/S027.md) during extern calls.
+- **Now** 0.13.0 stops an extern call at an [undeclared effect](docs/errors/S027.md) that
+  Python reports. This finds mistakes and cannot isolate malicious code.
   See the [changelog](CHANGELOG.md) for earlier releases.
 - **Next** Evaluate the current [experimental planner](docs/plans.md) with its two
   attempts, plan checks and human approval. Record task completion, wrong recipients,

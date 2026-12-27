@@ -204,9 +204,9 @@ window, where network access, subprocesses and file writes are blocked.*
   `src/portun/resolver.py::labelled_conflicts`).
 - **Runtime:** `src/portun/interpreter.py::Interpreter._import` asks
   `src/portun/runtime/python_bridge.py::PureModules.allows` again, and every operation on a
-  Python object runs inside `src/portun/runtime/sandbox.py::PureWindow.run`, whose audit hook
-  (`src/portun/runtime/sandbox.py::_hook`) denies every event it does not know to be harmless
-  (`S011`).
+  Python object runs inside `src/portun/runtime/sandbox.py::PureWindow.run`. The audit hook
+  tells every event to the open window (`src/portun/runtime/sandbox.py::_State.told`), which
+  denies whatever it does not know to be harmless (`S011`).
   `src/portun/interpreter.py::Interpreter.run` applies the `S015` rule before the first
   statement.
 - **The boundary (ADR-0066):** every Python object that becomes a value of the program goes
@@ -271,10 +271,19 @@ closed.*
 - **Runtime:** `src/portun/errors.py::PortunSecurityError` is raised before the violating call,
   and nothing between the interpreter and the driver catches it; Python code inside the window
   that catches the `PermissionError` still fails the call (`S011`).
+- **The hook:** the window (I6) judges what an audit hook tells it. A hook that is already
+  there may refuse every later one, and Python then adds nothing and says nothing (PEP 578).
+  `src/portun/runtime/relay.py::install` has Python raise an event and looks whether the hook
+  is told, before and after it asks Python for the hook. If it is not told,
+  `src/portun/runtime/sandbox.py::_install` stops with `S028` before any Python code of the
+  program runs (ADR-0130). The worker of `isolation = "process"` reports the same error.
 - **Tests:**
   - `tests/runtime/test_enforcement.py::test_a_security_error_stops_the_whole_program`
   - `tests/runtime/test_enforcement.py::test_a_security_error_inside_a_key_function_is_not_swallowed`
   - `tests/bridge/test_window.py::test_a_violation_is_reported_even_when_the_code_catches_it`
+  - `tests/security/test_extern_effects.py::test_a_python_that_refuses_the_hook_runs_no_python_code`
+  - `tests/bridge/test_isolation.py::test_a_worker_whose_python_refuses_the_hook_runs_no_python_code`
+  - `tests/runtime/test_relay.py::test_a_python_that_takes_no_more_hooks_is_noticed`
 
 ## I8: the checker and the runtime agree
 
