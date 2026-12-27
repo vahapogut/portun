@@ -541,7 +541,7 @@ class _DeclarationChecker:
                     "E212",
                     f"unknown decorator '@{decorator.name}'",
                     decorator.name_span,
-                    help=[f"use {usable}" if mcp else "use @source(...) or @sink(...)"],
+                    help=[f"use {usable}" if mcp else "use @read_only, @sink(...) or @source(...)"],
                 )
                 continue
             if decorator.name in seen:
@@ -1268,18 +1268,31 @@ def private_argument(param: ParamInfo, *, mcp: bool) -> tuple[str, list[str]]:
     """The label and the help of ``S021`` (ADR-0086): a private value for a parameter of a
     ``@read_only`` extern that does not accept one. The checker and the runtime both use it,
     so the two report the same text."""
-    written = type_text(param.annotation)
+    written = accepted = type_text(param.annotation)
+    one: list[str] = []
+    if param.annotation is not None and _qualifier(param.annotation, ("trusted",)):
+        # A type takes one qualifier (E206): `private[...]` cannot go around `trusted[...]`.
+        accepted = type_text(param.annotation.args[0])
+        one = [
+            "that replaces `trusted[...]`: a parameter takes one qualifier, so it then accepts "
+            "untrusted values too"
+        ]
     if not mcp:
         return (
             f"parameter `{param.name}: {written}` of a read-only Python extern "
             "cannot receive private data",
-            [f"if the service keeps the value private, declare `{param.name}: private[{written}]`"],
+            [
+                "if the service keeps the value private, declare "
+                f"`{param.name}: private[{accepted}]`",
+                *one,
+            ],
         )
     return (
         f"parameter `{param.name}: {written}` of a read-only MCP tool cannot receive private data",
         [
             f"if the server keeps the value to itself, declare it `{param.name}: "
-            f"private[{written}]`",
+            f"private[{accepted}]`",
+            *one,
             "if the tool sends its arguments on (a search, a web request), it is a sink: "
             "`@sink(external)`",
         ],

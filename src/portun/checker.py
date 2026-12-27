@@ -53,11 +53,11 @@ affected values fall back to ``(untrusted, private)``.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
 from portun import ast as A
+from portun import nesting
 from portun.abstract import (
     BOOL,
     BOTTOM_VALUE,
@@ -135,7 +135,7 @@ _TOO_COMPLEX_HELP = [
     "functions created anew on each pass cannot be followed",
     "define them once, at the top level",
 ]
-_RECURSION_LIMIT = 20_000
+_NESTED_CALLS = 20_000  # of Python
 MAX_HANDLE_ROUNDS = 4
 """Runs of the whole analysis until the handle label is stable; four always suffice."""
 PICK = Label(choice=Choice.PICKED)
@@ -2295,9 +2295,10 @@ def analyze_labels(
         "ordered_human": ordered_human,
         "variables": variables,
     }
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
+    room = nesting.room(_NESTED_CALLS)
+    back, done = nesting.giving_back(), []
     try:
+        room.__next__()
         handle = BOTTOM_VALUE
         # ADR-0080: the answers of each scripted extern function have a label of their own,
         # found the same way. A round that is not the last raises one of these labels, and
@@ -2325,7 +2326,8 @@ def analyze_labels(
         )
         return LabelAnalysis(checker.run(), handle.label)  # pragma: no cover
     finally:
-        sys.setrecursionlimit(limit)
+        done += back
+        room.close()
 
 
 def check_labels(

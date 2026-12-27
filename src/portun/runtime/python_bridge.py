@@ -39,7 +39,7 @@ from typing import Any, Final
 from portun import effects
 from portun.config import declares_pure
 from portun.declarations import ExternInfo
-from portun.runtime import extern_effects
+from portun.runtime import extern_effects, relay
 from portun.runtime.sandbox import PureWindow, PythonError, WindowViolation, exact_text
 from portun.runtime.values import (
     Builtin,
@@ -470,13 +470,14 @@ def compare_signature(info: ExternInfo, function: Callable[..., Any]) -> Mismatc
 
     The signature is the one of the object that is called, not of a function it wraps
     (``follow_wrapped=False``): a decorator's ``wrapper(*args, **kwargs)`` is what receives
-    the arguments.
+    the arguments. Portun's own stand-in for a function that raises no event, such as
+    ``os.mkfifo``, hands them on as they come, so the function behind it counts.
 
     Returns the names that must be passed by position (positional-only parameters), or the
     mismatch."""
     where = f"{info.module}.{info.name}"
     try:
-        signature = inspect.signature(function, follow_wrapped=False)
+        signature = inspect.signature(relay.behind(function), follow_wrapped=False)
     except (ValueError, TypeError):
         return Mismatch(f"Python cannot show the parameters of {where}", [_WRAP])
     parameters = list(signature.parameters.values())
@@ -542,13 +543,19 @@ class PythonExterns:
 
     def _load(self, module: str, name: str) -> _ExternCall:
         extend_sys_path(self.path)
+        block = extern_effects.importing(module)
         try:
-            with extern_effects.importing(module):
+            try:
+                block.__next__()
                 loaded = importlib.import_module(module)
+                function = getattr(loaded, name, None)  # a package may load that part only now
+            finally:
+                block.close()
+        except Fault:
+            raise  # nobody could judge what the module does (S028, R303)
         except Exception as error:  # the module's own code failed or it does not exist
             text = f"{type(error).__name__}: {exact_text(error)}"
             raise Fault("R316", f"cannot import Python module '{module}': {text}") from None
-        function = getattr(loaded, name, None)
         if function is None or not callable(function):
             raise Fault(
                 "R316",

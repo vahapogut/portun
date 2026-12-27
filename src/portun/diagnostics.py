@@ -85,6 +85,7 @@ ERROR_CODES: dict[str, str] = {
     "S025": "publication requires a trusted flag and trusted control",
     "S026": "operator policy forbids this tool",
     "S027": "extern function did more than its declaration allows",
+    "S028": "this Python refuses the audit hook of Portun",
     # R3xx: runtime errors that are not security violations
     "R301": "missing record field",
     "R302": "name not defined",

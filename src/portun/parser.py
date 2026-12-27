@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import dataclasses
 import re
-import sys
 from collections.abc import Iterator
 from typing import Final
 
 from portun import ast as A
+from portun import nesting
 from portun.config import SERVER_NAME
 from portun.diagnostics import Diagnostic
 from portun.errors import PortunSyntaxError
@@ -42,7 +42,7 @@ MAX_TREE_DEPTH: Final = 200
 """Deepest syntax tree a program may have. Long operator chains (``1 + 1 + ...``) nest without
 brackets; every later stage walks the tree recursively, so its depth is bounded here once."""
 
-_RECURSION_LIMIT: Final = 20_000
+_NESTED_CALLS: Final = 20_000  # of Python: each level takes about a dozen
 _CONSTANT_KEYWORDS: dict[str, A.ConstantValue] = {"True": True, "False": False, "None": None}
 _EXPRESSION_KEYWORDS = frozenset({"True", "False", "None", "not", "lambda", "await", "yield"})
 
@@ -1300,13 +1300,14 @@ class Parser:
 
 def parse(source: Source) -> A.Module:
     """Parse a whole source file into a module (raises :class:`PortunSyntaxError`)."""
-    limit = sys.getrecursionlimit()
-    # Nesting is bounded (MAX_NESTING), but each level takes about a dozen Python frames.
-    sys.setrecursionlimit(max(limit, _RECURSION_LIMIT))
+    room = nesting.room(_NESTED_CALLS)
+    back, done = nesting.giving_back(), []
     try:
+        room.__next__()
         module = Parser(source, Lexer(source).tokens()).parse_module()
     finally:
-        sys.setrecursionlimit(limit)
+        done += back
+        room.close()
     _check_tree_depth(module, source)
     return module
 

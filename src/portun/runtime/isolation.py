@@ -62,7 +62,7 @@ MAX_DEPTH: Final = 100
 MAX_REPLY: Final = 64 * 1024 * 1024
 """Longest reply line accepted from the worker, in bytes."""
 
-FAULT_CODES: Final = frozenset({"R303", "R309", "R310", "R316", "R317", "S010", "S011"})
+FAULT_CODES: Final = frozenset({"R303", "R309", "R310", "R316", "R317", "S010", "S011", "S028"})
 """The errors a worker may report; any other code is an unreadable reply."""
 
 UNREADABLE: Final = "internal error: the isolated Python process sent an unreadable reply"

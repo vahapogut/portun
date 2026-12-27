@@ -42,12 +42,12 @@ not run (the other branch of an ``if``), exactly as the checker's fixed point do
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
-from contextlib import nullcontext
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, replace
 from typing import Any, Final, TextIO
 
 from portun import ast as A
+from portun import nesting
 from portun.allowlists import NamedList, named_list_text, remember, remember_problem
 from portun.blocks import (
     BREAK,
@@ -281,6 +281,7 @@ class Interpreter:
         """ADR-0070: functions whose parameters are bound under the control-pc (set by
         ``run``, from the program text)."""
         self.stack: list[tuple[str, int | None]] = []
+        self._observed: list[Generator[Any]] = []  # the extern call that is going on
         self._written_cache: dict[int, frozenset[str]] = {}
         self._exit_cache: dict[int, frozenset[str]] = {}
         self._assert_cache: dict[int | tuple[int, int], bool] = {}
@@ -327,18 +328,21 @@ class Interpreter:
     # ------------------------------------------------------------------ entry point
 
     def run(self, module: A.Module) -> None:
-        old_limit = sys.getrecursionlimit()
-        needed = MAX_CALL_DEPTH * _PYTHON_FRAMES_PER_CALL + old_limit
-        sys.setrecursionlimit(max(old_limit, needed))
-        frame = self.module_frame
-        self._recursive = recursive_functions(module.body)
-        # Fail closed without the checker too (I7): no statement runs in a program that could
-        # reach its sources and sinks as pure functions (ADR-0066).
-        for conflict in labelled_conflicts(module, self.services.pure.declared, self.source.path):
-            raise PortunSecurityError(conflict)
-        self._verify_externs()
-        self._announce_replaced_values()
+        # The limit of nested calls belongs to the whole process. It is put back whatever ends the
+        # program, also before its first statement: a host may run many programs.
+        room = nesting.room(MAX_CALL_DEPTH * _PYTHON_FRAMES_PER_CALL)
+        back, done = nesting.giving_back(), []
         try:
+            room.__next__()
+            frame = self.module_frame
+            self._recursive = recursive_functions(module.body)
+            # Fail closed without the checker too (I7): no statement runs in a program that could
+            # reach its sources and sinks as pure functions (ADR-0066).
+            declared = self.services.pure.declared
+            for conflict in labelled_conflicts(module, declared, self.source.path):
+                raise PortunSecurityError(conflict)
+            self._verify_externs()
+            self._announce_replaced_values()
             for stmt in module.body:
                 try:
                     self.exec(stmt, frame)
@@ -347,7 +351,15 @@ class Interpreter:
                     raise self.error("R308", message, stmt.span) from None
                 self._after_statement(frame)
         finally:
-            sys.setrecursionlimit(old_limit)
+            # A call that had no room to end where it ran ends here. Python 3.11 may have no room
+            # here either, not even to call a function written in C. Then the call ends when the
+            # error is let go. The interpreter goes later, with the garbage collector, so it
+            # gives the call up.
+            left, self._observed = self._observed, []
+            done += back
+            while left:
+                left.pop().close()
+            room.close()
 
     def _verify_externs(self) -> None:
         """ADR-0074: before the first statement, compare every declared extern function with
@@ -2084,13 +2096,14 @@ class Interpreter:
         returned = False
         window = None
         observed: dict[str, Any] = {}
+        ours = not scripted and info.server is None  # a function in this process
+        block = extern_effects.observe(info) if ours else None
+        back, done = nesting.giving_back(), []
         try:
-            guard = (
-                extern_effects.observe(info)
-                if not scripted and info.server is None
-                else nullcontext()
-            )
-            with guard as window:
+            try:
+                if block is not None:
+                    self._observed.append(block)
+                    window = block.__next__()
                 if implementation is None:
                     result = self.services.externs.answer(info.module, info.name)  # type: ignore[attr-defined]
                 else:
@@ -2100,6 +2113,19 @@ class Interpreter:
                 returned = True
                 value = to_portun(result, info.returns, self.decls.records, f"{info.name}()")
                 result = None  # an object may act when it is released: still this call
+            finally:
+                if block is not None:
+                    # Python drops a block that it has no room to close, and this thread would
+                    # work for the call for good. So every program that runs gets its limit of
+                    # nested calls back first. If this thread is deeper than the lower one,
+                    # Python may refuse that as well, and `run` closes the block. No call comes
+                    # before the end of the block: where one returns, Ctrl-C may arrive, or
+                    # another thread may lower the limit again.
+                    done += back
+                    block.close()
+                    self._observed.pop()
+                if window is not None and window.blocked:  # whatever else ended the call
+                    raise extern_effects.Violation(*window.blocked) from None
         except extern_effects.Violation as exc:
             error = self._security(
                 "S027",
