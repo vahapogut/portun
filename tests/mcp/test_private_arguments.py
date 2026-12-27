@@ -44,6 +44,25 @@ def test_the_error_shows_where_the_private_value_came_from():
     assert "= flow: get_order() [private] (line 16) -> order.email" in text
 
 
+def test_the_advice_for_a_parameter_that_is_trusted():
+    """A type takes one qualifier (`E206`), so the advice never puts one inside another."""
+    text = (
+        "record Note:\n    text: private[str]\n\n"
+        + HEADER.replace("def read_page(url: str)", "def read_page(url: trusted[str])")
+        + 'page = read_page(Note(text="A-1001").text)\n'
+    )
+    [diagnostic] = check(text).diagnostics
+    assert diagnostic.code == "S021"
+    assert diagnostic.label == LABEL.replace("url: str", "url: trusted[str]")
+    assert diagnostic.help == [
+        HELP[0],
+        "that replaces `trusted[...]`: a parameter takes one qualifier, so it then accepts "
+        "untrusted values too",
+        HELP[1],
+    ]
+    assert check(text.replace("url: trusted[str]", "url: private[str]")).diagnostics == []
+
+
 def test_a_parameter_declared_private_accepts_private_data():
     text = ACCEPTED + 'order = get_order("A-1001")\npage = read_page(order.email)\n'
     assert check(text).diagnostics == []

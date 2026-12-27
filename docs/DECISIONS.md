@@ -206,6 +206,7 @@ never made here: they go to the maintainers first.
   the interpreter temporarily raises Python's recursion limit enough to reach that depth and
   restores it afterwards; a Python `RecursionError` is also reported as `R308`.
 - **Consequence:** Deep recursion fails with a clear error instead of crashing.
+- **Extended by ADR-0131:** programs that run at the same time share the raised limit.
 
 ## ADR-0021: Strings are formatted with f-strings only
 
@@ -3274,3 +3275,629 @@ Rejected alternatives. Pausing the collector during a call could use up the
 memory. Exempting everything it runs would let a function hide a request in an
 object. Refusing the clean-up would leave files of the surrounding program on
 the disk, possibly with personal data.
+
+## ADR-0129: What Python keeps holds nothing of Portun
+
+A program with a Python extern left a lock file behind that 0.12.0 removed, and
+printed nothing. Python keeps an audit hook to its last moment. A function that
+replaces one of the standard library stays in its place, a callback of the
+garbage collector stays in its list, and Python never releases the stack of a
+daemon thread that is still at rest when the program ends. Each of them held
+every module of Portun and, through the modules that those import, such as
+logging, the objects of the program. Python released these objects only after
+it had emptied the modules that their clean-up needs. The hook, its own module
+emptied, then failed on every operation that it was told about.
+
+All of that is now built in two modules. `portun.runtime.relay` has the hook,
+the functions that stand in for those of Python, the callback, and what takes a
+call along into a thread. `portun.runtime.judge` has the calls and what judges
+them. What is built there uses nothing but what it carries along: no name of a
+module, not even a built-in one, because Python empties those at its end, and
+no function, class or module of the rest of Portun or of the program.
+
+The work brings its judge. A pure window puts its state into the context. An
+extern call puts itself into the record of its thread and into the context, and
+goes along with every thread that it starts and with every job that it hands to
+a thread pool. The hook reads both places and tells whatever it finds there.
+
+The two places may name different calls. A call answers for all that happens in
+the thread in which it runs, and for a job that it handed to a pool, whatever
+the context says. What a task of an event loop does while a call runs the loop
+in its own thread is an act of that call, also when an earlier call created the
+task. The same holds for an object that keeps the context of its first use, as
+`asyncio.Runner` does, and runs the work of a later call in it, and for a thread
+that the later call starts to do so. A call that had ended before that thread
+began, or before the job was handed over, does not count there while the later
+one goes on, although the context names it: whoever has the work done answers
+for it. When the calls of a thread have ended, or it has none, a task brings its
+own. If that is a call that had ended before the thread began, the work may be
+that of either.
+
+A thread that a call started may serve others. Two programs may run at the same
+time and share an event loop in such a thread. What the second one hands to the
+loop is the work of its own call: that call needs the declaration, and its audit
+entry lists the effect. Before this change the call that had started the thread
+answered for it as long as it was going on, and was stopped for what the second
+one had declared. But the thread may also use an object that keeps the context
+of another call, and nobody can tell the two apart. So where the context names a
+call that was going on when the thread began, or that began later, two readings
+count. The first is the better guess: the work of that call. The second is what
+counted before this change: the calls of the thread while one of them goes on,
+and those of the context after that. The one that permits the act holds. Where
+both do, it is the first, unless its call has ended and the second names one
+that goes on: the effect stands in the audit entry of the call that goes on. If
+neither does, it is taken as work that an ended call left behind, where one of
+them says so, and the refusal stops nobody. Only where each of them has a
+running call that lacks the declaration is one stopped: that of the first
+reading. If a call ends while its act is judged, both readings are weighed
+again, as things stand by then. So nothing is refused there that the rule before
+this change permitted, and nobody is stopped where nobody was. An event loop
+that runs as a job of a pool is no such thread: the call that handed the job
+over answers for all that the loop does while it goes on, as before.
+
+What is handed on from such a place, to a thread, to a pool or to a program,
+takes both readings along. There are never more than two. Where a thread comes
+into the context of yet another call, the work of that one is the better guess,
+and the second reading stays. A job stays the work of the call that handed it
+over as long as that one goes on, so there that call is the better guess. The
+call that acts may be neither of the two: a first one started the loop, a second
+one hands it work, and that work uses an object which keeps the context of a
+third one. What the second one declares does not help it there. The third one is
+stopped, and before this change it was the first one. A helper that a call
+starts there serves later calls as any other does, and what it does after its
+call has ended does not stop the other program.
+
+Both readings have a price. The guess can be wrong, as with an object that keeps
+the context of a call that only waits. Where neither reading permits the act,
+that call is stopped for what it did not do, and the one that did it goes on.
+Where both permit it, the audit entry of the call that waits lists it. Where
+only that one declares it, the act passes as well, although the call that did it
+lacks the declaration. Before this change that happened only where the calls of
+the thread had ended. While one of them went on, that one was stopped, for what
+it did itself and for all that others had handed to its loop.
+
+Work that an ended call left behind may always send over a connection that it
+has open (ADR-0126). A guess is not enough for that. Where a call of the second
+reading goes on, and not every call of that reading declares the network, the
+data may be its own. The send is then judged like anything else that an ended
+call left behind: that call and those that go on have to declare it, and a
+refusal stops nobody. So a heartbeat that an ended call left in the loop of a
+thread which another call started is refused while that other one goes on
+without the declaration, and that one is not stopped. Before this change it was.
+It still is in two cases. Where the first call had ended before that thread
+began, the later one has the work done there. Where the first call belongs to a
+program that the other one runs, the work is that one's own as well. If a call
+that declares the network ends while its heartbeat is judged, the heartbeat
+still passes. Beside such another call it may be refused.
+
+A gap stays, as before this change. A call may hand a send to the loop of a
+thread that another call started, and the loop may hand it on without a context,
+as `run_in_executor` or a thread does. If the other call ends after that and
+before the data is sent, the send passes, although the call that asked for it
+goes on and does not declare it. `asyncio.to_thread` takes the context along:
+that send is refused, and the call is stopped.
+
+A call is plain data: its name, what it may do, what it did, and whether it has
+ended. The places that keep it may outlast everything else. Python never
+releases the stack of a thread at rest, and a program may keep a context for
+good, as an event loop does with every task and every timer. Whoever keeps a
+call that way keeps nothing else alive with it, so Portun never has to let go of
+one. What runs in the thread or in the context of a call is judged whenever it
+runs: while the exit functions run, after a program has dropped the modules of
+Portun, as a test does that puts `sys.modules` back, and in the last moments of
+Python, when an object that is released may still run something in a context
+that it kept. `importlib.reload` leaves the calls that are going on as they are.
+A program may hand itself on from call to call, as a timer does that sets the
+next one, and every round works for all rounds before it. A call that has ended
+is left out where one before it may do the same, so that the list does not grow.
+
+A call leaves its thread and its context as it found them, also when Ctrl-C
+ends it. Python raises Ctrl-C where a function begins, where a call returns,
+before the result is kept, and where a loop jumps back, and since Python 3.14
+also after a `with` statement has taken its lock and before its block begins. A
+thread that stayed marked would have all that it does next refused as work that
+the call left behind. The state of a pure window that stayed in the context
+would keep the thread inside the window for good, and a lock that stayed taken
+would stop every other thread at its next call. So no `with` statement keeps
+these books. A lock is taken and noted in one step, inside the `try` that gives
+it back. The token of a context is kept inside the call that sets it. What an
+end needs is made at the beginning, so that the end has no call to make before
+it holds the lock. Whoever opens such a block does it inside the `try` whose
+`finally` closes it: Python drops the block of a `with` statement when Ctrl-C
+arrives while it opens or closes. The block of an extern call or of an import
+then ended only when Python let go of the traceback, before this change. All of
+that holds for an extern call, for a pure window, which 0.12.0 could leave open
+in the same way, and for the moment in which Portun puts its hook in place.
+
+A program around Portun may handle a signal itself and go on. Its handler may
+run a Portun program, or wait for another thread that runs one. Python runs a
+handler at the same places, so also where a call returns that has just taken a
+lock. The step that takes a lock is therefore an operator and no call, and no
+call and no loop comes while the lock is held. The first installation of the
+hook is the one exception: a handler that runs a program in the middle of that
+takes the lock again and does not wait for itself. What that program may not do
+is refused as ever. The question with which Portun looks for its hook stands in
+the context just then, where a window does, but a pure module does not take it
+for one.
+
+What the calls do is noted without a lock. A call enters and leaves the list of
+those that are going on in one step. That relies on Python's global interpreter
+lock, and so does the count of ADR-0131. A free-threaded build of Python runs
+without that lock and is not supported. An effect is noted first, and then
+Portun looks whether the call is still going on, because the books of a call are
+read when it has ended. What came too late for one is judged again, as work that
+it left behind.
+
+A test of a program may have a double in the place of a built-in name while the
+program runs (`unittest.mock.patch("builtins.map")`), and a program may have
+put a function of its own there. A double that calls nothing would leave a
+window unopened and a lock untaken, and a `map` that calls at once would take a
+lock twice. So the steps that open a window, take a lock and note it ask no
+built-in name: each module binds what these steps use when it is loaded, and
+the `map` among them is the class of Python itself, found among the classes that
+Python has and not under its name. No block is opened through `contextlib` of
+Python, which asks for `next`: before this change nobody judged a call under a
+double there that calls nothing. Nothing runs where the state of a window was
+not set or a lock was not taken: the window and the call end with an internal
+error, and so does the import of an extern module (I7).
+
+What judges an event asks none of these names either: it uses what stood there
+when Portun was loaded. The paths of a pure window are worked out by `os.path`
+of Python, which asks for `isinstance`: under a double there that always says
+yes, a read that the window permits is refused, as before this change. An
+effect that nobody had declared could pass before under a double that always
+gives the same answer, in the place of `all`, `any`, `bool`, `getattr`, `id`,
+`isinstance` or `len`, but does not any more. Tried with ten kinds of double in
+the place of each of 74 built-in functions and classes, on Python 3.11, 3.12
+and 3.14: no effect that nobody declared happens, and with the double around
+the effect alone every declared one does. The trial wrote files, sent data,
+connected, and started programs, threads and tasks. A double that stands there
+for the whole call may end it with an error where code of Python or of Portun
+cannot work with it, also a declared one, as before this change. With a double
+of `unittest.mock` in the place of `isinstance`, `len` or `getattr`, Python
+3.11 itself fails there, in the double's own calls.
+
+A test may also load Portun for the first time while it has a double in the
+place of something in the standard library, and what is built then stays for
+good. So what judges a call takes what it needs from where Python itself has
+it, such as `nt` or `posix` in place of `os`, and knows the operating system by
+that module and not by `sys.platform`. Two things are taken as they stand at
+that moment: the built-in names, but for `map`, and `threading.local`. gevent
+puts one of its own there, which keeps a record for each greenlet.
+
+One thing stays as it was: a thread that is at rest in the middle of an extern
+call or of a pure call holds that call with its stack, and with it the modules
+of Portun.
+
+Python itself keeps some modules to its last moment, with or without Portun.
+In a program that loads `ast`, as Portun does and 0.12.0 did, Python 3.12 keeps
+`re` and `copyreg`: it keeps the node types, `ast` hangs a function of its own
+on them and imports `re`, which leads to `copyreg`. Once the program has loaded
+`typing` as well, `copyreg` leads to the functions that `typing` put there, and
+so to `typing` and `warnings`. A class that an annotation left in `typing` is
+released that late there. Python 3.13 keeps the same modules. There `typing`
+leads to `warnings` through the annotations of `importlib.resources`, which
+Portun loads as 0.12.0 did. Where a process can fork, so does `threading`.
+
+Portun no longer loads asyncio or `concurrent.futures` for the program. On
+Windows a program with a pure module and an extern has the modules loaded that
+it has under 0.12.0, and `gc`. Elsewhere Portun also loads the `dbm` modules
+that the Python has, as 0.13.0 did before this change: their `open` raises no
+event (ADR-0127). On Windows, Python 3.11 keeps asyncio to its last moment, and
+with it logging and threading. A thread pool registers its clean-up with
+threading, which a daemon thread at rest keeps for good. A pure module that
+imports asyncio is therefore stopped by its window, as in 0.12.0 (`S011`):
+Python makes a code object while it loads asyncio. On Windows that had gone
+unseen, because Portun had loaded asyncio before the window opened.
+
+The functions of the Windows event loop that raise no event (ADR-0127) and the
+`submit` of a thread pool get their stand-ins when the program loads them.
+Python tells the base of the pools of every class that it makes from it. So the
+class of the thread pools takes its stand-in in that moment, however the
+program loads its module and whatever it takes from the class at once. The rest
+is found at a look. The hook is told of an import and completes it first. A
+module that appears without such an event is found before Python runs the body
+of the next module, at the next event of a call, at the next start of a thread
+and at the start of the next call, where Portun also waits for an import that
+another thread has begun. If that import fails, the thread that began it hears
+of it and the call begins all the same. A module is looked for under its name in
+`sys.modules` and on its package, where it stays when a program takes it out of
+`sys.modules` or puts something else there. Where the two differ, both get
+their stand-ins. Before the first call nothing of Portun watches. A Python
+program around Portun may have loaded the pools or an event loop by then, made
+what it needs and taken the modules away again, as a helper of a test does. So
+the first call looks once among all the classes that Python has made right from
+`object`, as it makes that of the event loop and the base of the pools, and
+under that base.
+
+A look asks a module for nothing. Its place may hold a module that loads itself
+at the first question (`importlib.util.LazyLoader`) or whatever a test put
+there, so every table of names is read from where Python keeps it. The table of
+modules is read that way as well: a test may put another one in the place of
+`sys.modules` for a while, and what the program loads meanwhile stands only
+there.
+
+The functions with which Python works for itself (ADR-0127) are looked for at
+every event that has to be judged, by the code that runs, in two ways. The first
+asks the code where it is from. If that is a file of Python's own library, and
+the name that the code has there is that of such a function, it is that
+function. So it is known behind whatever a library or a test has put in its
+place, and in a module that a program took out of `sys.modules`, loaded a second
+time or put an object of its own in front of. A plugin of the program may be
+called `logging` too, but its code comes from another file. Code that a program
+compiles under such a file name on purpose passes as well: this check finds
+mistakes and does not hold malicious Python. Only the second way is left where
+Python has no folder for its library, as in a program that is packed into one
+file, and where the code names another place, as when `PYTHONPATH` leads to a
+copy of the library or the library has come without its sources.
+
+The second is for a function that does such work itself in the place of the one
+of Python, as that of gevent does for `socketpair`. It is looked for in the
+module that Python lists under its name, and a class that is found there is
+asked for its method, as before this change. What stands there counts as the
+function of Python in whose place it is. Where it shows what it is around
+(`functools.wraps`), that counts and not the function itself, and what it does
+by itself is an effect of the call, also as before. No further step is taken, as
+before. An object in the place of the module that only passes its names on is
+not asked for them, so a function of a library behind it does not count any
+more. Two of the names stand for a class, `platform._Processor` and the
+`ResourceTracker` of `multiprocessing`. A function around one of its functions
+is looked through in the same way: before this change it counted itself. The
+stand-in of Portun for `socketpair` shows what stood there before the first
+Portun program, so a function of a library that was there by then counts as a
+whole. An object that was there has no code, and what it does by itself is an
+effect of the call.
+
+All functions that an ordinary decorator makes have the same code. So where the
+function of a library is one of them and does not say what it is around, all
+functions of the program with the same decorator count as well, and what they do
+is not checked. The same is so where the decorator stands there twice, or stood
+around `socketpair` before the first Portun program. That stays open, as before
+this change. What a function encloses would tell them apart, but to ask a
+running function for it breaks correct programs. Python 3.11 and 3.12 then keep
+all its variables until it ends, and with them a file that would have been
+closed. Later versions show another value where a loop in it uses the same name.
+In the two classes a function does not count that is written inside another one,
+as those of a decorator are, unless it builds them with `exec`. None that Python
+has there is written in that way. Before this change such a function counted if
+it was there when the class was first looked at, and so did one that is not
+written in that way. That one counts now whenever it was put there. Nothing that
+is found is remembered: 0.13.0 before this change kept a module of asyncio in
+memory that a program had deleted from `sys.modules`.
+
+A stand-in goes only into a class that says it is of that module and has the
+name of the class of Python. A class of the program's own and a class that
+takes no new attribute are left as they are. An object that a library put in
+the place of the method, as one that measures calls does, is taken from the
+class once, as a caller would take it, and the stand-in goes around it, if the
+class hands it the pool. A stand-in that leaves its class, because a library
+puts back the function that it found earlier, is put in again at the next look
+once nothing holds it any more. A program that keeps the method that it took
+from the class (`submit = pool.submit`) keeps Portun from noticing. That is so
+for the classes of a look, the thread pools and the Windows event loop. The
+stand-ins that Portun puts in place once, at the first pure window or extern
+call, are not looked for again: those for the functions that raise no event,
+such as `send` on a socket, for `socketpair` and for the start of a thread.
+Whatever puts another function in their place afterwards takes the stand-in
+away for the rest of the process, as in 0.13.0 before this change: a library
+that puts back what it found earlier, or a test that takes away a double that
+stood there at that first call.
+
+In the place of `submit`, a double of `unittest.mock` is left alone and the
+look comes again, because a test puts it there for a while and asks it
+afterwards what it was called with. So is whatever the class does not hand its
+object to: an object that somebody wrote for a test, a method that has its
+object already, a static method, a property and, before Python 3.14, a
+`functools.partial`. A stand-in around it would hand it the pool as well, one
+argument too many. 0.13.0 before this change did that to what stood there
+before the first Portun program, and every `submit` of the process failed with
+a TypeError.
+
+A double that is left alone gets the job itself, and what it passes the job on
+to decides the rest. One that found the stand-in there passes it on to that, and
+the job belongs to its call. The stand-in is there once a program has run while
+no double stood in its place. A double from before that found the function of
+Python: its job belongs to the thread of the pool that runs it, and in a pool
+whose threads started outside every call nobody judges it. 0.13.0 before this
+change put its stand-in over a double of `unittest.mock` and judged the job, and
+when the test took its double away, that stand-in was gone for the rest of the
+process. Now the next look puts the stand-in in.
+
+A function that somebody wrote for a test cannot be told from the wrapper of a
+library. Where a look finds it, the stand-in goes around it, and it gets the job
+inside a function of Portun, as in 0.13.0 before this change where it stood
+there before the first Portun program. One that comes later gets the job itself,
+as there, as long as something holds the stand-in that it replaced.
+`unittest.mock.patch` and `monkeypatch` hold it, to put it back.
+
+Where Portun keeps a table by object, for the ends of a socket pair and for the
+code that runs, it asks `object` itself where the object is and not the
+built-in `id`: a test may have put a double in the place of `id` that gives
+another number at every question. A stand-in shows the function that it stands
+for (`__wrapped__`), as the ones of 0.13.0 did before this change, and the
+annotations of that function and none of its own, because a tool that asks a
+function for its type hints works them out with the names of the function
+behind the stand-in. Since Python 3.14 a function works its annotations out
+when it is asked, and they may name what does not exist yet, so the stand-in
+hands that question on and works out nothing. A function that a caller takes
+from behind such a stand-in goes around it: it raises no event, or starts a
+thread that works for nobody.
+
+A program may declare such a function directly, such as `os.mkfifo` on Linux
+and macOS. The declaration is compared with the function behind the stand-in
+(ADR-0074), because the stand-in hands on what it gets as it comes. Before this
+change its own `(*args, **kwargs)` counted, and a program that 0.12.0 ran did
+not start (`S018`). A wrapper that a library puts around the stand-in counts
+with its own parameters, as around any function. Python also looks for such a
+function where the function says it is from, as when it pickles one as a job
+for a pool of processes, and in `os.supports_dir_fd`. The stand-in stands in
+both places too.
+
+A stand-in is what it stands for also where a class keeps it. Python hands an
+object of the class to a function of Python code that it finds there, and not
+to its own function that starts a thread. A library may keep that one as an
+attribute of a class and call it through an object. The stand-ins of 0.13.0
+before this change were functions and got that object as well, one argument too
+many, and no thread started. A stand-in for what gets no object is now an
+object that gets none either. Python copies and pickles it by its name, as it
+does with a function.
+
+Such an object may stand around a double of `unittest.mock` that a test has put
+there before the first Portun program of the process. The test asks the double
+by its place how often it was called, and changes there what it answers: the
+object hands on whatever it does not have itself. A double in the place of
+`socketpair` may give anything. The ends are remembered if they come in a tuple
+or a list and can be, and the answer is handed on as it came. 0.13.0 before this
+change hid the double and failed at two ends that are no sockets, so a test
+that passed after another one failed on its own. As there, a double in the
+place of a function that starts a thread gets what the thread is to run inside
+a function of Portun. What cannot be called is handed on as it is, so that
+Python refuses it where the thread is started and not inside the new thread.
+
+The stand-in for the jobs of a pool shows none of that, as the one of 0.13.0
+before this change: it has the parameters of `submit` itself, no annotations
+and no function behind it. A library that measures jobs may look through
+decorators before it wraps (`inspect.unwrap`). It would find the function of
+Python there, and a job that it hands to that function would belong to nobody's
+call. As there, a library pays for that which put its wrapper around `submit`
+before the first Portun program and takes it away later. It finds the stand-in
+in the class, which is around its wrapper by then, and the wrapper stays and
+goes on measuring. Taking it away by the `__wrapped__` of whatever the class
+holds fails with an AttributeError. 0.12.0 put nothing there.
+
+Left open, as before this change: what a Python program around Portun took from
+one of these classes before its first Portun program ran; the module of the
+event loop, or the base of the pools together with the module of the thread
+pools, that a program runs again with `importlib.reload`; and a copy of such a
+module that a program builds from its file and keeps out of `sys.modules` and
+off its package. New, because Portun loaded these modules itself before: a call
+that takes the class of the event loop out of `sys.modules` while another thread
+is still importing its module, and uses it before its own next event. New as
+well: the job that a double passes on to the function of Python, where Portun
+leaves the double alone and it stood in the place of `submit` before the first
+Portun program ran, as said above. A socket pair counts as one only if it was
+made after the first pure window or extern call of the process, as before, and
+by the `socketpair` that the module `socket` has from then on: a function that a
+program took from the module earlier makes pairs that Portun does not know. An
+audit hook of the program's own hears the import of these modules twice. A
+program that drops the modules of Portun and loads them again has two copies of
+them at work. Each knows only its own stand-ins and puts one more around the
+start of a thread and around `submit`, as 0.13.0 did before this change around
+the functions that raise no event. After some hundred copies a thread no longer
+starts from deep inside nested calls. Python 3.11 fills its table of folders
+(`sysconfig`) without a lock. Two threads that open the first pure windows of a
+process at the same moment may meet in it, and one of the two programs then ends
+with a RuntimeError of Python, as in 0.12.0.
+
+Left open under Ctrl-C. Ctrl-C while a thread waits at the end of a call for a
+lock that another thread holds in that moment skips what the end had to count
+down, as in 0.12.0. A signal handler of the program's own that waits for another
+thread waits for good if that thread begins a call and the signal arrived while
+the main thread was putting the hook in place for the first time, as in 0.12.0,
+or was importing a module that the start of a call waits for. Ctrl-C that
+arrives while the garbage collector works is raised where the callback of Portun
+begins, and Python drops what a callback of the collector raises. That key press
+is lost, and the mark that the collector is at work may stay until the next
+collection, as in 0.13.0 before this change. 0.12.0 had no such callback. Under
+a trace function that is written in Python, as a debugger has one, Ctrl-C may
+arrive at any line, and a `with` statement of Python leaves its lock taken there
+as well. The lock of the pure window may stay taken then, and the next call of
+another thread waits for it. 0.12.0 took that lock with a `with` statement. The
+block of a call may stay open there until Python lets go of the traceback, and
+the thread may stay marked for good if Ctrl-C arrives in the last lines of that
+end, as in 0.13.0 before this change. An end that comes late, in another
+context, leaves that context as it is. A first installation that Ctrl-C
+interrupts is completed by the next call. The locks of Python's own library are
+its own matter, and so is what that library leaves behind. A thread that Ctrl-C
+keeps from starting stays in the books of `threading` for good: Python has such
+moments of its own, and the stand-in for the start of a thread adds to them.
+Where a thread inherits the context of its starter (Python 3.14 with
+`thread_inherit_context`), it stays there with a copy of that context, and so
+does the call that started it: memory, and nothing else. `asyncio.run` in the
+main thread, ended by Ctrl-C while it puts the handler for Ctrl-C back, leaves
+its own handler in place, with or without Portun. That handler holds the context
+in which the loop was made, and with it the books of the call, until the program
+sets another handler.
+
+A job for a pool of interpreters (Python 3.14) is handed over as it is. Wrapped
+in a function that carries its calls, it could not cross to the other
+interpreter, and one extern call broke every such pool of the process. Such a
+job raises no event in this interpreter. A class that is made from that pool
+and runs its jobs in threads of this interpreter gets them unbound as well.
+
+CI runs the tests up to Python 3.13. What is said here about 3.14 comes from
+runs of the same tests on 3.14.5, where the test of such a pool is not skipped.
+On 3.14 the code of a thread runs in a context of its own, which lacks the
+calls of the thread unless Python is started with `thread_inherit_context`. A
+job that a thread of a call hands to an event loop is then judged by whoever
+started the loop and not by the call, as in 0.13.0 before this change. Handed
+over by the call itself it is judged by the call.
+
+Nobody judges what a call leaves to be done after it has ended, outside its
+threads and its context: an exit function, `weakref.finalize` or the callback of
+a weak reference that it registers, or what an object does when Python releases
+it later. The same holds for what an object does that Python releases at the end
+of a thread. That may be a value that the thread put into a `threading.local` or
+a context variable; in a thread that `_thread.start_new_thread` started, its
+function, the arguments, the result or the error that ended it; what an object
+of a class based on `threading.Thread` keeps, as `threading.Timer` keeps its
+function and its arguments, or what a program has added to a plain
+`threading.Thread`, if nothing else holds that object; or whatever else Python
+keeps for the thread, such as its trace function. A plain `threading.Thread`
+lets go of its function and its arguments while the thread still works for the
+call. A handler of `logging` counts with all that it does to files (ADR-0128),
+and so does a Portun program that it runs. All of that is as in 0.13.0 before
+this change.
+
+Two texts follow what the checker enforces. The advice of S021 never puts one
+qualifier inside another (E206): for a `trusted[...]` parameter it says that
+`private[...]` takes its place. E212 names `@read_only` for a Python extern.
+
+Rejected alternatives. Letting the calls go with an exit function of Portun's
+own comes too early. Python lets go of its exit functions, and of all that they
+hold, while daemon threads still run. A helper that writes at that moment loses
+its call, and Python may end with a fatal error. Keeping the calls in one table
+that knows them for as long as a thread or a context refers to them weakly
+comes too early as well. The garbage collector clears the weak references to
+what it is about to release before it runs the finalizers. What such an object
+did then for its call, as an event loop does that a call left behind, had no
+judge any more and was refused: the test of such an object fails with it.
+Keeping what the hook needs in default arguments stops the failure of the hook,
+and the objects that it holds are still released too late. Calls that are
+objects of the other modules of Portun keep all of Portun for as long as a
+thread is at rest: the test of such a thread fails with them. A hook that
+stands aside once Python has begun to end leaves a call unchecked that an
+object makes while it is released: the test of such an object fails with it.
+Loading the thread pools and the event loop for the program, as before, keeps
+logging and threading to the last moment of Python 3.11 on Windows, and what a
+program hangs on them with it.
+
+## ADR-0130: Stop when Python refuses the audit hook
+
+Portun checks pure modules (`S011`) and extern calls (`S027`) through an audit
+hook. A hook that is already there is told of every later one. If it answers
+with an exception, Python adds nothing and suppresses the exception: PEP 578
+says so of RuntimeError, and CPython 3.11 to 3.14 drop everything that derives
+from Exception. An installation can do that for every program from its
+`sitecustomize`, and so can a program that embeds Python. Portun then ran the
+program without either check and ended with 0. 0.12.0 ran pure modules without
+their window in the same way.
+
+Before any Python code of a program runs, Portun has Python raise an event and
+looks whether its hook is told. Where it is not, Portun asks Python for the
+hook and looks again. The event is a reading that Python reports and that asks
+no name: the code of a function of Portun's own. A program may have a double in
+the place of a built-in function by then, as a test does with `id`, and that
+must not look like a refusal. Where the hook was not told, where a hook that is
+there refuses this reading, or where adding the hook failed with an error of
+its own, the pure window and the extern call end with `S028` before any Python
+code of the program runs: no pure module is imported, no extern module is
+loaded and no extern function is called. That holds for the modules that Portun
+ships (`use std.<name>`, `use demo.<name>`) as well: they are Python externs.
+The worker of `isolation = "process"` reports the same error. A program without
+Python code needs no hook and runs. Fail closed (I7).
+
+Python is asked for the hook only after a clear no: granted a second time, it
+would tell the hook every event twice. Ctrl-C may end an attempt when Python
+has the hook already, and the next attempt hears of that before it asks. A hook
+that refuses the reading leaves no answer. The hook of Portun may be there,
+behind the other one, or not. Python is asked for nothing then, so that a
+process that runs many programs does not get one more hook with each of them.
+
+A hook that is there may also end the request with an error outside Exception,
+such as SystemExit. That error passes, and the run ends with it and not with
+`S028`: SystemExit(0) ends `portun run` with 0 and without a word. No Python
+code of the program has run then either. Python has added nothing in that case,
+so the next program of that process asks again.
+
+Python's own function is asked, whatever stands under its name in `sys` when a
+program runs. Something else may stand there from the moment Portun is loaded,
+so that Python's own function was never seen: a double of a test, or a function
+of a host that passes a hook on. That is asked instead, and the question above
+shows whether Python has the hook then. Where it has not, the program ends with
+`S028`, and the next one asks what stands there by then. The first calls of two
+threads ask once between them: the second waits until the first has its answer.
+
+Portun relies on the audit events of CPython. A Python that raises none for
+this reading gets `S028` for every program with Python code.
+
+Rejected alternatives. Going on with a warning leaves the program unchecked,
+and nobody reads a warning where programs run unattended. Listing the case
+under the limits of the threat model keeps `portun run` ending with 0 for a
+program that breaks a rule. Removing the other hook is not possible: Python
+never removes an audit hook.
+
+## ADR-0131: Share the limit of nested calls
+
+Python allows 1000 nested calls, and ADR-0020 raises that limit while a program
+is parsed, checked and run. The limit belongs to the whole process, and a server
+may run programs in threads. Each of them put back what it had found, so one
+that had begun before the others and ended before them took the room from them,
+also if it was only checked. A program that was 150 calls deep then stopped with
+`R308`, although 500 are allowed, and Python 3.11 ended the whole process. The
+limit could also stay raised for good, and higher each time.
+
+There is a second danger. The end of an extern call is Python code as well and
+needs room. Python drops a block that it has no room to close. The thread would
+then work for good for a call that has ended: the next file that the program
+around Portun writes there would be refused as an act of that call.
+
+Whatever needs room now asks for it in one place (`portun.nesting`), which
+counts who has it. Each one raises the limit if it needs more, and only the last
+one to end puts back what the first one found. A program needs the same room
+whatever other threads do, so the limit does not grow with their number. A
+program that an extern function runs begins deep in the calls of the program
+around it and gets as much again. That is counted for each thread by itself. A
+thread may be deeper than Portun has counted: a host may raise the limit itself
+and run a program from deep inside its own calls while another program is
+running. A program that begins there gets its room from the depth of its thread,
+which Python names when it refuses a limit that is too low. IDLE puts functions
+of its own in the place of the two that read and change the limit. They make 31
+of 1, and Python would take that for the whole process. They show the functions
+of Python that they are around, so Portun uses those. Functions there that show
+none are used as they are and are not asked for the depth. A program that begins
+deep beside another one has no more room there than any other program.
+
+The count takes no lock. Python may run the handler of a signal at any time, and
+one that waits for a thread that runs a program would wait for good. Instead,
+nothing at which Python gives the turn to another thread comes between the count
+and the change of the limit. Python does that where it also raises Ctrl-C, see
+ADR-0129. It also does that inside a function that is written in Python. Where
+one stands in the place of those for the limit and shows none of Python's, the
+limit may still stay raised, as before this change. A thread that is deeper than
+the old limit when it ends last cannot put it back, because Python refuses that.
+The limit then stays raised, and the program ends as usual. Under a trace
+function that is written in Python, Ctrl-C may arrive between the count and the
+change (ADR-0129). The limit may stay raised for good then, as before this
+change.
+
+Other code may lower the limit while a program runs, as a library does that
+raises it for a while and then puts back what it knew. So every program that is
+running gets the room that it needs back right before the call of a Python
+extern ends, and right before a program has been parsed, checked or run. The end
+has its room then. A program that had none for it would stay in the count, and
+no later one would put the limit back. An effect that was refused is reported as
+`S027` however few calls the function left, and the program goes on as deep as
+before. A function that acts when it has left itself almost no calls leaves none
+for the hook: Python raises RecursionError in the function, and the act does not
+happen. Where another thread lowers the limit, or a function of a pure module,
+or a module that sets it while it is imported, it stays low until the next call
+of a Python extern ends, or another program begins or ends. A program that is
+deeper by then, or gets deeper meanwhile, stops with `R308`. Where the program
+around Portun was deeper itself when it began it, there is no room for that
+either, and RecursionError comes out of Portun. Python 3.11 ends the whole
+process where a thread is more than 50 calls deeper than the limit. All of that
+is as in 0.12.0. An extern call that has no room to end then ends where the
+program does, and nothing of it stays in the thread. Python 3.11 counts calls of
+functions written in C as well, and may have no room for any call there. The
+program then stops with RecursionError, and the call ends when the program
+around Portun lets go of that error, as before this change. If the limit falls
+in the middle of that end, Python may write no bytecode files
+(`sys.dont_write_bytecode`) from then on, as before this change. The same
+happens where a pure window has no room to end, and on Python 3.11 its thread
+stays inside the window, as in 0.12.0.
+
+Rejected alternatives. A thread of its own for each program does not help: the
+limit is one for all threads. Leaving the limit raised for good would let an
+endless recursion in the program around Portun run on until the process has no
+stack left.

@@ -164,6 +164,43 @@ def test_a_worker_that_dies_stops_the_run(tmp_path: Path):
     assert run.stdout == ""
 
 
+def without_more_hooks(argv: list[str], roots: list[str]) -> list[str]:
+    """Starts the worker in a Python whose own audit hook takes no later one (PEP 578), as an
+    installation does from its `sitecustomize`."""
+    veto = (
+        "import sys\n"
+        "def veto(event, args):\n"
+        "    if event == 'sys.addaudithook':\n"
+        "        raise RuntimeError('this Python takes no more audit hooks')\n"
+        "sys.addaudithook(veto)\n"
+    )
+    code = argv.index("-c") + 1
+    return [*argv[:code], veto + argv[code], *argv[code + 1 :]]
+
+
+def test_a_worker_whose_python_refuses_the_hook_runs_no_python_code(tmp_path: Path):
+    """The window of the worker would see nothing of what a module does. The worker says so
+    before it imports the module, and the run stops with that error (I7, ADR-0130)."""
+    loaded = tmp_path / "loaded.txt"
+    write_module(tmp_path, "portun_test_loads", f"open({str(loaded)!r}, 'w').close()\n")
+    bridge = ProcessModules(("portun_test_loads",), [tmp_path], launcher=without_more_hooks)
+    try:
+        with pytest.raises(Fault) as info:
+            bridge.load("portun_test_loads")
+        assert (info.value.code, info.value.message, info.value.help) == (
+            "S028",
+            "this Python refuses the audit hook of Portun",
+            [
+                "Portun checks Python code through an audit hook, and a hook that was there "
+                "before refuses it",
+                "run the program with a Python that takes another audit hook",
+            ],
+        )
+    finally:
+        bridge.close()
+    assert not loaded.exists()
+
+
 def fake_worker(reply: str):
     """A launcher whose 'worker' answers every request with ``reply``."""
     script = f"import sys\nfor line in sys.stdin:\n    print({reply!r}, flush=True)\n"

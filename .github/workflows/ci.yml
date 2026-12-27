@@ -58,11 +58,11 @@ jobs:
 
       - name: Test extern contracts on macOS
         if: runner.os == 'macOS'
-        run: python -m pytest tests/security/test_extern_effects.py tests/runtime/test_audit.py tests/bridge/test_window.py
+        run: python -m pytest -o faulthandler_timeout=300 tests/security/test_extern_effects.py tests/runtime/test_nesting.py tests/runtime/test_relay.py tests/runtime/test_audit.py tests/bridge/test_window.py
 
       - name: Test (pytest)
         if: runner.os != 'macOS'
-        run: python -m pytest
+        run: python -m pytest -o faulthandler_timeout=300
         env:
           PORTUN_REQUIRE_BUBBLEWRAP: ${{ runner.os == 'Linux' && '1' || '' }}
 

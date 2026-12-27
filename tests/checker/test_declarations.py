@@ -513,3 +513,10 @@ def test_errors_from_several_stages_are_all_reported():
     text = "llm = 1\nrecord A:\n    x: strr\nundefined_function()\n"
     codes = [d.code for d in check_source(Source(text, path="t.portun")).diagnostics]
     assert codes == ["E205", "E206", "E211"]
+
+
+def test_an_unknown_decorator_names_those_of_a_python_extern():
+    text = M + "    @cached\n    def f()\n"
+    [diagnostic] = check_source(Source(text, path="t.portun")).diagnostics
+    assert (diagnostic.code, diagnostic.message) == ("E212", "unknown decorator '@cached'")
+    assert diagnostic.help == ["use @read_only, @sink(...) or @source(...)"]

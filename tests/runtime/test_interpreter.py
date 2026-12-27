@@ -8,10 +8,13 @@ import sys
 import pytest
 
 from portun.diagnostics import render_text
+from portun.driver import run_source
 from portun.errors import PortunRuntimeError, PortunSecurityError
 from portun.interpreter import execute
 from portun.parser import parse
 from portun.resolver import resolve
+from portun.runtime.context import Services
+from portun.runtime.python_bridge import PythonExterns
 from portun.source import Source
 
 
@@ -315,6 +318,24 @@ def test_deep_recursion_within_the_limit_works_and_limit_is_restored():
     program = "def depth(n):\n    if n == 0:\n        return 0\n    return 1 + depth(n - 1)\nprint(depth(490))\n"
     assert run(program) == "490\n"
     assert sys.getrecursionlimit() == before
+
+
+@pytest.mark.parametrize(
+    ("declared", "code"),
+    [
+        ('extern python "a_module_that_is_missing":\n    def sqrt(x: float)', "R316"),
+        ('extern python "math":\n    def sqrt(x: float, y: float)', "S018"),
+    ],
+)
+def test_a_program_that_never_starts_leaves_the_limit_as_it_was(declared, code):
+    """A function that cannot be loaded, or that does not match its declaration, stops the
+    program before its first statement. The limit of nested calls belongs to the whole process:
+    a host that runs many programs must not end up without one."""
+    before = sys.getrecursionlimit()
+    for _ in range(2):
+        services = Services(externs=PythonExterns())
+        [diag] = run_source(Source(f"{declared}\nprint(1)\n"), services=services).diagnostics
+        assert (diag.code, sys.getrecursionlimit()) == (code, before)
 
 
 # ---------------------------------------------------------------------- defense in depth

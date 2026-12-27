@@ -228,6 +228,33 @@ def test_a_missing_module_is_r316(tmp_path):
     )
 
 
+def test_a_part_of_a_package_that_cannot_be_loaded_is_r316(tmp_path, monkeypatch):
+    """A package may load a part of it only when somebody asks for a name of that part. Where
+    that fails, the module could not be loaded, and the program must end with an error of its
+    own and not with one of Python."""
+    import sys
+
+    package = tmp_path / "portun_test_lazy"
+    package.mkdir()
+    (package / "__init__.py").write_text(
+        "def __getattr__(name):\n    from portun_test_lazy.part import f\n    return f\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "path", [*sys.path])
+    text = 'extern python "portun_test_lazy":\n    @source(trusted, public)\n    def f() -> int\n\nprint("started")\nn = f()\n'
+    result = run_source(
+        Source(text, path="main.portun"),
+        stdout=(out := io.StringIO()),
+        services=Services(externs=PythonExterns([tmp_path])),
+    )
+    assert result.error.diagnostic.code == "R316"
+    assert result.error.diagnostic.message == (
+        "cannot import Python module 'portun_test_lazy': "
+        "ModuleNotFoundError: No module named 'portun_test_lazy.part'"
+    )
+    assert out.getvalue() == ""
+
+
 def test_the_path_is_appended_after_installed_modules(tmp_path, monkeypatch):
     import sys
 

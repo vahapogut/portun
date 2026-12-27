@@ -10,7 +10,9 @@ destination and Python's ``to`` received the unchecked value. Every program in
 
 from __future__ import annotations
 
+import functools
 import importlib
+import importlib.util
 import io
 import re
 import sys
@@ -23,6 +25,7 @@ from portun.driver import run_source
 from portun.errors import PortunRuntimeError, PortunSecurityError
 from portun.owndefs import shipped_definitions
 from portun.parser import parse
+from portun.runtime import relay
 from portun.runtime.context import Services
 from portun.runtime.python_bridge import PythonExterns
 from portun.source import Source
@@ -207,6 +210,60 @@ def test_the_message_says_what_python_takes(cases, name: str):
     assert diagnostic.label == label
     assert diagnostic.help == [help_line]
     assert (diagnostic.span.line, diagnostic.span.col) == (3, 9)
+
+
+def declaration(signature: str):
+    source = Source(declare(signature), path="main.portun")
+    [info] = check_declarations(parse(source), source).externs.values()
+    return info
+
+
+def another_relay():
+    """A second copy of Portun's own, as a program gets that drops the modules of Portun and
+    loads them again. It stands in no table of modules here."""
+    spec = importlib.util.spec_from_file_location(relay.__name__, relay.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("kind", ["report", "pair", "start"])
+@pytest.mark.parametrize("copies", [1, 2])
+def test_a_stand_in_of_portun_is_compared_as_what_it_stands_for(cases, monkeypatch, kind, copies):
+    """Portun puts a function of its own in the place of some functions of Python, such as
+    `os.mkfifo` on Linux and macOS. It hands on what it gets as it comes. So a declaration is
+    compared with the function behind it, also where two copies of Portun have put theirs
+    there, one around the other."""
+    monkeypatch.setattr(cases, "send", cases.send)
+    monkeypatch.setattr(cases, "size", len, raising=False)
+    for copy in (relay, another_relay())[:copies]:
+        for name in ("send", "size"):
+            before = getattr(cases, name)
+            copy.put(cases, name, kind)
+            assert getattr(cases, name) is not before
+    bridge = PythonExterns([PYLIB])
+    assert bridge.verify(declaration("send(to: str, body: str) -> None")) is None
+    assert bridge.verify(declaration("send(body: str, to: str) -> None")).label == (
+        "`send` is declared with (body, to); signature_cases.send takes (to, body)"
+    )
+    assert bridge.verify(declaration("size(obj: str) -> int")) is None
+    assert bridge.resolve(MODULE, "size").by_position == ("obj",)  # as `len` takes it
+
+
+def test_a_wrapper_around_a_stand_in_of_portun_is_compared_as_itself(cases, monkeypatch):
+    """`functools.wraps` copies the names and the attributes of what it wraps. The wrapper may
+    do with its arguments what it likes, so its own parameters count, as around any function."""
+    monkeypatch.setattr(cases, "send", cases.send)
+    relay.put(cases, "send", "pair")
+    stand_in = cases.send
+
+    @functools.wraps(stand_in)
+    def wrapper(*args, **kwargs):
+        return stand_in(*args, **kwargs)
+
+    cases.send = wrapper
+    found = PythonExterns([PYLIB]).verify(declaration("send(to: str, body: str) -> None"))
+    assert found.label == MESSAGES["wrapper"][1].replace(".wrapped", ".send")
 
 
 def test_portun_check_does_not_import_extern_modules(cases):

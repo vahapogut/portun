@@ -15,8 +15,9 @@ from portun.diagnostics import ERROR_CODES
 
 ERRORS = Path(__file__).resolve().parents[2] / "docs" / "errors"
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
-NOT_RUNNABLE = {"R315", "R319"}
-"""Codes whose example cannot run here: a broken audit log file, a failing real model."""
+NOT_RUNNABLE = {"R315", "R319", "S028"}
+"""Codes whose example cannot run here: a broken audit log file, a failing real model, a Python
+that refuses audit hooks."""
 PLAN_CODES = {"E222", "S022", "S023", "R321"}
 """Codes of generated plans (ADR-0084): the example is a tools file, a request and a plan."""
 
